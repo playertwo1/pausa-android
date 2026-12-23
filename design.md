@@ -31,3 +31,7 @@ São estudos gerados a partir de S05 e S08. Usar os tokens acima e textos valida
 ## Revisão por entrega
 
 Conferir hierarquia, estados vazios, falha de modelo, armazenamento cheio e recuperação. Em paisagem propor timer e controles lado a lado, reduzindo primeiro a ilustração. A 200% permitir rolagem e quebra de rótulos, manter Encerrar alcançável. Validar contraste, ordem do foco, TalkBack, movimento reduzido e rotação sem reiniciar. Anexar capturas sintéticas por estado, comparar com o PNG e registrar diferenças justificadas. S15–19 ficam fora do MVP.
+
+## Proposta V2 · Contornos e movimento
+
+[Galeria com prancha, animações e alternativas estáticas](docs/design/v2/README.md) para S03, S05, S08 e S09. Avaliar em conjunto com as referências originais antes de adotar.
