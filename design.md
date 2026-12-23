@@ -35,3 +35,5 @@ Conferir hierarquia, estados vazios, falha de modelo, armazenamento cheio e recu
 ## Proposta V2 · Contornos e movimento
 
 [Galeria com prancha, animações e alternativas estáticas](docs/design/v2/README.md) para S03, S05, S08 e S09. Avaliar em conjunto com as referências originais antes de adotar.
+
+[Galeria S01–S19 com PNG e GIF por tela](docs/design/v2/telas/README.md) · [Prancha de abertura, pulso e evolução](docs/design/v2/conceitos.png)
