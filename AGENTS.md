@@ -1,0 +1,8 @@
+# Orientação para agentes
+
+Comece por [SPEC](docs/SPEC.md), [plano](ROADMAP.md) e [contribuição](CONTRIBUTING.md). O [prompt](CLAUDE-SWARM.md) inicia a execução futura quando solicitado. A árvore inicial contém somente documentação.
+
+- Preserve SPEC e PNGs originais. Registre conflito, alternativas e efeito nos critérios em docs/adr antes de alterar contratos. Use §3 para portas e módulos, §6 para dados e §10 para aceite.
+- Trabalhe por Bxx. Um autor por arquivo compartilhado. Nenhum agente altera outro projeto. Dados sintéticos no Git. Corpus privado fora da árvore e dos artefatos.
+- Sem aprovação automática, merge, assinatura ou publicação. Revisão humana de workflows, migrações, chaves, autenticação e saídas externas.
+- Comandos de build somente após B02, ver CONTRIBUTING.md. Atualize o quadro a cada transição com unidade, dono, revisão base, bloqueios, evidência e próxima tarefa.
