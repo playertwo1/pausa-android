@@ -11,8 +11,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -26,11 +28,14 @@ import com.pausa.android.core.audio.SessionControllerSnapshot
 import com.pausa.android.core.design.components.PausaBottomBar
 import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaColors
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.history.EvolutionScreen
 import com.pausa.android.feature.history.HistoryItemUi
@@ -47,6 +52,7 @@ import com.pausa.android.feature.onboarding.TodayUiState
 import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ProcessingScreen
 import com.pausa.android.feature.report.ReviewScreen
+import com.pausa.android.feature.session.GoalPickerDialog
 import com.pausa.android.feature.session.MetronomeScreen
 import com.pausa.android.feature.session.SessionConfigScreen
 import com.pausa.android.feature.session.SessionConfigState
@@ -141,6 +147,10 @@ private fun PausaNavHostLoaded(
     val analysisState by orchestrator.analysisState.collectAsState()
     val privacyExportState by orchestrator.privacyExportState.collectAsState()
     val currentTopic by orchestrator.currentTopic.collectAsState()
+    val activeGoal by remember(container) {
+        container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
+    }.collectAsState(initial = null)
+    var showGoalPicker by rememberSaveable { mutableStateOf(false) }
 
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
@@ -239,6 +249,20 @@ private fun PausaNavHostLoaded(
     }
     val isAcousticOnlyMode = activeInstalledModel == null
 
+    if (showGoalPicker) {
+        GoalPickerDialog(
+            selected = GoalPreset.of(activeGoal),
+            targetWpmMin = prefs.targetWpmMin,
+            targetWpmMax = prefs.targetWpmMax,
+            isAcousticOnly = isAcousticOnlyMode,
+            onSelect = { preset ->
+                orchestrator.selectGoal(preset)
+                showGoalPicker = false
+            },
+            onDismiss = { showGoalPicker = false },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = PausaColors.Background,
@@ -325,8 +349,7 @@ private fun PausaNavHostLoaded(
                     TodayScreen(
                         state = TodayUiState(
                             defaultDurationSec = prefs.defaultDurationSec,
-                            currentGoalLabel = "Pausar entre ideias",
-                            targetWpmRangeLabel = "${prefs.targetWpmMin}–${prefs.targetWpmMax} palavras/min",
+                            currentGoal = activeGoal,
                             lastSession = latestSessionDetail?.let { LastSessionSummary.fromSessionDetail(it) },
                             isAcousticOnlyMode = isAcousticOnlyMode,
                             reduceMotion = prefs.reduceMotion,
@@ -337,9 +360,7 @@ private fun PausaNavHostLoaded(
                         onOpenLastSession = { sessionId ->
                             navController.navigate(PausaRoutes.report(sessionId))
                         },
-                        onOpenGoalSettings = {
-                            navController.navigate(PausaRoutes.SETTINGS)
-                        },
+                        onOpenGoalSettings = { showGoalPicker = true },
                     )
                 }
 
@@ -349,7 +370,7 @@ private fun PausaNavHostLoaded(
                         config = SessionConfigState(
                             durationSec = prefs.defaultDurationSec,
                             topic = currentTopic,
-                            goalLabel = "Pausar entre ideias",
+                            goal = activeGoal,
                             metronomeEnabled = prefs.metronomeEnabled,
                             metronomeBpm = prefs.metronomeBpm,
                             reduceMotion = prefs.reduceMotion,
@@ -357,6 +378,7 @@ private fun PausaNavHostLoaded(
                         ),
                         onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
                         onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
+                        onOpenGoal = { showGoalPicker = true },
                         onOpenMetronome = { navController.navigate(PausaRoutes.METRONOME) },
                         onStartSession = {
                             if (micPermissionState != MicPermissionState.GRANTED) {
@@ -486,8 +508,12 @@ private fun PausaNavHostLoaded(
                     }
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
                     detail?.let { currentDetail ->
+                        val sessionGoal by produceState<TrainingGoal?>(null, currentDetail.session.goalId) {
+                            value = currentDetail.session.goalId?.let { container.goalRepository.get(it) }
+                        }
                         ReportScreen(
                             detail = currentDetail,
+                            goal = sessionGoal,
                             onBack = {
                                 coroutineScope.launch {
                                     orchestrator.finishReview(sessionId)
@@ -504,6 +530,7 @@ private fun PausaNavHostLoaded(
                             },
                             onRepeatWithGoal = {
                                 coroutineScope.launch {
+                                    orchestrator.prepareRepeat(currentDetail.session)
                                     orchestrator.finishReview(sessionId)
                                     navController.navigate(PausaRoutes.SESSION_CONFIG) {
                                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -530,6 +557,7 @@ private fun PausaNavHostLoaded(
                     val fillerId = entry.arguments?.getString("fillerId")
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
                     val isPlaying by container.audioPlayer.isPlaying.collectAsState()
+                    var isSavingRevision by remember { mutableStateOf(false) }
                     detail?.let { currentDetail ->
                         ReviewScreen(
                             detail = currentDetail,
@@ -540,10 +568,14 @@ private fun PausaNavHostLoaded(
                                 orchestrator.togglePlayRange(currentDetail, window)
                             },
                             onSaveRevision = { editedText, updatedFillers ->
-                                coroutineScope.launch {
-                                    orchestrator.saveRevision(sessionId, editedText, updatedFillers)
-                                    orchestrator.stopPlayback()
-                                    navController.popBackStack()
+                                // Um segundo toque salvaria de novo com a lista de muletas já desatualizada
+                                if (!isSavingRevision) {
+                                    isSavingRevision = true
+                                    coroutineScope.launch {
+                                        orchestrator.saveRevision(sessionId, editedText, updatedFillers)
+                                        orchestrator.stopPlayback()
+                                        navController.popBackStack()
+                                    }
                                 }
                             },
                             onBack = {
