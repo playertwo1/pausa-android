@@ -54,6 +54,7 @@ import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
@@ -144,7 +145,7 @@ fun ReviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
                 Text(
-                    text = "${formatClockMs(window.startMs)} – ${formatClockMs(window.endMs)}",
+                    text = "${formatDurationMsMmSs(window.startMs)} – ${formatDurationMsMmSs(window.endMs)}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = PausaColors.MintAccent,
                 )
@@ -197,7 +198,7 @@ fun ReviewScreen(
                             color = if (hasAudio) PausaColors.TextPrimary else PausaColors.TextSecondary,
                         )
                         Text(
-                            text = "${formatClockMs(window.startMs)} até ${formatClockMs(window.endMs)}",
+                            text = "${formatDurationMsMmSs(window.startMs)} até ${formatDurationMsMmSs(window.endMs)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = PausaColors.TextSecondary,
                         )
@@ -401,7 +402,7 @@ private fun SelectableFillerRow(
                     color = PausaColors.TextPrimary,
                 )
                 val timeLabel = if (filler.startMs != null) {
-                    formatClockMs(filler.startMs!!)
+                    formatDurationMsMmSs(filler.startMs!!)
                 } else {
                     "sem tempo exato"
                 }

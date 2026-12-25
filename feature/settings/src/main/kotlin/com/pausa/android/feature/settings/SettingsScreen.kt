@@ -45,6 +45,8 @@ import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatModelSize
+import com.pausa.android.core.domain.format.formatModelStateLabel
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.UserPreferences

@@ -29,8 +29,6 @@
 | `androidx.compose.ui` | `ui-test-manifest` | BOM `2025.04.00` | `Apache-2.0` | test (debug) | Não empacotado em release |
 | `androidx.activity` | `activity-compose` | `1.10.1` | `Apache-2.0` | runtime | N/A (JVM/DEX puro) |
 | `androidx.navigation` | `navigation-compose` | `2.8.9` | `Apache-2.0` | runtime | N/A (JVM/DEX puro) |
-| `androidx.lifecycle` | `lifecycle-runtime-compose` | `2.8.7` | `Apache-2.0` | runtime | N/A (JVM/DEX puro) |
-| `androidx.lifecycle` | `lifecycle-viewmodel-compose` | `2.8.7` | `Apache-2.0` | runtime | N/A (JVM/DEX puro) |
 | `androidx.room` | `room-runtime` | `2.7.0` | `Apache-2.0` | runtime | Verificar transitivos no APK final |
 | `androidx.room` | `room-ktx` | `2.7.0` | `Apache-2.0` | runtime | N/A (JVM/DEX puro) |
 | `androidx.room` | `room-compiler` | `2.7.0` | `Apache-2.0` | build (KSP) | Não empacotado no APK |
@@ -38,8 +36,6 @@
 | `androidx.datastore` | `datastore-preferences` | `1.1.4` | `Apache-2.0` | runtime | Empacota `libdatastore_shared_counter.so` (alinhamento 16 KB gerenciado pelo AndroidX; confirmar via `zipalign`/`llvm-readelf` antes de release) |
 | `junit` | `junit` | `4.13.2` | `EPL-1.0` | test | Não empacotado no APK |
 | `org.jetbrains.kotlinx` | `kotlinx-coroutines-test` | `1.10.1` | `Apache-2.0` | test | Não empacotado no APK |
-| `androidx.test.ext` | `junit` | `1.2.1` | `Apache-2.0` | test (androidTest) | Não empacotado no APK |
-| `androidx.test.espresso` | `espresso-core` | `3.6.1` | `Apache-2.0` | test (androidTest) | Não empacotado no APK |
 
 ## 2. Plugins de build (`gradle/libs.versions.toml`)
 
