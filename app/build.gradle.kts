@@ -73,10 +73,12 @@ android {
     }
 
     lint {
-        // Checks de segurança continuam ativos; apenas não abortar o build por achados e não
-        // varrer dependências externas. Todos os achados devem ser relatados.
-        abortOnError = false
-        checkDependencies = false
+        // Aborta o build em caso de erro de lint e analisa todos os módulos dependentes do projeto,
+        // gerando relatórios HTML e XML para inspeção local e no CI.
+        abortOnError = true
+        checkDependencies = true
+        htmlReport = true
+        xmlReport = true
     }
 }
 
