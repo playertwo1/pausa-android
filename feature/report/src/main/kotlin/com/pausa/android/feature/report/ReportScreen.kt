@@ -53,6 +53,8 @@ import com.pausa.android.core.design.components.PausaWaveformBars
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
+import com.pausa.android.core.domain.format.formatModeLabel
 import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
@@ -175,7 +177,7 @@ fun ReportScreen(
             val subtitlePrefix = if (acousticOnly) {
                 "Análise acústica"
             } else {
-                detail.session.mode.displayLabelPtBr()
+                formatModeLabel(detail.session.mode)
             }
             Text(
                 text = "$subtitlePrefix · ${formatDurationPtBr(detail.session.durationActiveMs)}",
@@ -437,7 +439,7 @@ private fun FillerSummaryRow(
                 color = PausaColors.TextPrimary,
             )
             val timeText = if (filler.startMs != null) {
-                "~ ${formatClockMs(filler.startMs!!)}"
+                "~ ${formatDurationMsMmSs(filler.startMs!!)}"
             } else {
                 "Posição aproximada"
             }
@@ -519,7 +521,7 @@ private fun NextTrainingCard(
                 val anchor = resolveCoachTipAnchor(tip, fillers)
                 if (anchor != null) {
                     Text(
-                        text = "Trecho aproximado: ${formatClockMs(anchor.startMs)} – ${formatClockMs(anchor.endMs)}",
+                        text = "Trecho aproximado: ${formatDurationMsMmSs(anchor.startMs)} – ${formatDurationMsMmSs(anchor.endMs)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = PausaColors.MintAccent,
                     )

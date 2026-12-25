@@ -1,5 +1,6 @@
 package com.pausa.android.feature.report
 
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
@@ -208,8 +209,8 @@ class ReportHelpersTest {
 
     @Test
     fun formattingHelpers_formatPtBrValuesProperly() {
-        assertEquals("01:10", formatClockMs(70_000L))
-        assertEquals("00:00", formatClockMs(-500L))
+        assertEquals("01:10", formatDurationMsMmSs(70_000L))
+        assertEquals("00:00", formatDurationMsMmSs(-500L))
         assertEquals("2 min 12 s", formatDurationPtBr(132_000L))
         assertEquals("3 min", formatDurationPtBr(180_000L))
         assertEquals("45 s", formatDurationPtBr(45_000L))

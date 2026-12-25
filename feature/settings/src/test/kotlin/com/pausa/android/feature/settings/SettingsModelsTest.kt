@@ -1,5 +1,6 @@
 package com.pausa.android.feature.settings
 
+import com.pausa.android.core.domain.format.formatModelSize
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.RetentionPolicy

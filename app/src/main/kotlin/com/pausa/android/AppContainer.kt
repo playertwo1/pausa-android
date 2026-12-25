@@ -80,10 +80,10 @@ class AppContainer(context: Context) {
 
     // marginMs = 0L pois S09 (ReviewScreen / computePlaybackWindow) já aplica a margem de 2 s.
     val audioPlayer: AudioPlayer = PcmAudioPlayer(
-        pcmProvider = { handle ->
+        pcmProvider = { handle, startSample, sampleCount ->
             try {
                 val bytes = audioStore.read(handle.path) { reader ->
-                    val samples = reader.readSamples(0L, reader.numSamples.toInt())
+                    val samples = reader.readSamples(startSample, sampleCount)
                     shortsToLittleEndianBytes(samples)
                 }
                 PcmLoadResult.Success(bytes)
