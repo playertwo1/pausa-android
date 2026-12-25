@@ -7,6 +7,7 @@ import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
 import com.pausa.android.core.domain.model.Interval
+import com.pausa.android.core.domain.model.MIN_COMPARABLE_SPEECH_MS as COMPARABLE_SPEECH_MS
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.MetricState
@@ -432,7 +433,7 @@ class DeterministicMetricsEngine(
     companion object {
         const val ALGORITHM_VERSION = "1.0.0"
         const val DEFAULT_PAUSE_THRESHOLD_MS = 300L
-        const val MIN_COMPARABLE_SPEECH_MS = 15_000L
+        const val MIN_COMPARABLE_SPEECH_MS = COMPARABLE_SPEECH_MS
         const val MIN_COMPARABLE_WORDS = 20
 
         const val REASON_NO_SPEECH = "NO_SPEECH_DETECTED"
