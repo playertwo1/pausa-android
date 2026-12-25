@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +60,7 @@ import com.pausa.android.core.design.theme.PausaTheme
  * Permite escolher duração (60/180/300 s), tema opcional, visualizar meta atual,
  * ajustar o pulso visual (abre S06) e iniciar a sessão.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SessionConfigScreen(
     config: SessionConfigState,
@@ -73,8 +75,6 @@ fun SessionConfigScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PausaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .imePadding(),
     ) {
         // Cabeçalho com botão voltar acessível (>= 48dp)
@@ -118,9 +118,10 @@ fun SessionConfigScreen(
                     style = MaterialTheme.typography.titleSmall,
                     color = PausaColors.TextSecondary,
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
                 ) {
                     SESSION_DURATION_OPTIONS_SEC.forEach { optionSec ->
                         val isSelected = config.durationSec == optionSec
@@ -128,7 +129,7 @@ fun SessionConfigScreen(
                             label = formatDurationOptionLabel(optionSec),
                             isSelected = isSelected,
                             onClick = { onSelectDuration(optionSec) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.widthIn(min = 96.dp),
                         )
                     }
                 }
@@ -319,10 +320,9 @@ private fun DurationOptionButton(
             color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Clip,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
         )
     }
 }
