@@ -21,8 +21,10 @@ datastore = "1.1.4"
 
 # Teste
 junit = "4.13.2"
+androidxTestCore = "1.6.1"
 androidxTestExtJunit = "1.2.1"
 espresso = "3.6.1"
+robolectric = "4.14.1"
 
 # SDK Android (SPEC §3: minSdk 26, compile/target conforme SDK estável)
 minSdk = "26"
@@ -62,8 +64,10 @@ datastore-preferences = { group = "androidx.datastore", name = "datastore-prefer
 # Teste
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

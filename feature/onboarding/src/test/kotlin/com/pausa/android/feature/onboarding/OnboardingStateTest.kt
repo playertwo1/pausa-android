@@ -10,6 +10,7 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.UserPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,5 +145,93 @@ class OnboardingStateTest {
         assertTrue(state.isAcousticOnlyMode)
         assertTrue(state.reduceMotion)
         assertEquals("Faixa de referência: 120–160 palavras/min", state.targetWpmRangeLabel)
+    }
+
+    @Test
+    fun lastSessionSummary_fromSessionSummary_matchesFromSessionDetailAcrossCases() {
+        val cases = listOf(
+            // GOOD session with valid WPM
+            SessionDetail(
+                session = Session(
+                    id = "s-good",
+                    createdAtUtcMs = 1_700_000_000_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 180_000L,
+                    speechMs = 120_000L,
+                    status = SessionStatus.SAVED,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                    revision = 2,
+                    isAcousticOnly = false,
+                ),
+                audioAsset = null,
+                segments = emptyList(),
+                latestTranscript = null,
+                speechIntervals = emptyList(),
+                metrics = listOf(
+                    MetricResult(MetricKey.WPM_GLOBAL, 148.2, "words/min", 0.95, MetricState.ESTIMATED),
+                ),
+                fillers = emptyList(),
+                tip = null,
+            ),
+            // UNAVAILABLE WPM metric with isAcousticOnly = false
+            SessionDetail(
+                session = Session(
+                    id = "s-unavailable",
+                    createdAtUtcMs = 1_700_000_010_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 90_000L,
+                    status = SessionStatus.SAVED,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.DEGRADED,
+                    isAcousticOnly = false,
+                ),
+                audioAsset = null,
+                segments = emptyList(),
+                latestTranscript = null,
+                speechIntervals = emptyList(),
+                metrics = listOf(
+                    MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "NO_ASR"),
+                ),
+                fillers = emptyList(),
+                tip = null,
+            ),
+            // Acoustic-only session with no metrics
+            SessionDetail(
+                session = Session(
+                    id = "s-acoustic",
+                    createdAtUtcMs = 1_700_000_020_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 60_000L,
+                    status = SessionStatus.SAVED,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                    isAcousticOnly = true,
+                ),
+                audioAsset = null,
+                segments = emptyList(),
+                latestTranscript = null,
+                speechIntervals = emptyList(),
+                metrics = emptyList(),
+                fillers = emptyList(),
+                tip = null,
+            ),
+        )
+
+        cases.forEach { detail ->
+            val wpm = detail.metrics
+                .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                ?.value
+            val summary = SessionSummary(
+                session = detail.session,
+                wpmGlobal = wpm,
+                pauseMedianMs = null,
+            )
+
+            assertEquals(
+                LastSessionSummary.fromSessionDetail(detail),
+                LastSessionSummary.fromSessionSummary(summary),
+            )
+        }
     }
 }

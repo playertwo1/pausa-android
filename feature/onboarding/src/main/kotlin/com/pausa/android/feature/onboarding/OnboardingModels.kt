@@ -7,6 +7,7 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionSummary
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -43,6 +44,16 @@ data class LastSessionSummary(
     val createdAtUtcMs: Long,
 ) {
     companion object {
+        fun fromSessionSummary(summary: SessionSummary): LastSessionSummary = LastSessionSummary(
+            id = summary.session.id,
+            mode = summary.session.mode,
+            durationActiveMs = summary.session.durationActiveMs,
+            wpmGlobal = summary.wpmGlobal,
+            isAcousticOnly = summary.session.isAcousticOnly || summary.wpmGlobal == null,
+            qualityState = summary.session.qualityState,
+            createdAtUtcMs = summary.session.createdAtUtcMs,
+        )
+
         fun fromSessionDetail(detail: SessionDetail): LastSessionSummary {
             val wpmMetric = detail.metrics.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
             val validWpm = wpmMetric
