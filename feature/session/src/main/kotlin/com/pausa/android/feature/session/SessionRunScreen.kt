@@ -47,6 +47,7 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.model.SessionState
 
 /**
@@ -234,7 +235,7 @@ private fun RecordingContent(
     onPause: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val formattedTime = formatTimer(uiState.remainingMs)
+    val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
 
     if (isLandscape) {
@@ -442,7 +443,7 @@ private fun PausedContent(
     onResume: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val formattedTime = formatTimer(uiState.remainingMs)
+    val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
     val pulseLabel = if (uiState.metronomeEnabled) {
         "Fala livre · pulso visual ligado"

@@ -35,6 +35,7 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 
 /**
  * S14 — Erros e interrupção.
@@ -52,7 +53,7 @@ fun SessionInterruptedScreen(
     modifier: Modifier = Modifier,
 ) {
     val safeReason = sanitizeInterruptionReason(interruptionReason)
-    val capturedTimeFormatted = formatTimer(elapsedActiveMs)
+    val capturedTimeFormatted = formatDurationMsMmSs(elapsedActiveMs)
     val hasRecoverableAudio = elapsedActiveMs > 0L
 
     Column(
