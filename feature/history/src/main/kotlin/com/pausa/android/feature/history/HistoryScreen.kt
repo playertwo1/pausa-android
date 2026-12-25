@@ -54,6 +54,8 @@ import com.pausa.android.core.design.components.PausaPrimaryButton
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
+import com.pausa.android.core.domain.format.formatModeLabel
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
@@ -123,7 +125,7 @@ fun HistoryScreen(
                 )
             }
             HistoryFilterChip(
-                label = modeLabel(selectedMode),
+                label = formatModeLabel(selectedMode),
                 isSelected = true,
                 onClick = {},
                 enabled = false,
@@ -183,7 +185,7 @@ fun HistoryScreen(
 
     pendingDelete?.let { itemToDelete ->
         val dateText = formatHistoryDate(itemToDelete.session.createdAtUtcMs)
-        val durationText = formatDurationMmSs(itemToDelete.session.durationActiveMs)
+        val durationText = formatDurationMsMmSs(itemToDelete.session.durationActiveMs)
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = PausaColors.SurfaceElevated,
@@ -281,8 +283,8 @@ private fun HistorySessionRow(
     onRequestDelete: () -> Unit,
 ) {
     val dateLabel = formatHistoryDate(item.session.createdAtUtcMs)
-    val durationLabel = formatDurationMmSs(item.session.durationActiveMs)
-    val modeText = modeLabel(item.session.mode)
+    val durationLabel = formatDurationMsMmSs(item.session.durationActiveMs)
+    val modeText = formatModeLabel(item.session.mode)
     val wpm = item.wpmGlobal
     val isAcoustic = wpm == null || item.isAcousticOnly
     val metricLabel = if (isAcoustic) {
