@@ -143,10 +143,10 @@ private fun PausaNavHostLoaded(
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
     val controllerState by remember(container.sessionController) {
         container.sessionController.snapshot.map { it.state }.distinctUntilChanged()
-    }.collectAsState(initial = container.sessionController.snapshot.value.state)
+    }.collectAsState(initial = SessionState.IDLE)
     val lastReportSessionId by remember(orchestrator) {
         orchestrator.analysisState.map { it.lastReportSessionId }.distinctUntilChanged()
-    }.collectAsState(initial = orchestrator.analysisState.value.lastReportSessionId)
+    }.collectAsState(initial = null)
 
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
