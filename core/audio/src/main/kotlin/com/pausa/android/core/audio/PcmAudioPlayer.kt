@@ -4,6 +4,9 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.pausa.android.core.domain.model.AudioHandle
+import com.pausa.android.core.domain.model.AudioPlaybackError
+import com.pausa.android.core.domain.model.AudioPlaybackErrorReason
+import com.pausa.android.core.domain.model.PcmLoadResult
 import com.pausa.android.core.domain.port.AudioPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,14 +22,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * fornecidos pela camada de armazenamento (SPEC §3.3, §4.1).
  */
 class PcmAudioPlayer internal constructor(
-    private val pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> ByteArray?,
+    private val pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> PcmLoadResult,
     private val playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val marginMs: Long = DEFAULT_MARGIN_MS,
     private val sinkFactory: (sampleRate: Int, channels: Int, bytesPerFrame: Int) -> PlaybackSink,
 ) : AudioPlayer {
 
     constructor(
-        pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> ByteArray?,
+        pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> PcmLoadResult,
         playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
         marginMs: Long = DEFAULT_MARGIN_MS,
     ) : this(
@@ -42,14 +45,22 @@ class PcmAudioPlayer internal constructor(
     private val _currentPositionMs = MutableStateFlow(0L)
     override val currentPositionMs: StateFlow<Long> = _currentPositionMs.asStateFlow()
 
+    private val _playbackError = MutableStateFlow<AudioPlaybackError?>(null)
+    override val playbackError: StateFlow<AudioPlaybackError?> = _playbackError.asStateFlow()
+
     private val stopRequested = AtomicBoolean(false)
 
     @Volatile
     private var activeSink: PlaybackSink? = null
 
+    override fun clearError() {
+        _playbackError.value = null
+    }
+
     override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
         stop()
         stopRequested.set(false)
+        _playbackError.value = null
 
         withContext(playbackDispatcher) {
             val sampleRate = audio.sampleRate.coerceAtLeast(1)
@@ -63,24 +74,37 @@ class PcmAudioPlayer internal constructor(
                 marginMs = marginMs,
             ) ?: return@withContext
 
-            val pcmBytes = pcmProvider(audio, range.startSample, range.sampleCount)
-                ?: return@withContext
+            val pcmBytes = when (val loaded = pcmProvider(audio, range.startSample, range.sampleCount)) {
+                is PcmLoadResult.Success -> loaded.pcmBytes
+                is PcmLoadResult.Failure -> {
+                    _playbackError.value = loaded.error
+                    return@withContext
+                }
+            }
             val alignedEndByte = (pcmBytes.size / bytesPerFrame) * bytesPerFrame
-            if (alignedEndByte <= 0) return@withContext
+            if (alignedEndByte <= 0) {
+                _playbackError.value = AudioPlaybackError(
+                    reason = AudioPlaybackErrorReason.CORRUPT_OR_EMPTY,
+                    message = "O arquivo de áudio local está vazio ou corrompido.",
+                )
+                return@withContext
+            }
 
-            val sink = sinkFactory(sampleRate, channels, bytesPerFrame)
-            activeSink = sink
-            _isPlaying.value = true
-            _currentPositionMs.value = range.clampedStartMs
-
+            var sink: PlaybackSink? = null
             try {
-                sink.play()
+                val createdSink = sinkFactory(sampleRate, channels, bytesPerFrame)
+                sink = createdSink
+                activeSink = createdSink
+                _isPlaying.value = true
+                _currentPositionMs.value = range.clampedStartMs
+
+                createdSink.play()
                 var offset = 0
                 val chunkBytes = bytesPerFrame * CHUNK_FRAMES
 
                 while (offset < alignedEndByte && !stopRequested.get()) {
                     val toWrite = minOf(chunkBytes, alignedEndByte - offset)
-                    val written = sink.write(pcmBytes, offset, toWrite)
+                    val written = createdSink.write(pcmBytes, offset, toWrite)
                     if (written <= 0) break
 
                     offset += written
@@ -89,9 +113,14 @@ class PcmAudioPlayer internal constructor(
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (_: Throwable) {
+                _playbackError.value = AudioPlaybackError(
+                    reason = AudioPlaybackErrorReason.OUTPUT_ERROR,
+                    message = "Não foi possível reproduzir o trecho de áudio neste aparelho.",
+                )
             } finally {
                 _isPlaying.value = false
-                sink.stopAndRelease()
+                sink?.stopAndRelease()
                 activeSink = null
             }
         }
@@ -109,6 +138,7 @@ class PcmAudioPlayer internal constructor(
         activeSink = null
         sink?.stopAndRelease()
         _isPlaying.value = false
+        _playbackError.value = null
     }
 
     internal data class SampleRange(

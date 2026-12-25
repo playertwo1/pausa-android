@@ -69,23 +69,34 @@ internal class SessionAnalysisPipeline(
         _analysisState.value = AnalysisUiState()
     }
 
-    fun markFailed(errorMessage: String) {
+    fun markFailed(
+        errorMessage: String,
+        failedStage: ProcessingStage = _analysisState.value.activeStage,
+        isAcousticFallbackFailure: Boolean = false,
+    ) {
         _analysisState.update {
             it.copy(
+                phase = AnalysisPhase.Failed(
+                    failedStage = failedStage,
+                    errorMessage = errorMessage,
+                    isAcousticFallbackFailure = isAcousticFallbackFailure,
+                ),
                 isRunning = false,
+                progress = null,
                 errorMessage = errorMessage,
             )
         }
     }
 
     fun markStopped(statusMessage: String) {
-        _analysisState.update {
-            it.copy(
-                isRunning = false,
-                progress = null,
-                statusMessage = statusMessage,
-            )
-        }
+        _analysisState.value = AnalysisUiState(
+            phase = AnalysisPhase.Idle,
+            isRunning = false,
+            progress = null,
+            statusMessage = statusMessage,
+            lastReportSessionId = null,
+            errorMessage = null,
+        )
     }
 
     /**
@@ -102,10 +113,13 @@ internal class SessionAnalysisPipeline(
         sessionStatus: SessionStatus = SessionStatus.SAVED,
     ): String = withContext(ioDispatcher) {
         _analysisState.value = AnalysisUiState(
+            phase = AnalysisPhase.Running,
             isRunning = true,
             progress = null,
             activeStage = ProcessingStage.AUDIO_CAPTURED,
             statusMessage = ProcessingStage.AUDIO_CAPTURED.label,
+            lastReportSessionId = null,
+            errorMessage = null,
         )
 
         val prefs = preferencesRepository.observe().first()
@@ -184,11 +198,13 @@ internal class SessionAnalysisPipeline(
 
         pcmBuffer.clear()
         _analysisState.value = AnalysisUiState(
+            phase = AnalysisPhase.Completed(result.sessionId),
             isRunning = false,
             progress = 1f,
             activeStage = ProcessingStage.TRANSCRIBING,
             statusMessage = "Análise concluída",
             lastReportSessionId = result.sessionId,
+            errorMessage = null,
         )
         result.sessionId
     }

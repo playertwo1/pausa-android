@@ -1,7 +1,11 @@
 package com.pausa.android.core.audio
 
 import com.pausa.android.core.domain.model.AudioHandle
+import com.pausa.android.core.domain.model.AudioPlaybackError
+import com.pausa.android.core.domain.model.AudioPlaybackErrorReason
+import com.pausa.android.core.domain.model.PcmLoadResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -19,14 +23,101 @@ class PcmAudioPlayerTest {
         sampleRate: Int = 16_000,
         channels: Int = 1,
         numSamples: Long = 16_000L * 60L,
+        path: String = "test.pcme",
     ) = AudioHandle(
         assetId = "asset-1",
-        path = "test.pcme",
+        path = path,
         sampleRate = sampleRate,
         channels = channels,
         numSamples = numSamples,
         encrypted = true,
     )
+
+    @Test
+    fun playRange_emitsTypedErrorWhenPcmProviderFails() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val expectedError = AudioPlaybackError(
+            reason = AudioPlaybackErrorReason.FILE_MISSING,
+            message = "O arquivo de áudio local não foi encontrado neste aparelho.",
+        )
+        val player = PcmAudioPlayer(
+            pcmProvider = { _, _, _ -> PcmLoadResult.Failure(expectedError) },
+            playbackDispatcher = dispatcher,
+            marginMs = 0L,
+            sinkFactory = { _, _, _ -> RecordingPlaybackSink() },
+        )
+
+        player.playRange(handle(numSamples = 16_000L, path = "missing.pcme"), 0L, 1_000L)
+
+        assertFalse(player.isPlaying.value)
+        assertEquals(expectedError, player.playbackError.value)
+    }
+
+    @Test
+    fun playRange_emitsCorruptOrEmptyErrorWhenPcmBytesAreEmpty() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val player = PcmAudioPlayer(
+            pcmProvider = { _, _, _ -> PcmLoadResult.Success(ByteArray(0)) },
+            playbackDispatcher = dispatcher,
+            marginMs = 0L,
+            sinkFactory = { _, _, _ -> RecordingPlaybackSink() },
+        )
+
+        player.playRange(handle(numSamples = 16_000L), 0L, 1_000L)
+
+        val error = player.playbackError.value
+        assertNotNull(error)
+        assertEquals(AudioPlaybackErrorReason.CORRUPT_OR_EMPTY, error!!.reason)
+    }
+
+    @Test
+    fun playRange_emitsOutputErrorWhenSinkThrows() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val player = PcmAudioPlayer(
+            pcmProvider = { _, _, _ -> PcmLoadResult.Success(ByteArray(32)) },
+            playbackDispatcher = dispatcher,
+            marginMs = 0L,
+            sinkFactory = { _, _, _ -> error("AudioTrack init failed") },
+        )
+
+        player.playRange(handle(numSamples = 16_000L), 0L, 1_000L)
+
+        assertFalse(player.isPlaying.value)
+        val error = player.playbackError.value
+        assertNotNull(error)
+        assertEquals(AudioPlaybackErrorReason.OUTPUT_ERROR, error!!.reason)
+    }
+
+    @Test
+    fun clearErrorAndStop_clearPlaybackError() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val player = PcmAudioPlayer(
+            pcmProvider = { _, _, _ ->
+                PcmLoadResult.Failure(
+                    AudioPlaybackError(
+                        reason = AudioPlaybackErrorReason.DECRYPTION_FAILED,
+                        message = "Não foi possível descriptografar o áudio local.",
+                    ),
+                )
+            },
+            playbackDispatcher = dispatcher,
+            marginMs = 0L,
+            sinkFactory = { _, _, _ -> RecordingPlaybackSink() },
+        )
+
+        val sampleHandle = handle(numSamples = 16_000L, path = "missing.pcme")
+        player.playRange(sampleHandle, 0L, 1_000L)
+        assertNotNull(player.playbackError.value)
+
+        player.clearError()
+        assertNull(player.playbackError.value)
+
+        player.playRange(sampleHandle, 0L, 1_000L)
+        assertNotNull(player.playbackError.value)
+
+        player.stop()
+        assertNull(player.playbackError.value)
+    }
 
     @Test
     fun `computeSampleRange calculates exact mono sample bounds without margin`() {
@@ -140,7 +231,7 @@ class PcmAudioPlayerTest {
         val player = PcmAudioPlayer(
             pcmProvider = { _, _, _ ->
                 providerCalls++
-                ByteArray(1024)
+                PcmLoadResult.Success(ByteArray(1024))
             },
             playbackDispatcher = UnconfinedTestDispatcher(testScheduler),
             marginMs = 0L,
@@ -172,7 +263,7 @@ class PcmAudioPlayerTest {
         player = PcmAudioPlayer(
             pcmProvider = { _, startSample, sampleCount ->
                 observedRequests.add(startSample to sampleCount)
-                expectedBytes
+                PcmLoadResult.Success(expectedBytes)
             },
             playbackDispatcher = UnconfinedTestDispatcher(testScheduler),
             marginMs = 0L,
@@ -190,6 +281,7 @@ class PcmAudioPlayerTest {
         assertTrue(sink.played)
         assertTrue(sink.released)
         assertFalse(player.isPlaying.value)
+        assertNull(player.playbackError.value)
         // Before the first write completes, position starts at clampedStartMs (10_000ms).
         assertEquals(10_000L, observedPositions.first())
         // After all 64_000 frames are written, absolute session position reaches 14_000ms.
@@ -204,7 +296,7 @@ class PcmAudioPlayerTest {
         val player = PcmAudioPlayer(
             pcmProvider = { _, startSample, sampleCount ->
                 observedRequests.add(startSample to sampleCount)
-                ByteArray(sampleCount * PcmAudioPlayer.BYTES_PER_SAMPLE)
+                PcmLoadResult.Success(ByteArray(sampleCount * PcmAudioPlayer.BYTES_PER_SAMPLE))
             },
             playbackDispatcher = UnconfinedTestDispatcher(testScheduler),
             marginMs = 2_000L,
@@ -230,7 +322,7 @@ class PcmAudioPlayerTest {
         val unalignedBytes = ByteArray(11) { (it + 1).toByte() }
 
         val player = PcmAudioPlayer(
-            pcmProvider = { _, _, _ -> unalignedBytes },
+            pcmProvider = { _, _, _ -> PcmLoadResult.Success(unalignedBytes) },
             playbackDispatcher = UnconfinedTestDispatcher(testScheduler),
             marginMs = 0L,
             sinkFactory = { _, _, _ -> sink },
@@ -249,7 +341,7 @@ class PcmAudioPlayerTest {
     fun `playRange returns early when provider returns fewer bytes than one frame`() = runTest {
         var sinkCreated = false
         val player = PcmAudioPlayer(
-            pcmProvider = { _, _, _ -> ByteArray(3) }, // Stereo requires 4 bytes per frame
+            pcmProvider = { _, _, _ -> PcmLoadResult.Success(ByteArray(3)) }, // Stereo requires 4 bytes per frame
             playbackDispatcher = UnconfinedTestDispatcher(testScheduler),
             marginMs = 0L,
             sinkFactory = { _, _, _ ->
@@ -265,6 +357,7 @@ class PcmAudioPlayerTest {
         )
 
         assertFalse(sinkCreated)
+        assertEquals(AudioPlaybackErrorReason.CORRUPT_OR_EMPTY, player.playbackError.value?.reason)
     }
 
     private class RecordingPlaybackSink(

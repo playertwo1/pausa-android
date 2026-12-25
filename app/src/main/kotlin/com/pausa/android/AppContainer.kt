@@ -7,7 +7,10 @@ import com.pausa.android.core.audio.AudioRecordSource
 import com.pausa.android.core.audio.EnergyVoiceDetector
 import com.pausa.android.core.audio.PcmAudioPlayer
 import com.pausa.android.core.audio.SessionController
+import com.pausa.android.core.domain.model.AudioPlaybackError
+import com.pausa.android.core.domain.model.AudioPlaybackErrorReason
 import com.pausa.android.core.domain.model.Interval
+import com.pausa.android.core.domain.model.PcmLoadResult
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.core.domain.port.Coach
 import com.pausa.android.core.domain.port.GoalRepository
@@ -17,6 +20,7 @@ import com.pausa.android.core.domain.port.SpeechRecognizer
 import com.pausa.android.core.metrics.DeterministicMetricsEngine
 import com.pausa.android.core.metrics.RuleBasedCoach
 import com.pausa.android.core.storage.crypto.AndroidKeystoreAesGcmCipher
+import com.pausa.android.core.storage.crypto.KeyUnavailableException
 import com.pausa.android.core.storage.crypto.PayloadCipher
 import com.pausa.android.core.storage.db.PausaDatabase
 import com.pausa.android.core.storage.export.JsonSessionExporter
@@ -31,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -76,12 +81,34 @@ class AppContainer(context: Context) {
     // marginMs = 0L pois S09 (ReviewScreen / computePlaybackWindow) já aplica a margem de 2 s.
     val audioPlayer: AudioPlayer = PcmAudioPlayer(
         pcmProvider = { handle, startSample, sampleCount ->
-            runCatching {
-                audioStore.read(handle.path) { reader ->
+            try {
+                val bytes = audioStore.read(handle.path) { reader ->
                     val samples = reader.readSamples(startSample, sampleCount)
                     shortsToLittleEndianBytes(samples)
                 }
-            }.getOrNull()
+                PcmLoadResult.Success(bytes)
+            } catch (_: KeyUnavailableException) {
+                PcmLoadResult.Failure(
+                    AudioPlaybackError(
+                        reason = AudioPlaybackErrorReason.DECRYPTION_FAILED,
+                        message = "Não foi possível descriptografar o áudio local neste aparelho.",
+                    ),
+                )
+            } catch (_: FileNotFoundException) {
+                PcmLoadResult.Failure(
+                    AudioPlaybackError(
+                        reason = AudioPlaybackErrorReason.FILE_MISSING,
+                        message = "O arquivo de áudio local não foi encontrado neste aparelho.",
+                    ),
+                )
+            } catch (_: Throwable) {
+                PcmLoadResult.Failure(
+                    AudioPlaybackError(
+                        reason = AudioPlaybackErrorReason.CORRUPT_OR_EMPTY,
+                        message = "Não foi possível ler o arquivo de áudio local. Ele pode estar corrompido.",
+                    ),
+                )
+            }
         },
         marginMs = 0L,
     )
