@@ -45,8 +45,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
       - name: Gradle wrapper (validação)
         run: ./gradlew --version
-      - name: Lint debug
-        run: ./gradlew :app:lintDebug
+      - name: Lint debug (standard e offline)
+        run: ./gradlew :app:lintStandardDebug :app:lintOfflineDebug
 
   unit-test:
     name: Testes unitários
@@ -61,8 +61,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
-      - name: Testes unitários debug
-        run: ./gradlew :app:testDebugUnitTest
+      - name: Testes unitários (core, features e app)
+        run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
   build-debug:
     name: Build APK debug
@@ -83,7 +83,7 @@ jobs:
       # actions/upload-artifact v4.6.2 — somente APK debug de build, sem dados de teste pessoais
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: app-debug-apks
+          path: app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error
           retention-days: 7
