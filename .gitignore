@@ -1,0 +1,40 @@
+# Gradle e build
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Propriedades locais (caminhos de SDK e segredos)
+local.properties
+
+# Assinatura e chaves: nunca versionar
+*.keystore
+*.jks
+*.p12
+*.key
+*.pem
+keystore.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Captura, áudio e corpus: dados pessoais ficam fora do Git (SPEC §4, AGENTS.md)
+captures/
+*.pcm
+*.wav
+*.m4a
+*.mp3
+corpus/
+corpus-privado/
+private-corpus/
+benchmark/private/
+.t3-swarm/
+
+# Ambiente e logs
+.env
+.env.*
+*.log

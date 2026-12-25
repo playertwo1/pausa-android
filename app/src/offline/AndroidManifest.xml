@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Flavor offline (SPEC §9): sem permissão de rede. tools:node="remove" garante que nenhuma
+  permissão INTERNET herdada de bibliotecas ou do manifesto base chegue ao APK.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+
+</manifest>

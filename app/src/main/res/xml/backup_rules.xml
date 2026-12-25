@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 e anteriores (SPEC §9, ADR-004): exclui tudo; o backup já está desligado com allowBackup="false". -->
+<full-backup-content>
+    <exclude domain="root" />
+    <exclude domain="database" />
+    <exclude domain="file" />
+    <exclude domain="sharedpref" />
+    <exclude domain="external" />
+</full-backup-content>
