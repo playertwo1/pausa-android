@@ -974,6 +974,24 @@ class SessionOrchestratorTest {
         override fun observeAll(): Flow<List<Session>> =
             details.map { map -> map.values.map { it.session } }
 
+        override fun observeSummaries(): Flow<List<com.pausa.android.core.domain.model.SessionSummary>> =
+            details.map { map ->
+                map.values
+                    .filter { it.session.status != SessionStatus.PENDING_DELETE }
+                    .sortedByDescending { it.session.createdAtUtcMs }
+                    .map { detail ->
+                        com.pausa.android.core.domain.model.SessionSummary(
+                            session = detail.session,
+                            wpmGlobal = detail.metrics
+                                .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                                ?.value,
+                            pauseMedianMs = detail.metrics
+                                .firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS && it.state != MetricState.UNAVAILABLE }
+                                ?.value,
+                        )
+                    }
+            }
+
         override fun observe(id: String): Flow<SessionDetail?> =
             details.map { it[id] }
 
