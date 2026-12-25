@@ -2,6 +2,7 @@ package com.pausa.android.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +24,6 @@ class TodayViewModel(
         _uiState.update { current ->
             current.copy(
                 defaultDurationSec = preferences.defaultDurationSec,
-                targetWpmRangeLabel = "Faixa de referência: ${preferences.targetWpmMin}–${preferences.targetWpmMax} palavras/min",
                 isAcousticOnlyMode = preferences.activeModelId == null,
                 reduceMotion = preferences.reduceMotion,
             )
@@ -44,9 +44,9 @@ class TodayViewModel(
         }
     }
 
-    fun updateGoalLabel(label: String) {
+    fun updateGoal(goal: TrainingGoal?) {
         _uiState.update { current ->
-            current.copy(currentGoalLabel = label)
+            current.copy(currentGoal = goal)
         }
     }
 

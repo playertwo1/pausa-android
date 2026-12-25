@@ -12,6 +12,7 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.PcmFrame
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
@@ -75,6 +76,22 @@ interface SessionRepository {
     suspend fun delete(id: String)
     suspend fun deleteAll()
     suspend fun cleanupPendingDeletes()
+}
+
+/** Metas de treino, no máximo uma ativa por modo (SPEC §6.1, ADR-006). */
+interface GoalRepository {
+    fun observeActive(mode: SessionMode): Flow<TrainingGoal?>
+
+    /** Retorna a meta mesmo inativa: sessões antigas mantêm o alvo com que foram gravadas. */
+    suspend fun get(id: String): TrainingGoal?
+
+    /** Torna [goal] a única meta ativa do seu modo, reaproveitando uma equivalente já gravada. */
+    suspend fun activate(goal: TrainingGoal)
+
+    /** Apaga todas as metas. Só na exclusão total, quando nenhuma sessão as referencia. */
+    suspend fun deleteAll()
+
+    suspend fun clearActive(mode: SessionMode)
 }
 
 interface PreferencesRepository {

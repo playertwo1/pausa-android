@@ -4,6 +4,11 @@ import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.GoalEvaluation
+import com.pausa.android.core.domain.model.GoalNotEvaluatedReason
+import com.pausa.android.core.domain.model.GoalPreset
+import com.pausa.android.core.domain.model.evaluate
+import com.pausa.android.core.domain.model.GoalStatus
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
@@ -21,6 +26,67 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReportHelpersTest {
+
+    @Test
+    fun goalResultText_statesOutcomeInWordsWithoutInventingValues() {
+        val goal = GoalPreset.PAUSE_BETWEEN_IDEAS.toGoal("g-1", 0L, 120, 160)
+        assertEquals(
+            "Dentro da meta: 0,82 s (estimativa)",
+            goalResultText(goal, GoalEvaluation(GoalStatus.MET, 820.0, isEstimate = true)),
+        )
+        assertEquals(
+            "Abaixo da meta: nenhuma pausa de 0,3 s ou mais identificada",
+            goalResultText(goal, GoalEvaluation(GoalStatus.BELOW)),
+        )
+        assertEquals(
+            "Não avaliada: esta meta precisa de transcrição.",
+            goalResultText(
+                goal,
+                GoalEvaluation(
+                    GoalStatus.NOT_EVALUATED,
+                    notEvaluatedReason = GoalNotEvaluatedReason.NO_TRANSCRIPT,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun metricCardsAndDialogs_neverLookLikeAMissedGoalWasMet() {
+        fun result(preset: GoalPreset, value: Double): Pair<MetricResult, SessionGoalResult> {
+            val metric = MetricResult(preset.metricKey, value, unit = "", coverage = 1.0, state = MetricState.MEASURED)
+            val goal = preset.toGoal("g-1", 0L, 120, 160)
+            return metric to SessionGoalResult(goal, goal.evaluate(QualityState.GOOD, 60_000L, listOf(metric)))
+        }
+        val detail = SessionDetail(
+            session = sampleSession(isAcousticOnly = false), audioAsset = null, segments = emptyList(),
+            latestTranscript = null, speechIntervals = emptyList(), metrics = emptyList(), fillers = emptyList(), tip = null,
+        )
+        fun MetricInfoDetail.item(name: String) = extraItems.first { it.first == name }.second
+
+        val (pause, pauseGoal) = result(GoalPreset.PAUSE_BETWEEN_IDEAS, 695.0)
+        assertEquals("0,69 s", pauseMedianText(695.0, pauseGoal))
+        assertEquals("0,69 s", buildPauseInfoDetail(detail, pause, null, null, null, pauseGoal).item("Mediana"))
+        assertEquals("0,7 s", pauseMedianText(695.0, null))
+
+        val (slow, slowGoal) = result(GoalPreset.PACE_IN_RANGE, 119.6)
+        assertEquals("119", wpmText(119.6, slowGoal))
+        assertEquals("119 palavras/min", buildWpmInfoDetail(detail, slow, null, slowGoal).item("WPM global"))
+        assertEquals("161", wpmText(160.4, result(GoalPreset.PACE_IN_RANGE, 160.4).second))
+        assertEquals("160", wpmText(160.4, pauseGoal))
+
+        val (fillers, fillerGoal) = result(GoalPreset.FEWER_FILLERS, 1.54)
+        assertEquals("1,6 /min", buildFillerInfoDetail(detail, null, fillers, null, fillerGoal).item("Por minuto ativo"))
+        assertEquals("1,5 /min", buildFillerInfoDetail(detail, null, fillers, null).item("Por minuto ativo"))
+    }
+
+    @Test
+    fun review_requiresTextAndTurnsAcousticReportIntoTextReport() {
+        assertFalse(canSaveRevision("  ", null))
+        assertTrue(canSaveRevision("texto digitado", null))
+
+        val typed = MetricResult(MetricKey.WPM_GLOBAL, 200.0, "words/min", 1.0, MetricState.USER_EDITED)
+        assertFalse(isAcousticOnlyReport(sampleSession(isAcousticOnly = true), listOf(typed)))
+    }
 
     @Test
     fun computePlaybackWindow_appliesDefaultTwoSecondMargin() {
