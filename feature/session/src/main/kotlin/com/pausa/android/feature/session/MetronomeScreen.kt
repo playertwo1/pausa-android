@@ -3,17 +3,17 @@ package com.pausa.android.feature.session
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,12 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaPrimaryButton
@@ -97,9 +100,7 @@ fun MetronomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PausaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(PausaColors.Background),
     ) {
         // Cabeçalho
         Row(
@@ -128,124 +129,231 @@ fun MetronomeScreen(
             )
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+                .fillMaxWidth(),
         ) {
-            // Preview ao vivo
-            PausaPulseRings(
-                bpm = bpm,
-                active = enabled,
-                paused = false,
-                reduceMotion = reduceMotion,
-                pulseTick = pulseTick,
-                modifier = Modifier.size(180.dp),
-            )
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
+            val fontScale = LocalDensity.current.fontScale
 
-            // Leitura de BPM com dígitos tabulares
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "$bpm BPM",
-                    style = PausaTextStyles.MetricValueStyle.copy(
-                        color = PausaColors.TextPrimary,
-                    ),
-                )
-                Spacer(modifier = Modifier.height(PausaSpacing.Xs))
-                Text(
-                    text = "Pulso silencioso · sem som e sem vibração",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PausaColors.TextSecondary,
-                )
-            }
-
-            // Controle de BPM (30–90)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
-            ) {
-                Slider(
-                    value = bpm.toFloat(),
-                    onValueChange = { raw ->
-                        bpm = clampMetronomeBpm(raw.roundToInt())
-                    },
-                    valueRange = MIN_METRONOME_BPM.toFloat()..MAX_METRONOME_BPM.toFloat(),
-                    enabled = enabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PausaSpacing.MinTouchTarget)
-                        .semantics {
-                            contentDescription = "Frequência do pulso visual em batidas por minuto"
-                            stateDescription = "$bpm BPM"
-                        },
-                    colors = SliderDefaults.colors(
-                        thumbColor = PausaColors.MintAccent,
-                        activeTrackColor = PausaColors.MintAccent,
-                        inactiveTrackColor = PausaColors.BorderSubtle,
-                        disabledThumbColor = PausaColors.DisabledContent,
-                        disabledActiveTrackColor = PausaColors.DisabledContainer,
-                        disabledInactiveTrackColor = PausaColors.BorderSubtle.copy(alpha = 0.5f),
-                    ),
-                )
+            if (isLandscape) {
+                val ringSize: Dp = when {
+                    maxHeight < 340.dp -> 80.dp
+                    maxHeight < 420.dp -> 104.dp
+                    else -> 132.dp
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = PausaSpacing.ScreenHorizontalPadding,
+                            vertical = PausaSpacing.Sm,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "$MIN_METRONOME_BPM BPM",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PausaColors.TextSecondary,
-                    )
-                    Text(
-                        text = "$MAX_METRONOME_BPM BPM",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PausaColors.TextSecondary,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
+                    ) {
+                        MetronomePreviewPane(
+                            bpm = bpm,
+                            enabled = enabled,
+                            reduceMotion = reduceMotion,
+                            pulseTick = pulseTick,
+                            ringSize = ringSize,
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                    ) {
+                        MetronomeControlsPane(
+                            bpm = bpm,
+                            enabled = enabled,
+                            reduceMotion = reduceMotion,
+                            onBpmChange = { bpm = it },
+                            onEnabledChange = { enabled = it },
+                            onReduceMotionChange = { reduceMotion = it },
+                        )
+                        PausaPrimaryButton(
+                            text = "Aplicar",
+                            onClick = { onApply(clampMetronomeBpm(bpm), enabled, reduceMotion) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+                    }
+                }
+            } else {
+                val ringSize: Dp = if (fontScale >= 1.5f) 120.dp else 180.dp
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+                    ) {
+                        MetronomePreviewPane(
+                            bpm = bpm,
+                            enabled = enabled,
+                            reduceMotion = reduceMotion,
+                            pulseTick = pulseTick,
+                            ringSize = ringSize,
+                        )
+
+                        MetronomeControlsPane(
+                            bpm = bpm,
+                            enabled = enabled,
+                            reduceMotion = reduceMotion,
+                            onBpmChange = { bpm = it },
+                            onEnabledChange = { enabled = it },
+                            onReduceMotionChange = { reduceMotion = it },
+                        )
+
+                        Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+                    }
+
+                    // Botão Aplicar
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                vertical = PausaSpacing.Md,
+                            ),
+                    ) {
+                        PausaPrimaryButton(
+                            text = "Aplicar",
+                            onClick = { onApply(clampMetronomeBpm(bpm), enabled, reduceMotion) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
-
-            // Switches agrupados em um único card
-            PausaCard(modifier = Modifier.fillMaxWidth()) {
-                SwitchRow(
-                    title = "Pulso visual",
-                    subtitle = "Ligado ou desligado, sem som e sem vibração",
-                    checked = enabled,
-                    onCheckedChange = { enabled = it },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = PausaSpacing.Sm),
-                    thickness = PausaSpacing.BorderWidth,
-                    color = PausaColors.BorderSubtle,
-                )
-                SwitchRow(
-                    title = "Reduzir movimento",
-                    subtitle = "Troca a expansão dos anéis por indicador discreto",
-                    checked = reduceMotion,
-                    onCheckedChange = { reduceMotion = it },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(PausaSpacing.Sm))
         }
+    }
+}
 
-        // Botão Aplicar
-        Column(
+@Composable
+private fun MetronomePreviewPane(
+    bpm: Int,
+    enabled: Boolean,
+    reduceMotion: Boolean,
+    pulseTick: Long,
+    ringSize: Dp,
+) {
+    // Preview ao vivo
+    PausaPulseRings(
+        bpm = bpm,
+        active = enabled,
+        paused = false,
+        reduceMotion = reduceMotion,
+        pulseTick = pulseTick,
+        modifier = Modifier.size(ringSize),
+    )
+
+    // Leitura de BPM com dígitos tabulares
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "$bpm BPM",
+            style = PausaTextStyles.MetricValueStyle.copy(
+                color = PausaColors.TextPrimary,
+            ),
+        )
+        Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+        Text(
+            text = "Pulso silencioso · sem som e sem vibração",
+            style = MaterialTheme.typography.bodySmall,
+            color = PausaColors.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun MetronomeControlsPane(
+    bpm: Int,
+    enabled: Boolean,
+    reduceMotion: Boolean,
+    onBpmChange: (Int) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onReduceMotionChange: (Boolean) -> Unit,
+) {
+    // Controle de BPM (30–90)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
+    ) {
+        Slider(
+            value = bpm.toFloat(),
+            onValueChange = { raw ->
+                onBpmChange(clampMetronomeBpm(raw.roundToInt()))
+            },
+            valueRange = MIN_METRONOME_BPM.toFloat()..MAX_METRONOME_BPM.toFloat(),
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    horizontal = PausaSpacing.ScreenHorizontalPadding,
-                    vertical = PausaSpacing.Md,
-                ),
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .semantics {
+                    contentDescription = "Frequência do pulso visual em batidas por minuto"
+                    stateDescription = "$bpm BPM"
+                },
+            colors = SliderDefaults.colors(
+                thumbColor = PausaColors.MintAccent,
+                activeTrackColor = PausaColors.MintAccent,
+                inactiveTrackColor = PausaColors.BorderSubtle,
+                disabledThumbColor = PausaColors.DisabledContent,
+                disabledActiveTrackColor = PausaColors.DisabledContainer,
+                disabledInactiveTrackColor = PausaColors.BorderSubtle.copy(alpha = 0.5f),
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            PausaPrimaryButton(
-                text = "Aplicar",
-                onClick = { onApply(clampMetronomeBpm(bpm), enabled, reduceMotion) },
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                text = "$MIN_METRONOME_BPM BPM",
+                style = MaterialTheme.typography.labelSmall,
+                color = PausaColors.TextSecondary,
+            )
+            Text(
+                text = "$MAX_METRONOME_BPM BPM",
+                style = MaterialTheme.typography.labelSmall,
+                color = PausaColors.TextSecondary,
             )
         }
+    }
+
+    // Switches agrupados em um único card
+    PausaCard(modifier = Modifier.fillMaxWidth()) {
+        SwitchRow(
+            title = "Pulso visual",
+            subtitle = "Ligado ou desligado, sem som e sem vibração",
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = PausaSpacing.Sm),
+            thickness = PausaSpacing.BorderWidth,
+            color = PausaColors.BorderSubtle,
+        )
+        SwitchRow(
+            title = "Reduzir movimento",
+            subtitle = "Troca a expansão dos anéis por indicador discreto",
+            checked = reduceMotion,
+            onCheckedChange = onReduceMotionChange,
+        )
     }
 }
 
