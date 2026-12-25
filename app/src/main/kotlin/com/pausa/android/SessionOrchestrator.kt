@@ -9,6 +9,7 @@ import com.pausa.android.core.domain.model.AudioAsset
 import com.pausa.android.core.domain.model.AudioHandle
 import com.pausa.android.core.domain.model.AudioQualityMetrics
 import com.pausa.android.core.domain.model.FillerEvent
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.ModelInstallState
@@ -19,17 +20,21 @@ import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.core.domain.port.Coach
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.MetricsEngine
 import com.pausa.android.core.domain.port.ModelRepository
 import com.pausa.android.core.domain.port.PreferencesRepository
 import com.pausa.android.core.domain.port.SessionExporter
 import com.pausa.android.core.domain.port.SessionRepository
 import com.pausa.android.core.domain.port.SpeechRecognizer
+import com.pausa.android.core.metrics.FillerReconciler
+import com.pausa.android.core.metrics.isUserDecision
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import com.pausa.android.core.storage.repository.RetentionCalculator
 import com.pausa.android.core.storage.repository.RoomSessionRepository
@@ -86,6 +91,7 @@ class SessionOrchestrator(
     private val scope: CoroutineScope,
     private val sessionController: SessionController,
     private val sessionRepository: SessionRepository,
+    private val goalRepository: GoalRepository,
     private val preferencesRepository: PreferencesRepository,
     private val modelRepository: ModelRepository,
     private val metricsEngine: MetricsEngine,
@@ -119,6 +125,9 @@ class SessionOrchestrator(
 
     @Volatile
     private var autoStopTriggeredForSessionId: String? = null
+
+    /** Última troca de meta enfileirada. Iniciar uma sessão espera por ela. */
+    private var goalChange: Job? = null
 
     @Volatile
     private var activeAnalysisJob: Job? = null
@@ -196,10 +205,12 @@ class SessionOrchestrator(
         bpm: Int,
         metronomeEnabled: Boolean,
         topic: String? = _currentTopic.value.takeIf { it.isNotBlank() },
-        goalId: String? = null,
     ) {
+        val pendingGoalChange = goalChange
         scope.launch {
             awaitStartupMaintenance()
+            pendingGoalChange?.join()
+            val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
             val currentState = sessionController.snapshot.value.state
             if (currentState != SessionState.IDLE &&
                 currentState != SessionState.SAVED &&
@@ -550,7 +561,7 @@ class SessionOrchestrator(
                 audioQuality = result.audioQuality,
             ),
         )
-        val tip = coach.suggest(report = report, goal = null)
+        val tip = coach.suggest(report = report, goal = findGoal(result.goalId))
         val nowMs = clock.millis()
 
         val shouldPersistTranscript = transcript != null && prefs.saveTranscriptByDefault
@@ -633,6 +644,8 @@ class SessionOrchestrator(
         updatedFillers: List<FillerEvent>,
     ): Unit = withContext(ioDispatcher) {
         val detail = sessionRepository.observe(sessionId).first() ?: return@withContext
+        // Uma revisão vazia viraria "transcrição com 0 palavra" em sessão que nunca teve texto
+        if (editedText.isBlank() && detail.latestTranscript == null) return@withContext
         val rmsMetric = detail.metrics.firstOrNull { it.key == MetricKey.RMS_DBFS }
         val clippingMetric = detail.metrics.firstOrNull { it.key == MetricKey.CLIPPING_RATIO }
 
@@ -657,17 +670,23 @@ class SessionOrchestrator(
             origin = TranscriptOrigin.USER_EDITED,
         )
 
-        val recalculated = metricsEngine.analyze(
+        fun analyzeWith(fillers: List<FillerEvent>?) = metricsEngine.analyze(
             AnalysisInput(
                 sessionId = sessionId,
                 durationActiveMs = detail.session.durationActiveMs,
                 speechIntervals = detail.speechIntervals,
                 captureSegments = detail.segments,
                 transcript = editedTranscript,
-                existingFillers = updatedFillers,
+                existingFillers = fillers,
                 audioQuality = audioQuality,
             ),
         )
+        // Sempre detecta de novo: a lista da tela só cobre o texto anterior, e uma lista vazia
+        // seria lida pelo motor como "revisado, nenhuma muleta".
+        val detected = analyzeWith(null)
+        val merged = FillerReconciler.reconcile(detail.latestTranscript, editedText, updatedFillers, detected.fillers)
+        val recalculated =
+            if (merged.any { it.isUserDecision }) analyzeWith(merged) else detected.copy(fillers = merged)
         // Sessões NOISY são persistidas com speechIntervals vazio pelo motor; preservar NOISY
         // impede que o recálculo degrade a sessão para SILENT.
         val finalRecalculated = if (preservedIsNoisy) {
@@ -678,11 +697,11 @@ class SessionOrchestrator(
         } else {
             recalculated
         }
-        val tip = coach.suggest(report = finalRecalculated, goal = null)
+        val tip = coach.suggest(report = finalRecalculated, goal = findGoal(detail.session.goalId))
         sessionRepository.updateTranscriptRevision(
             sessionId = sessionId,
             editedText = editedText,
-            fillers = updatedFillers,
+            fillers = finalRecalculated.fillers,
             recalculatedReport = finalRecalculated.copy(tip = tip?.copy(createdAtUtcMs = clock.millis())),
         )
     }
@@ -801,11 +820,12 @@ class SessionOrchestrator(
             _privacyExportState.update { it.copy(isDeletingAll = true, errorMessage = null, statusMessage = null) }
             try {
                 sessionRepository.deleteAll()
+                goalRepository.deleteAll()
                 _privacyExportState.update {
                     it.copy(
                         isDeletingAll = false,
                         exportPreviewJson = null,
-                        statusMessage = "Todas as sessões locais foram removidas.",
+                        statusMessage = "Sessões e metas locais foram removidas.",
                     )
                 }
             } catch (t: Throwable) {
@@ -818,6 +838,47 @@ class SessionOrchestrator(
             }
         }
     }
+
+    // ---- Meta de treino (ADR-006) ----
+
+    /** Ativa a meta escolhida em S03/S04. `null` treina sem meta. */
+    fun selectGoal(preset: GoalPreset?) {
+        enqueueGoalChange {
+            if (preset == null) {
+                goalRepository.clearActive(SessionMode.FREE_SPEECH)
+            } else {
+                val prefs = preferencesRepository.observe().first()
+                goalRepository.activate(
+                    preset.toGoal(
+                        id = idFactory(),
+                        createdAtUtcMs = clock.millis(),
+                        wpmMin = prefs.targetWpmMin,
+                        wpmMax = prefs.targetWpmMax,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Prepara S04 para repetir [session] com o mesmo tema e a mesma meta (SPEC §2.1, passo 6).
+     * Se a sessão não tinha meta, a escolha atual do usuário é mantida (ADR-006).
+     */
+    suspend fun prepareRepeat(session: Session) {
+        setCurrentTopic(session.topic.orEmpty())
+        enqueueGoalChange { findGoal(session.goalId)?.let { goalRepository.activate(it) } }.join()
+    }
+
+    /** Aplica as trocas de meta na ordem dos toques. Chamado somente na thread principal. */
+    private fun enqueueGoalChange(change: suspend () -> Unit): Job {
+        val previous = goalChange
+        return scope.launch(ioDispatcher) {
+            previous?.join()
+            change()
+        }.also { goalChange = it }
+    }
+
+    private suspend fun findGoal(goalId: String?): TrainingGoal? = goalId?.let { goalRepository.get(it) }
 
     // ---- Preferências e modelos ----
 
@@ -912,7 +973,7 @@ class SessionOrchestrator(
                 ),
             )
             val nowMs = clock.millis()
-            val tip = coach.suggest(report = report, goal = null)
+            val tip = coach.suggest(report = report, goal = findGoal(result.goalId))
             val finalReport = report.copy(
                 fillers = emptyList(),
                 tip = tip?.copy(createdAtUtcMs = nowMs),
