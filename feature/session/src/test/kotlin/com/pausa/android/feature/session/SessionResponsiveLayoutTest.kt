@@ -110,6 +110,7 @@ class SessionResponsiveLayoutTest {
                             onPause = {},
                             onResume = {},
                             onStop = {},
+                            onDiscard = {},
                         )
                     }
                 }
@@ -148,6 +149,7 @@ class SessionResponsiveLayoutTest {
                             onPause = {},
                             onResume = {},
                             onStop = {},
+                            onDiscard = {},
                         )
                     }
                 }
@@ -187,6 +189,7 @@ class SessionResponsiveLayoutTest {
                         onPause = {},
                         onResume = {},
                         onStop = {},
+                        onDiscard = {},
                     )
                 }
             }
@@ -228,6 +231,7 @@ class SessionResponsiveLayoutTest {
                         onPause = {},
                         onResume = {},
                         onStop = {},
+                        onDiscard = {},
                     )
                 }
             }

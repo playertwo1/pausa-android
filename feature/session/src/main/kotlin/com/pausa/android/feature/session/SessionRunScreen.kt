@@ -1,5 +1,6 @@
 package com.pausa.android.feature.session
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -25,10 +26,18 @@ import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,8 +81,17 @@ fun SessionRunScreen(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onDiscard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.state) {
+        if (uiState.state != SessionState.RECORDING && uiState.state != SessionState.USER_PAUSED) {
+            showDiscardDialog = false
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -100,6 +119,7 @@ fun SessionRunScreen(
                     fontScale = fontScale,
                     onResume = onResume,
                     onStop = onStop,
+                    onRequestDiscard = { showDiscardDialog = true },
                 )
             }
             SessionState.RECORDING -> {
@@ -110,15 +130,63 @@ fun SessionRunScreen(
                     fontScale = fontScale,
                     onPause = onPause,
                     onStop = onStop,
+                    onRequestDiscard = { showDiscardDialog = true },
                 )
             }
             else -> {
                 TransitionalContent(
                     uiState = uiState,
-                    onStop = onStop,
+                    onCancel = onCancelCountdown,
                 )
             }
         }
+    }
+
+    if (showDiscardDialog && (uiState.state == SessionState.RECORDING || uiState.state == SessionState.USER_PAUSED)) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = PausaColors.SurfaceElevated,
+            titleContentColor = PausaColors.TextPrimary,
+            textContentColor = PausaColors.TextSecondary,
+            title = {
+                Text(
+                    text = "Descartar ensaio?",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = "A gravação atual será descartada e nenhuma sessão será salva.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDialog = false },
+                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                ) {
+                    Text(
+                        text = "Cancelar",
+                        color = PausaColors.TextPrimary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onDiscard()
+                    },
+                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                ) {
+                    Text(
+                        text = "Descartar",
+                        color = PausaColors.CoralError,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -192,6 +260,7 @@ private fun CountdownContent(
                     color = PausaColors.TextSecondary,
                     textAlign = TextAlign.Center,
                 )
+                SessionTopicPill(topic = uiState.topic)
                 PausaSecondaryButton(
                     text = "Cancelar",
                     onClick = onCancel,
@@ -226,6 +295,9 @@ private fun CountdownContent(
                     color = PausaColors.TextSecondary,
                     textAlign = TextAlign.Center,
                 )
+                if (!uiState.topic.isNullOrBlank()) {
+                    SessionTopicPill(topic = uiState.topic)
+                }
 
                 Box(
                     modifier = Modifier.padding(vertical = PausaSpacing.Md),
@@ -268,6 +340,7 @@ private fun RecordingContent(
     fontScale: Float,
     onPause: () -> Unit,
     onStop: () -> Unit,
+    onRequestDiscard: () -> Unit,
 ) {
     val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = resolveActiveRingSize(
@@ -336,15 +409,22 @@ private fun RecordingContent(
                         textAlign = TextAlign.Center,
                     )
                 }
-                PausaSecondaryButton(
+                PausaPrimaryButton(
                     text = "Pausar",
                     onClick = onPause,
+                    icon = Icons.Outlined.Pause,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                PausaPrimaryButton(
+                PausaSecondaryButton(
                     text = "Encerrar",
                     onClick = onStop,
                     icon = Icons.Outlined.Stop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PausaSecondaryButton(
+                    text = "Descartar",
+                    onClick = onRequestDiscard,
+                    isDestructive = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -410,40 +490,48 @@ private fun RecordingContent(
 
             Spacer(modifier = Modifier.height(PausaSpacing.Md))
 
-            if (stackPortraitActions) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
-                ) {
-                    PausaSecondaryButton(
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                if (stackPortraitActions) {
+                    PausaPrimaryButton(
                         text = "Pausar",
                         onClick = onPause,
+                        icon = Icons.Outlined.Pause,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    PausaPrimaryButton(
+                    PausaSecondaryButton(
                         text = "Encerrar",
                         onClick = onStop,
                         icon = Icons.Outlined.Stop,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                    ) {
+                        PausaPrimaryButton(
+                            text = "Pausar",
+                            onClick = onPause,
+                            icon = Icons.Outlined.Pause,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PausaSecondaryButton(
+                            text = "Encerrar",
+                            onClick = onStop,
+                            icon = Icons.Outlined.Stop,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-            } else {
-                Row(
+                PausaSecondaryButton(
+                    text = "Descartar",
+                    onClick = onRequestDiscard,
+                    isDestructive = true,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
-                ) {
-                    PausaSecondaryButton(
-                        text = "Pausar",
-                        onClick = onPause,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PausaPrimaryButton(
-                        text = "Encerrar",
-                        onClick = onStop,
-                        icon = Icons.Outlined.Stop,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                )
             }
         }
     }
@@ -510,6 +598,10 @@ private fun RecordingStatusHeader(uiState: SessionRunUiState) {
                 color = if (uiState.microphoneActive) PausaColors.MintAccent else PausaColors.TextSecondary,
             )
         }
+        if (!uiState.topic.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+            SessionTopicPill(topic = uiState.topic)
+        }
     }
 }
 
@@ -521,6 +613,7 @@ private fun PausedContent(
     fontScale: Float,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onRequestDiscard: () -> Unit,
 ) {
     val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = resolveActiveRingSize(
@@ -554,7 +647,7 @@ private fun PausedContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
-                PausedHeader(subtitle = subtitle)
+                PausedHeader(subtitle = subtitle, topic = uiState.topic)
                 SessionTimerBlock(
                     formattedTime = formattedTime,
                     caption = "restantes",
@@ -586,6 +679,13 @@ private fun PausedContent(
                 PausaSecondaryButton(
                     text = "Encerrar",
                     onClick = onStop,
+                    icon = Icons.Outlined.Stop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PausaSecondaryButton(
+                    text = "Descartar",
+                    onClick = onRequestDiscard,
+                    isDestructive = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -605,7 +705,7 @@ private fun PausedContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
             ) {
-                PausedHeader(subtitle = subtitle)
+                PausedHeader(subtitle = subtitle, topic = uiState.topic)
 
                 SessionTimerBlock(
                     formattedTime = formattedTime,
@@ -631,15 +731,27 @@ private fun PausedContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
-                PausaPrimaryButton(
-                    text = "Retomar",
-                    onClick = onResume,
-                    icon = Icons.Outlined.PlayArrow,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                ) {
+                    PausaPrimaryButton(
+                        text = "Retomar",
+                        onClick = onResume,
+                        icon = Icons.Outlined.PlayArrow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PausaSecondaryButton(
+                        text = "Encerrar",
+                        onClick = onStop,
+                        icon = Icons.Outlined.Stop,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 PausaSecondaryButton(
-                    text = "Encerrar",
-                    onClick = onStop,
+                    text = "Descartar",
+                    onClick = onRequestDiscard,
+                    isDestructive = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -648,7 +760,10 @@ private fun PausedContent(
 }
 
 @Composable
-private fun PausedHeader(subtitle: String) {
+private fun PausedHeader(
+    subtitle: String,
+    topic: String?,
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.Start,
@@ -674,6 +789,35 @@ private fun PausedHeader(subtitle: String) {
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = PausaColors.TextSecondary,
+        )
+        if (!topic.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+            SessionTopicPill(topic = topic)
+        }
+    }
+}
+
+@Composable
+private fun SessionTopicPill(
+    topic: String?,
+    modifier: Modifier = Modifier,
+) {
+    val trimmed = topic?.trim().orEmpty()
+    if (trimmed.isEmpty()) return
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = PausaColors.Surface,
+        border = BorderStroke(PausaSpacing.BorderWidth, PausaColors.BorderSubtle),
+    ) {
+        Text(
+            text = "Tema: $trimmed",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = PausaColors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
 }
@@ -753,7 +897,7 @@ private fun SessionTimerBlock(
 @Composable
 private fun TransitionalContent(
     uiState: SessionRunUiState,
-    onStop: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -775,7 +919,7 @@ private fun TransitionalContent(
         Spacer(modifier = Modifier.height(PausaSpacing.Lg))
         PausaSecondaryButton(
             text = "Cancelar",
-            onClick = onStop,
+            onClick = onCancel,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -794,11 +938,13 @@ private fun SessionRunRecordingPreview() {
                 metronomeEnabled = true,
                 metronomeBpm = 45,
                 microphoneActive = true,
+                topic = "Proposta comercial em 60s",
             ),
             onCancelCountdown = {},
             onPause = {},
             onResume = {},
             onStop = {},
+            onDiscard = {},
         )
     }
 }
@@ -815,11 +961,13 @@ private fun SessionRunPausedPreview() {
                 metronomeEnabled = true,
                 metronomeBpm = 45,
                 microphoneActive = false,
+                topic = "Proposta comercial em 60s",
             ),
             onCancelCountdown = {},
             onPause = {},
             onResume = {},
             onStop = {},
+            onDiscard = {},
         )
     }
 }
