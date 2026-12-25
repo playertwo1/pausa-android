@@ -26,6 +26,7 @@ import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
@@ -464,6 +465,125 @@ class SessionOrchestratorTest {
     }
 
     @Test
+    fun cancelCountdown_abortsPendingStartSessionAwaitingStartupMaintenance() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val maintenanceGate = CompletableDeferred<Unit>()
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = dispatcher,
+            initialPrefs = UserPreferences(activeModelId = null),
+            awaitStartupMaintenance = { maintenanceGate.await() },
+        )
+
+        harness.orchestrator.startSession(
+            durationSec = 60,
+            bpm = 45,
+            metronomeEnabled = true,
+            topic = "Tema de teste",
+        )
+        testScheduler.runCurrent()
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+
+        harness.orchestrator.cancelCountdown()
+        testScheduler.runCurrent()
+
+        maintenanceGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        assertNull(harness.controller.snapshot.value.topic)
+    }
+
+    @Test
+    fun onAppBackgrounded_duringCountdownResetsControllerToIdle() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = dispatcher,
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+
+        harness.orchestrator.startSession(
+            durationSec = 60,
+            bpm = 45,
+            metronomeEnabled = true,
+            topic = "Apresentação",
+        )
+        testScheduler.runCurrent()
+        assertEquals(SessionState.COUNTDOWN, harness.controller.snapshot.value.state)
+        assertEquals("Apresentação", harness.controller.snapshot.value.topic)
+
+        harness.orchestrator.onAppBackgrounded()
+        testScheduler.runCurrent()
+
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+    }
+
+    @Test
+    fun discardCurrentSession_fromRecordingAndPausedClearsBufferWithoutSaving() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = dispatcher,
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+
+        // Descarte a partir de RECORDING
+        harness.controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        finishCountdown()
+        assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+        harness.pcmBuffer.append(sinePcmFrame(durationMs = 100, amplitude = 8_000))
+        assertTrue(harness.pcmBuffer.hasSamples())
+
+        harness.orchestrator.discardCurrentSession()
+        testScheduler.runCurrent()
+
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        assertFalse(harness.pcmBuffer.hasSamples())
+        assertTrue(harness.sessionRepository.observeAll().first().isEmpty())
+
+        // Descarte a partir de USER_PAUSED
+        harness.controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        finishCountdown()
+        harness.orchestrator.pauseSession()
+        testScheduler.runCurrent()
+        assertEquals(SessionState.USER_PAUSED, harness.controller.snapshot.value.state)
+        harness.pcmBuffer.append(sinePcmFrame(durationMs = 100, amplitude = 8_000))
+        assertTrue(harness.pcmBuffer.hasSamples())
+
+        harness.orchestrator.discardCurrentSession()
+        testScheduler.runCurrent()
+
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        assertFalse(harness.pcmBuffer.hasSamples())
+        assertTrue(harness.sessionRepository.observeAll().first().isEmpty())
+    }
+
+    @Test
+    fun sessionRunIdleRecoveryTracker_popsToConfigOnlyAfterEnteringPreparingOrCountdown() {
+        val tracker = SessionRunIdleRecoveryTracker()
+
+        // IDLE inicial enquanto startSession aguarda startup maintenance não deve dar pop.
+        assertFalse(tracker.onStateChanged(SessionState.IDLE, isOnSessionRun = true))
+
+        // Entrou em COUNTDOWN e depois voltou para IDLE (ex.: background) -> deve retornar a SESSION_CONFIG.
+        assertFalse(tracker.onStateChanged(SessionState.COUNTDOWN, isOnSessionRun = true))
+        assertTrue(tracker.onStateChanged(SessionState.IDLE, isOnSessionRun = true))
+
+        // Uma segunda emissão de IDLE não dispara pop duplicado.
+        assertFalse(tracker.onStateChanged(SessionState.IDLE, isOnSessionRun = true))
+
+        // Entrou em PREPARING -> IDLE também retorna a SESSION_CONFIG.
+        assertFalse(tracker.onStateChanged(SessionState.PREPARING, isOnSessionRun = true))
+        assertTrue(tracker.onStateChanged(SessionState.IDLE, isOnSessionRun = true))
+
+        // Após avançar para RECORDING, um descarte para IDLE não deve acionar recuperação de countdown.
+        assertFalse(tracker.onStateChanged(SessionState.COUNTDOWN, isOnSessionRun = true))
+        assertFalse(tracker.onStateChanged(SessionState.RECORDING, isOnSessionRun = true))
+        assertFalse(tracker.onStateChanged(SessionState.IDLE, isOnSessionRun = true))
+    }
+
+    @Test
     fun selectedGoal_reachesSessionCoachAndSurvivesGoalChange() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val harness = createHarness(
@@ -792,6 +912,7 @@ class SessionOrchestratorTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val failingRepo = object : SessionRepository {
             override fun observeAll(): Flow<List<Session>> = emptyFlow()
+            override fun observeSummaries(): Flow<List<SessionSummary>> = emptyFlow()
             override fun observe(id: String): Flow<SessionDetail?> = emptyFlow()
             override suspend fun commit(
                 session: Session,
@@ -905,6 +1026,7 @@ class SessionOrchestratorTest {
         audioStore: EncryptedPcmFileStore? = null,
         audioFrames: List<PcmFrame> = emptyList(),
         asrOnTranscribe: (suspend (modelId: String, language: String) -> Transcript)? = null,
+        awaitStartupMaintenance: suspend () -> Unit = {},
     ): Harness {
         val sessionRepo = FakeSessionRepository()
         val goalRepo = FakeGoalRepository()
@@ -964,6 +1086,7 @@ class SessionOrchestratorTest {
             clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
             ioDispatcher = ioDispatcher,
             deleteAudio = { id -> deletedAudioIds += id },
+            awaitStartupMaintenance = awaitStartupMaintenance,
         )
         harness = Harness(
             orchestrator = orchestrator,
@@ -1039,6 +1162,24 @@ class SessionOrchestratorTest {
 
         override fun observeAll(): Flow<List<Session>> =
             details.map { map -> map.values.map { it.session } }
+
+        override fun observeSummaries(): Flow<List<com.pausa.android.core.domain.model.SessionSummary>> =
+            details.map { map ->
+                map.values
+                    .filter { it.session.status != SessionStatus.PENDING_DELETE }
+                    .sortedByDescending { it.session.createdAtUtcMs }
+                    .map { detail ->
+                        com.pausa.android.core.domain.model.SessionSummary(
+                            session = detail.session,
+                            wpmGlobal = detail.metrics
+                                .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                                ?.value,
+                            pauseMedianMs = detail.metrics
+                                .firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS && it.state != MetricState.UNAVAILABLE }
+                                ?.value,
+                        )
+                    }
+            }
 
         override fun observe(id: String): Flow<SessionDetail?> =
             details.map { it[id] }

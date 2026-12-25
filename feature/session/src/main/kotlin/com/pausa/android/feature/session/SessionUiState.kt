@@ -44,6 +44,7 @@ data class SessionRunUiState(
     val pulseTick: Long = 0L,
     val microphoneActive: Boolean = false,
     val isAcousticOnly: Boolean = false,
+    val topic: String? = null,
     val interruptionReason: String? = null,
 ) {
     val remainingMs: Long
