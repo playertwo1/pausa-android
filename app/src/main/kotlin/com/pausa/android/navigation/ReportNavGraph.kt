@@ -2,7 +2,11 @@ package com.pausa.android.navigation
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
@@ -10,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.feature.report.ProcessingScreen
 import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ReviewScreen
@@ -59,8 +64,12 @@ internal fun NavGraphBuilder.reportNavGraph(
         )
         val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
         detail?.let { currentDetail ->
+            val sessionGoal by produceState<TrainingGoal?>(null, currentDetail.session.goalId) {
+                value = currentDetail.session.goalId?.let { container.goalRepository.get(it) }
+            }
             ReportScreen(
                 detail = currentDetail,
+                goal = sessionGoal,
                 onBack = {
                     coroutineScope.launch {
                         orchestrator.finishReview(sessionId)
@@ -75,6 +84,7 @@ internal fun NavGraphBuilder.reportNavGraph(
                 },
                 onRepeatWithGoal = {
                     coroutineScope.launch {
+                        orchestrator.prepareRepeat(currentDetail.session)
                         orchestrator.finishReview(sessionId)
                         navController.navigate(PausaRoutes.SESSION_CONFIG) {
                             popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -103,6 +113,7 @@ internal fun NavGraphBuilder.reportNavGraph(
         val isPlaying by container.audioPlayer.isPlaying.collectAsState()
         val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
         val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
+        var isSavingRevision by remember { mutableStateOf(false) }
         detail?.let { currentDetail ->
             ReviewScreen(
                 detail = currentDetail,
@@ -113,10 +124,14 @@ internal fun NavGraphBuilder.reportNavGraph(
                     orchestrator.togglePlayRange(currentDetail, window)
                 },
                 onSaveRevision = { editedText, updatedFillers ->
-                    coroutineScope.launch {
-                        orchestrator.saveRevision(sessionId, editedText, updatedFillers)
-                        orchestrator.stopPlayback()
-                        navController.popBackStack()
+                    // Um segundo toque salvaria de novo com a lista de muletas já desatualizada
+                    if (!isSavingRevision) {
+                        isSavingRevision = true
+                        coroutineScope.launch {
+                            orchestrator.saveRevision(sessionId, editedText, updatedFillers)
+                            orchestrator.stopPlayback()
+                            navController.popBackStack()
+                        }
                     }
                 },
                 onBack = {

@@ -3,14 +3,21 @@ package com.pausa.android.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
+import com.pausa.android.core.domain.model.GoalPreset
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.onboarding.MicPermissionState
+import com.pausa.android.feature.session.GoalPickerDialog
 import com.pausa.android.feature.session.MetronomeScreen
 import com.pausa.android.feature.session.SessionConfigScreen
 import com.pausa.android.feature.session.SessionConfigState
@@ -31,11 +38,28 @@ internal fun NavGraphBuilder.sessionNavGraph(
     // S04 — Configurar sessão
     composable(PausaRoutes.SESSION_CONFIG) {
         val currentTopic by orchestrator.currentTopic.collectAsState()
+        val activeGoal by remember(container) {
+            container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
+        }.collectAsState(initial = null)
+        var showGoalPicker by rememberSaveable { mutableStateOf(false) }
+        if (showGoalPicker) {
+            GoalPickerDialog(
+                selected = GoalPreset.of(activeGoal),
+                targetWpmMin = prefs.targetWpmMin,
+                targetWpmMax = prefs.targetWpmMax,
+                isAcousticOnly = isAcousticOnlyMode,
+                onSelect = { preset ->
+                    orchestrator.selectGoal(preset)
+                    showGoalPicker = false
+                },
+                onDismiss = { showGoalPicker = false },
+            )
+        }
         SessionConfigScreen(
             config = SessionConfigState(
                 durationSec = prefs.defaultDurationSec,
                 topic = currentTopic,
-                goalLabel = "Pausar entre ideias",
+                goal = activeGoal,
                 metronomeEnabled = prefs.metronomeEnabled,
                 metronomeBpm = prefs.metronomeBpm,
                 reduceMotion = prefs.reduceMotion,
@@ -43,6 +67,7 @@ internal fun NavGraphBuilder.sessionNavGraph(
             ),
             onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
             onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
+            onOpenGoal = { showGoalPicker = true },
             onOpenMetronome = { navController.navigate(PausaRoutes.METRONOME) },
             onStartSession = {
                 if (micPermissionState != MicPermissionState.GRANTED) {

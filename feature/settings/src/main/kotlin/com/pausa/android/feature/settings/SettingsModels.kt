@@ -12,7 +12,7 @@ const val EXPORT_IRREVERSIBLE_WARNING = "Exportações já compartilhadas não p
 const val INCLUDE_TRANSCRIPT_LABEL = "Incluir transcrição (desligado por padrão)"
 const val AUDIO_NEVER_EXPORTED_NOTE = "O áudio nunca é incluído no JSON exportado."
 const val DELETE_ALL_CONFIRM_MESSAGE =
-    "Esta ação remove histórico, áudios e transcrições deste aparelho."
+    "Esta ação remove histórico, metas, áudios e transcrições deste aparelho."
 const val DELETE_ALL_STEP_TWO_MESSAGE =
     "Esta exclusão não pode ser desfeita. Deseja realmente apagar todos os dados locais agora?"
 const val OFFLINE_BADGE_LABEL = "Sem envio externo automático — funciona 100% offline"

@@ -25,8 +25,7 @@ class OnboardingStateTest {
 
         assertNull(state.lastSession)
         assertEquals(180, state.defaultDurationSec)
-        assertEquals("Pausar entre ideias", state.currentGoalLabel)
-        assertNull(state.targetWpmRangeLabel)
+        assertNull("Meta só existe quando o usuário escolhe", state.currentGoal)
         assertFalse(state.isAcousticOnlyMode)
         assertFalse(state.reduceMotion)
         assertEquals("03:00", formatDurationMmSs(state.defaultDurationSec))

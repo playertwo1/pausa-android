@@ -8,6 +8,7 @@ import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionSummaryMetrics
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
 import com.pausa.android.core.storage.crypto.PayloadCipher
@@ -19,6 +20,7 @@ import com.pausa.android.core.storage.db.MetricEntity
 import com.pausa.android.core.storage.db.SessionEntity
 import com.pausa.android.core.storage.db.SessionSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
+import com.pausa.android.core.storage.db.TrainingGoalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
 import com.pausa.android.core.storage.db.WordTokenEntity
 import java.util.Base64
@@ -246,4 +248,26 @@ internal fun CoachTipEntity.toDomain(): CoachTip = CoachTip(
     exercise = exercise,
     evidenceRefsJson = evidenceRefsJson,
     createdAtUtcMs = createdAtUtcMs,
+)
+
+internal fun TrainingGoal.toEntity(): TrainingGoalEntity = TrainingGoalEntity(
+    id = id,
+    mode = mode,
+    metricKey = metricKey,
+    targetMin = targetMin,
+    targetMax = targetMax,
+    label = label,
+    createdAtUtcMs = createdAtUtcMs,
+    active = active,
+)
+
+internal fun TrainingGoalEntity.toDomain(): TrainingGoal = TrainingGoal(
+    id = id,
+    mode = mode,
+    metricKey = metricKey,
+    targetMin = targetMin,
+    targetMax = targetMax,
+    label = label,
+    createdAtUtcMs = createdAtUtcMs,
+    active = active,
 )

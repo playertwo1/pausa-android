@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -11,8 +12,10 @@ import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.BuildConfig
 import com.pausa.android.PausaRoutes
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.onboarding.LastSessionSummary
 import com.pausa.android.feature.onboarding.MicPermissionState
@@ -21,6 +24,7 @@ import com.pausa.android.feature.onboarding.PreparationScreen
 import com.pausa.android.feature.onboarding.PreparationUiState
 import com.pausa.android.feature.onboarding.TodayScreen
 import com.pausa.android.feature.onboarding.TodayUiState
+import com.pausa.android.feature.session.GoalPickerDialog
 
 internal fun NavGraphBuilder.onboardingNavGraph(
     navController: NavController,
@@ -85,16 +89,32 @@ internal fun NavGraphBuilder.onboardingNavGraph(
     // S03 — Hoje (tab raiz)
     composable(PausaRoutes.TODAY) {
         val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
+        val activeGoal by remember(container) {
+            container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
+        }.collectAsState(initial = null)
+        var showGoalPicker by rememberSaveable { mutableStateOf(false) }
         val lastSession = remember(summaries) {
             summaries
                 .maxByOrNull { it.session.createdAtUtcMs }
                 ?.let(LastSessionSummary::fromSessionSummaryMetrics)
         }
+        if (showGoalPicker) {
+            GoalPickerDialog(
+                selected = GoalPreset.of(activeGoal),
+                targetWpmMin = prefs.targetWpmMin,
+                targetWpmMax = prefs.targetWpmMax,
+                isAcousticOnly = isAcousticOnlyMode,
+                onSelect = { preset ->
+                    orchestrator.selectGoal(preset)
+                    showGoalPicker = false
+                },
+                onDismiss = { showGoalPicker = false },
+            )
+        }
         TodayScreen(
             state = TodayUiState(
                 defaultDurationSec = prefs.defaultDurationSec,
-                currentGoalLabel = "Pausar entre ideias",
-                targetWpmRangeLabel = "${prefs.targetWpmMin}–${prefs.targetWpmMax} palavras/min",
+                currentGoal = activeGoal,
                 lastSession = lastSession,
                 isAcousticOnlyMode = isAcousticOnlyMode,
                 reduceMotion = prefs.reduceMotion,
@@ -105,9 +125,7 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             onOpenLastSession = { sessionId ->
                 navController.navigate(PausaRoutes.report(sessionId))
             },
-            onOpenGoalSettings = {
-                navController.navigate(PausaRoutes.SETTINGS)
-            },
+            onOpenGoalSettings = { showGoalPicker = true },
         )
     }
 }
