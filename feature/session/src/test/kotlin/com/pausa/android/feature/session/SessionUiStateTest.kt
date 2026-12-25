@@ -84,6 +84,19 @@ class SessionUiStateTest {
     }
 
     @Test
+    fun sessionRunUiState_defaultsTopicToNullAndPreservesNonBlankTopic() {
+        assertEquals(null, SessionRunUiState().topic)
+
+        val withTopic = SessionRunUiState(
+            state = SessionState.COUNTDOWN,
+            topic = "Proposta comercial em 60s",
+        )
+        assertEquals("Proposta comercial em 60s", withTopic.topic)
+        assertEquals("Proposta comercial em 60s", withTopic.copy(state = SessionState.RECORDING).topic)
+        assertEquals("Proposta comercial em 60s", withTopic.copy(state = SessionState.USER_PAUSED).topic)
+    }
+
+    @Test
     fun sanitizeInterruptionReason_protectsAgainstStacktracesAndBlanks() {
         assertEquals("Sessão interrompida inesperadamente", sanitizeInterruptionReason(null))
         assertEquals("Sessão interrompida inesperadamente", sanitizeInterruptionReason("   "))
