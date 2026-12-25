@@ -10,6 +10,7 @@ import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.TimestampQuality
@@ -204,6 +205,45 @@ class ReportHelpersTest {
 
         val matchedTip = sampleTip(evidenceRefsJson = "[\"f2\"]")
         assertEquals(Interval(20_000L, 20_800L), resolveCoachTipAnchor(matchedTip, fillers))
+
+        // Nao deve confundir "f1" com "f10"
+        val tipF10 = sampleTip(evidenceRefsJson = "{\"fillerIds\":[\"f10\"]}")
+        assertNull(resolveCoachTipAnchor(tipF10, fillers))
+    }
+
+    @Test
+    fun resolveSpeechTimeDisplay_noisySessionReturnsUnavailableEvenIfSpeechMsNonZero() {
+        val noisyRatio = MetricResult(
+            key = MetricKey.SPEECH_RATIO,
+            value = null,
+            unit = "%",
+            coverage = 0.0,
+            state = MetricState.UNAVAILABLE,
+            reason = "NOISY_ENVIRONMENT",
+        )
+        val display = resolveSpeechTimeDisplay(
+            speechMs = 60_000L,
+            speechRatioMetric = noisyRatio,
+        )
+        assertNull(display.value)
+        assertEquals("Ambiente muito ruidoso — pausas e fala indisponíveis", display.unavailableReason)
+
+        val detail = SessionDetail(
+            session = sampleSession(isAcousticOnly = true).copy(
+                speechMs = 60_000L,
+                qualityState = QualityState.NOISY,
+            ),
+            audioAsset = null,
+            segments = emptyList(),
+            latestTranscript = null,
+            speechIntervals = emptyList(),
+            metrics = listOf(noisyRatio),
+            fillers = emptyList(),
+            tip = null,
+        )
+        val info = buildSpeechTimeInfoDetail(detail, noisyRatio)
+        assertEquals("Indisponível", info.extraItems.first { it.first == "Tempo falado" }.second)
+        assertEquals("Indisponível", info.extraItems.first { it.first == "Proporção de fala" }.second)
     }
 
     private fun sampleTip(evidenceRefsJson: String) = CoachTip(

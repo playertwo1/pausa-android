@@ -176,12 +176,19 @@ fun ReportScreen(
 
         // Banner acústico / sem transcrição (AC01/AC06/AC12)
         if (acousticOnly) {
+            val speechUnavailable = speechRatio?.state == MetricState.UNAVAILABLE
+            val acousticMessage = if (speechUnavailable) {
+                "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. A detecção de fala e pausas também ficou indisponível devido à qualidade do áudio."
+            } else {
+                "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. Tempo de fala e pausas foram estimados localmente."
+            }
             PausaStatusBanner(
                 title = "Sem transcrição — análise acústica",
-                message = "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. Tempo de fala e pausas foram calculados localmente.",
+                message = acousticMessage,
                 severity = BannerSeverity.WARNING,
             )
-        } else if (detail.session.qualityState != QualityState.GOOD) {
+        }
+        if (detail.session.qualityState != QualityState.GOOD) {
             PausaStatusBanner(
                 title = qualityBadge.label,
                 message = qualityBadge.description,

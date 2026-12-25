@@ -435,4 +435,29 @@ class MetricsEdgeCasesTest {
         val fillerTip = coach.suggest(fillerReport, null)!!
         assertTrue(fillerTip.evidenceRefsJson.contains("\"fillerIds\":[\"f-10\",\"f-11\",\"f-12\"]"))
     }
+
+    @Test
+    fun `ruido NOISY zera speechMs e intervalos e marca WPM_SPOKEN UNAVAILABLE mesmo com transcript`() {
+        val report = engine.analyze(
+            AnalysisInput(
+                sessionId = "s-noisy-transcript",
+                durationActiveMs = 60_000L,
+                speechIntervals = listOf(Interval(0L, 60_000L)),
+                captureSegments = emptyList(),
+                transcript = Transcript(words(60), emptyList(), "pt-BR", "m1"),
+                audioQuality = goodAudio().copy(isNoisy = true, qualityState = QualityState.NOISY),
+            ),
+        )
+        assertEquals(QualityState.NOISY, report.qualityState)
+        assertEquals(0L, report.speechMs)
+        assertTrue(report.speechIntervals.isEmpty())
+        val byKey = report.metrics.associateBy { it.key }
+        val wpmSpoken = byKey.getValue(MetricKey.WPM_SPOKEN)
+        assertEquals(MetricState.UNAVAILABLE, wpmSpoken.state)
+        assertNull(wpmSpoken.value)
+        assertEquals("NOISY_ENVIRONMENT", wpmSpoken.reason)
+        val speechRatio = byKey.getValue(MetricKey.SPEECH_RATIO)
+        assertEquals(MetricState.UNAVAILABLE, speechRatio.state)
+        assertNull(speechRatio.value)
+    }
 }

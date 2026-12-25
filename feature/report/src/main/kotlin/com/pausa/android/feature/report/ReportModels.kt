@@ -245,8 +245,17 @@ fun resolveSpeechTimeDisplay(
     speechMs: Long?,
     speechRatioMetric: MetricResult?,
 ): MetricDisplayUi {
+    if (speechRatioMetric?.state == MetricState.UNAVAILABLE) {
+        return MetricDisplayUi(
+            value = null,
+            unit = null,
+            unavailableReason = unavailableReasonToPtBr(
+                speechRatioMetric.reason,
+                "Tempo de fala indisponível nesta sessão.",
+            ),
+        )
+    }
     val hasRatio = speechRatioMetric != null &&
-        speechRatioMetric.state != MetricState.UNAVAILABLE &&
         speechRatioMetric.value != null
     val effectiveMs = speechMs?.takeIf { it > 0L }
     return when {
@@ -322,21 +331,27 @@ fun buildSpeechTimeInfoDetail(
     detail: SessionDetail,
     speechRatio: MetricResult?,
 ): MetricInfoDetail {
+    val speechUnavailable = speechRatio?.state == MetricState.UNAVAILABLE
     val ratioText = if (
         speechRatio != null &&
-        speechRatio.state != MetricState.UNAVAILABLE &&
+        !speechUnavailable &&
         speechRatio.value != null
     ) {
         formatPercentPtBr(speechRatio.value!!)
     } else {
         "Indisponível"
     }
+    val spokenTimeText = if (speechUnavailable) {
+        "Indisponível"
+    } else {
+        detail.session.speechMs?.takeIf { it > 0L }?.let(::formatDurationPtBr) ?: "Indisponível"
+    }
     return MetricInfoDetail(
         title = "Tempo de fala",
         formula = "Proporção de fala = segundos com fala detectada (VAD) / duração ativa (s) × 100.",
         version = speechRatio?.algorithmVersion ?: detail.session.metricsVersion,
         extraItems = listOf(
-            "Tempo falado" to (detail.session.speechMs?.let(::formatDurationPtBr) ?: "Indisponível"),
+            "Tempo falado" to spokenTimeText,
             "Duração ativa" to formatDurationPtBr(detail.session.durationActiveMs),
             "Proporção de fala" to ratioText,
         ),
@@ -446,7 +461,10 @@ fun resolveCoachTipAnchor(
     fillers: List<FillerEvent>,
 ): Interval? {
     val referenced = fillers.firstOrNull {
-        it.id.isNotBlank() && tip.evidenceRefsJson.contains(it.id) && it.startMs != null && it.endMs != null
+        it.id.isNotBlank() &&
+            tip.evidenceRefsJson.contains("\"${it.id}\"") &&
+            it.startMs != null &&
+            it.endMs != null
     }
     return referenced?.let { Interval(it.startMs!!, maxOf(it.startMs!!, it.endMs!!)) }
 }

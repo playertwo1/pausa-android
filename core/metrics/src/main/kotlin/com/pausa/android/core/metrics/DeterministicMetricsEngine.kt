@@ -81,6 +81,7 @@ class DeterministicMetricsEngine(
             durationActiveMs = durationActiveMs,
             speechMs = speechMs,
             isSilent = isSilent,
+            isNoisy = isNoisy,
             tokens = tokens,
             version = version,
             paramsJson = paramsJson,
@@ -94,10 +95,10 @@ class DeterministicMetricsEngine(
             sessionId = input.sessionId,
             metricsVersion = version,
             qualityState = qualityState,
-            speechMs = speechMs,
+            speechMs = if (isSilent || isNoisy) 0L else speechMs,
             metrics = metrics,
             fillers = fillers,
-            speechIntervals = mergedSpeech,
+            speechIntervals = if (isSilent || isNoisy) emptyList() else mergedSpeech,
             tip = null,
         )
     }
@@ -194,6 +195,7 @@ class DeterministicMetricsEngine(
         durationActiveMs: Long,
         speechMs: Long,
         isSilent: Boolean,
+        isNoisy: Boolean,
         tokens: List<Token>,
         version: String,
         paramsJson: String,
@@ -258,19 +260,25 @@ class DeterministicMetricsEngine(
         }
 
         // M02 — WPM falado
-        val wpmSpoken = 60.0 * wordCount.toDouble() / (speechMs.toDouble() / 1000.0)
-        output.add(
-            MetricResult(
-                key = MetricKey.WPM_SPOKEN,
-                value = wpmSpoken,
-                unit = "words/min",
-                coverage = coverage,
-                state = wpmState,
-                reason = lowCoverageReason,
-                algorithmVersion = version,
-                paramsJson = paramsJson,
-            ),
-        )
+        if (isNoisy) {
+            output.add(unavailable(MetricKey.WPM_SPOKEN, "words/min", REASON_NOISY_ENVIRONMENT, version, paramsJson))
+        } else if (speechMs <= 0L) {
+            output.add(unavailable(MetricKey.WPM_SPOKEN, "words/min", REASON_NO_SPEECH, version, paramsJson))
+        } else {
+            val wpmSpoken = 60.0 * wordCount.toDouble() / (speechMs.toDouble() / 1000.0)
+            output.add(
+                MetricResult(
+                    key = MetricKey.WPM_SPOKEN,
+                    value = wpmSpoken,
+                    unit = "words/min",
+                    coverage = coverage,
+                    state = wpmState,
+                    reason = lowCoverageReason,
+                    algorithmVersion = version,
+                    paramsJson = paramsJson,
+                ),
+            )
+        }
 
         // M05 — Candidatos / revisados de muletas
         val existingFillers = input.existingFillers
