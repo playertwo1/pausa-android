@@ -1,6 +1,7 @@
 package com.pausa.android.feature.report
 
 import com.pausa.android.core.design.components.BannerSeverity
+import com.pausa.android.core.domain.format.PT_BR_LOCALE
 import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
@@ -15,13 +16,11 @@ import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
-import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.TimestampQuality
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.formatGoalNumber
 import com.pausa.android.core.domain.model.formatGoalValue
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -127,11 +126,6 @@ fun QualityState.toBadgeUi(): QualityBadgeUi =
             )
     }
 
-fun SessionMode.displayLabelPtBr(): String =
-    when (this) {
-        SessionMode.FREE_SPEECH -> "Fala livre"
-    }
-
 fun FillerState.displayLabelPtBr(): String =
     when (this) {
         FillerState.CANDIDATE -> "Candidato"
@@ -179,15 +173,6 @@ data class MetricDisplayUi(
     val isUserEdited: Boolean = false,
 )
 
-private val ptBrLocale: Locale = Locale("pt", "BR")
-
-fun formatClockMs(ms: Long): String {
-    val totalSeconds = (ms.coerceAtLeast(0L) / 1_000L)
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return String.format(ptBrLocale, "%02d:%02d", minutes, seconds)
-}
-
 fun formatDurationPtBr(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L) / 1_000L)
     val minutes = totalSeconds / 60L
@@ -201,10 +186,10 @@ fun formatDurationPtBr(ms: Long): String {
 
 fun formatSecondsPtBr(ms: Long): String {
     val seconds = ms.coerceAtLeast(0L) / 1_000.0
-    return String.format(ptBrLocale, "%.1f s", seconds)
+    return String.format(PT_BR_LOCALE, "%.1f s", seconds)
 }
 
-fun formatPercentPtBr(value: Double): String = String.format(ptBrLocale, "%.1f%%", value)
+fun formatPercentPtBr(value: Double): String = String.format(PT_BR_LOCALE, "%.1f%%", value)
 
 fun formatWpm(value: Double): String = value.roundToInt().toString()
 
@@ -499,7 +484,7 @@ fun buildFillerInfoDetail(
         ) {
             val number =
                 goalResult?.numberFor(metric.key, metric.value!!)
-                    ?: String.format(ptBrLocale, "%.1f", metric.value!!)
+                    ?: String.format(PT_BR_LOCALE, "%.1f", metric.value!!)
             "$number $suffix"
         } else {
             "Indisponível"

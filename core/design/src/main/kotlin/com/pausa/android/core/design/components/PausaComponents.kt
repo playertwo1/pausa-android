@@ -127,6 +127,7 @@ fun PausaSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isDestructive: Boolean = false,
+    icon: ImageVector? = null,
 ) {
     val contentColor = if (isDestructive) PausaColors.CoralError else PausaColors.TextPrimary
     val borderColor = if (isDestructive) PausaColors.CoralError.copy(alpha = 0.45f) else PausaColors.BorderSubtle
@@ -153,6 +154,14 @@ fun PausaSecondaryButton(
             ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(PausaSpacing.Sm))
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,

@@ -32,6 +32,9 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMmSs
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
+import com.pausa.android.core.domain.format.formatModeLabel
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.targetDescription
 

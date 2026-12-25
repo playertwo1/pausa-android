@@ -48,42 +48,88 @@ class KeyUnavailableException(
 }
 
 /** Chave AES-GCM não exportável, protegida pelo Android Keystore (produção). */
-class AndroidKeystoreAesGcmCipher(
-    private val alias: String = DEFAULT_ALIAS,
+class AndroidKeystoreAesGcmCipher internal constructor(
+    private val keyLoader: () -> SecretKey,
 ) : PayloadCipher {
-    override fun encrypt(plaintext: ByteArray): ByteArray = AesGcmFormat.seal(loadOrCreateKey(), plaintext)
+    constructor(alias: String = DEFAULT_ALIAS) : this(
+        keyLoader = { loadOrCreateKey(alias) },
+    )
 
-    override fun decrypt(ciphertext: ByteArray): ByteArray = AesGcmFormat.open(loadOrCreateKey(), ciphertext)
+    @Volatile
+    private var cachedKey: SecretKey? = null
 
-    private fun loadOrCreateKey(): SecretKey =
-        synchronized(LOCK) {
-            AesGcmFormat.mapKeyErrors {
-                val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                (keyStore.getKey(alias, null) as? SecretKey) ?: createKey()
+    override fun encrypt(plaintext: ByteArray): ByteArray = withKey { key -> AesGcmFormat.seal(key, plaintext) }
+
+    override fun decrypt(ciphertext: ByteArray): ByteArray = withKey { key -> AesGcmFormat.open(key, ciphertext) }
+
+    private inline fun <T> withKey(operation: (SecretKey) -> T): T {
+        val key = getOrLoadKey()
+        return try {
+            operation(key)
+        } catch (e: KeyUnavailableException) {
+            when (e.reason) {
+                KeyUnavailableException.Reason.AUTHENTICATION_FAILED -> throw e
+                KeyUnavailableException.Reason.KEY_INVALIDATED -> {
+                    evictIfSame(key)
+                    throw e
+                }
+                KeyUnavailableException.Reason.KEY_UNAVAILABLE -> {
+                    evictIfSame(key)
+                    val reloadedKey = getOrLoadKey()
+                    try {
+                        operation(reloadedKey)
+                    } catch (retryError: KeyUnavailableException) {
+                        if (retryError.reason != KeyUnavailableException.Reason.AUTHENTICATION_FAILED) {
+                            evictIfSame(reloadedKey)
+                        }
+                        throw retryError
+                    }
+                }
             }
         }
+    }
 
-    private fun createKey(): SecretKey {
-        val spec =
-            KeyGenParameterSpec
-                .Builder(
-                    alias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                ).setKeySize(AesGcmFormat.KEY_BITS)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        return KeyGenerator
-            .getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            .apply { init(spec) }
-            .generateKey()
+    private fun getOrLoadKey(): SecretKey {
+        cachedKey?.let { return it }
+        return synchronized(LOCK) {
+            cachedKey ?: AesGcmFormat.mapKeyErrors { keyLoader() }.also { cachedKey = it }
+        }
+    }
+
+    private fun evictIfSame(failedKey: SecretKey) {
+        synchronized(LOCK) {
+            if (cachedKey === failedKey) {
+                cachedKey = null
+            }
+        }
     }
 
     companion object {
         const val DEFAULT_ALIAS = "pausa.payload.aes256gcm.v1"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private val LOCK = Any()
+
+        private fun loadOrCreateKey(alias: String): SecretKey {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            return (keyStore.getKey(alias, null) as? SecretKey) ?: createKey(alias)
+        }
+
+        private fun createKey(alias: String): SecretKey {
+            val spec =
+                KeyGenParameterSpec
+                    .Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    ).setKeySize(AesGcmFormat.KEY_BITS)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            return KeyGenerator
+                .getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+                .apply { init(spec) }
+                .generateKey()
+        }
     }
 }
 
