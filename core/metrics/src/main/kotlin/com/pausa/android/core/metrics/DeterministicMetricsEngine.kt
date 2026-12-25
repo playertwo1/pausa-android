@@ -297,10 +297,11 @@ class DeterministicMetricsEngine(
                 )
 
         val userReviewed =
-            existingFillers != null && (
-                isTranscriptUserEdited ||
-                    existingFillers.any { it.state != FillerState.CANDIDATE || it.source == FillerSource.USER }
-            )
+            existingFillers != null &&
+                (
+                    isTranscriptUserEdited ||
+                        existingFillers.any { it.state != FillerState.CANDIDATE || it.source == FillerSource.USER }
+                )
         val fillerState = if (userReviewed) MetricState.USER_EDITED else MetricState.ESTIMATED
 
         val activeFillersCount = fillers.count { it.state != FillerState.REJECTED }
