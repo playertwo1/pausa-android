@@ -13,7 +13,7 @@ import com.pausa.android.core.domain.model.PcmFrame
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
-import com.pausa.android.core.domain.model.SessionSummaryMetrics
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptRevision
@@ -55,7 +55,7 @@ interface Coach {
 
 interface SessionRepository {
     fun observeAll(): Flow<List<Session>>
-    fun observeSummaries(): Flow<List<SessionSummaryMetrics>>
+    fun observeSummaries(): Flow<List<SessionSummary>>
     fun observe(id: String): Flow<SessionDetail?>
 
     suspend fun commit(

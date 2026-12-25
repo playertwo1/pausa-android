@@ -61,10 +61,3 @@ data class SessionDetail(
     val fillers: List<FillerEvent>,
     val tip: CoachTip?,
 )
-
-@Serializable
-data class SessionSummaryMetrics(
-    val session: Session,
-    val wpmGlobal: Double?,
-    val pauseMedianMs: Double?,
-)

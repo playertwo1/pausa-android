@@ -43,6 +43,7 @@ import com.pausa.android.feature.report.ProcessingStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -137,6 +138,9 @@ class SessionOrchestrator(
     @Volatile
     private var activeTickerJob: Job? = null
 
+    @Volatile
+    private var pendingStartJob: Job? = null
+
     init {
         observeControllerForLifecycle()
     }
@@ -205,33 +209,47 @@ class SessionOrchestrator(
         metronomeEnabled: Boolean,
         topic: String? = _currentTopic.value.takeIf { it.isNotBlank() },
     ) {
+        pendingStartJob?.cancel()
         val pendingGoalChange = goalChange
-        scope.launch {
-            awaitStartupMaintenance()
-            pendingGoalChange?.join()
-            val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
-            val currentState = sessionController.snapshot.value.state
-            if (currentState != SessionState.IDLE &&
-                currentState != SessionState.SAVED &&
-                currentState != SessionState.DISCARDED
-            ) {
-                return@launch
+        lateinit var startJob: Job
+        startJob = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                awaitStartupMaintenance()
+                pendingGoalChange?.join()
+                val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
+                val currentState = sessionController.snapshot.value.state
+                if (currentState != SessionState.IDLE &&
+                    currentState != SessionState.SAVED &&
+                    currentState != SessionState.DISCARDED
+                ) {
+                    return@launch
+                }
+                pcmBuffer.clear()
+                autoStopTriggeredForSessionId = null
+                _analysisState.value = AnalysisUiState()
+                sessionController.startCountdown(
+                    durationLimitSec = durationSec,
+                    bpm = bpm,
+                    metronomeEnabled = metronomeEnabled,
+                    topic = topic,
+                    goalId = goalId,
+                )
+            } finally {
+                if (pendingStartJob === startJob) {
+                    pendingStartJob = null
+                }
             }
-            pcmBuffer.clear()
-            autoStopTriggeredForSessionId = null
-            _analysisState.value = AnalysisUiState()
-            sessionController.startCountdown(
-                durationLimitSec = durationSec,
-                bpm = bpm,
-                metronomeEnabled = metronomeEnabled,
-                topic = topic,
-                goalId = goalId,
-            )
         }
+        pendingStartJob = startJob
+        startJob.start()
     }
 
     fun cancelCountdown() {
+        val startJob = pendingStartJob
+        pendingStartJob = null
+        startJob?.cancel()
         scope.launch {
+            startJob?.join()
             sessionController.cancelCountdown()
             pcmBuffer.clear()
         }
@@ -253,6 +271,9 @@ class SessionOrchestrator(
      * Chamado no `ON_STOP` da `MainActivity`. Nunca mantém microfone aberto em background (AC04).
      */
     fun onAppBackgrounded() {
+        val startJob = pendingStartJob
+        pendingStartJob = null
+        startJob?.cancel()
         val state = sessionController.snapshot.value.state
         if (state == SessionState.PREPARING ||
             state == SessionState.COUNTDOWN ||
@@ -260,6 +281,7 @@ class SessionOrchestrator(
             state == SessionState.USER_PAUSED
         ) {
             scope.launch {
+                startJob?.join()
                 sessionController.interrupt(BACKGROUND_INTERRUPTION_REASON)
             }
         }
@@ -347,11 +369,15 @@ class SessionOrchestrator(
     }
 
     fun discardCurrentSession() {
+        val startJob = pendingStartJob
+        pendingStartJob = null
+        startJob?.cancel()
         activeRecognizer?.cancel()
         val jobToCancel = activeAnalysisJob
         activeAnalysisJob = null
         jobToCancel?.cancel()
         scope.launch {
+            startJob?.join()
             jobToCancel?.join()
             val state = sessionController.snapshot.value.state
             when (state) {

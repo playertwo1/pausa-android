@@ -96,7 +96,7 @@ internal fun NavGraphBuilder.onboardingNavGraph(
         val lastSession = remember(summaries) {
             summaries
                 .maxByOrNull { it.session.createdAtUtcMs }
-                ?.let(LastSessionSummary::fromSessionSummaryMetrics)
+                ?.let(LastSessionSummary::fromSessionSummary)
         }
         if (showGoalPicker) {
             GoalPickerDialog(

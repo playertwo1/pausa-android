@@ -1,17 +1,30 @@
 package com.pausa.android.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
+import com.pausa.android.core.design.theme.PausaColors
+import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
@@ -89,20 +102,43 @@ internal fun NavGraphBuilder.sessionNavGraph(
     // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
     composable(PausaRoutes.SESSION_RUN) {
         val controllerSnapshot by container.sessionController.snapshot.collectAsState()
-        BackHandler {
-            when (controllerSnapshot.state) {
-                SessionState.PREPARING, SessionState.COUNTDOWN -> {
-                    orchestrator.cancelCountdown()
-                    navController.popBackStack()
-                }
-                SessionState.RECORDING, SessionState.USER_PAUSED -> {
-                    orchestrator.stopAndAnalyze()
-                    navController.navigate(PausaRoutes.PROCESSING) {
+        var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+        LaunchedEffect(controllerSnapshot.state) {
+            if (controllerSnapshot.state != SessionState.RECORDING &&
+                controllerSnapshot.state != SessionState.USER_PAUSED
+            ) {
+                showExitConfirmDialog = false
+            }
+        }
+
+        val returnToSessionConfig: () -> Unit = {
+            if (navController.currentBackStackEntry?.destination?.route == PausaRoutes.SESSION_RUN) {
+                if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
+                    navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
                         launchSingleTop = true
                     }
                 }
+            }
+        }
+
+        val discardAndReturnToday: () -> Unit = {
+            orchestrator.discardCurrentSession()
+            navController.navigateToToday()
+        }
+
+        BackHandler {
+            when (controllerSnapshot.state) {
+                SessionState.IDLE, SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                    orchestrator.cancelCountdown()
+                    returnToSessionConfig()
+                }
+                SessionState.RECORDING, SessionState.USER_PAUSED -> {
+                    showExitConfirmDialog = true
+                }
                 else -> {
-                    navController.popBackStack()
+                    returnToSessionConfig()
                 }
             }
         }
@@ -120,21 +156,86 @@ internal fun NavGraphBuilder.sessionNavGraph(
                 pulseTick = controllerSnapshot.pulseTick,
                 microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
                 isAcousticOnly = isAcousticOnlyMode,
+                topic = controllerSnapshot.topic,
                 interruptionReason = controllerSnapshot.interruptionReason,
             ),
             onCancelCountdown = {
                 orchestrator.cancelCountdown()
-                navController.popBackStack()
+                returnToSessionConfig()
             },
             onPause = { orchestrator.pauseSession() },
             onResume = { orchestrator.resumeSession() },
             onStop = {
                 orchestrator.stopAndAnalyze()
-                navController.navigate(PausaRoutes.PROCESSING) {
-                    launchSingleTop = true
-                }
             },
+            onDiscard = discardAndReturnToday,
         )
+
+        if (showExitConfirmDialog &&
+            (controllerSnapshot.state == SessionState.RECORDING ||
+                controllerSnapshot.state == SessionState.USER_PAUSED)
+        ) {
+            AlertDialog(
+                onDismissRequest = { showExitConfirmDialog = false },
+                containerColor = PausaColors.SurfaceElevated,
+                titleContentColor = PausaColors.TextPrimary,
+                textContentColor = PausaColors.TextSecondary,
+                title = {
+                    Text(
+                        text = "Sair do ensaio?",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Escolha se deseja continuar o ensaio, encerrar para analisar ou descartar esta gravação.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        TextButton(
+                            onClick = { showExitConfirmDialog = false },
+                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                        ) {
+                            Text(
+                                text = "Continuar",
+                                color = PausaColors.TextPrimary,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                showExitConfirmDialog = false
+                                orchestrator.stopAndAnalyze()
+                            },
+                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                        ) {
+                            Text(
+                                text = "Encerrar e analisar",
+                                color = PausaColors.MintAccent,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                showExitConfirmDialog = false
+                                discardAndReturnToday()
+                            },
+                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                        ) {
+                            Text(
+                                text = "Descartar",
+                                color = PausaColors.CoralError,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                },
+            )
+        }
     }
 
     // S06 — Metrônomo silencioso

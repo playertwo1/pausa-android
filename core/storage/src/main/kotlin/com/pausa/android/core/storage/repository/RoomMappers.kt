@@ -7,7 +7,7 @@ import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.Session
-import com.pausa.android.core.domain.model.SessionSummaryMetrics
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
@@ -34,6 +34,12 @@ internal class SensitiveTextCodec(private val cipher: PayloadCipher) {
         String(cipher.decrypt(Base64.getDecoder().decode(sealed)), Charsets.UTF_8)
 }
 
+internal fun SessionSummaryRow.toDomain(): SessionSummary = SessionSummary(
+    session = session.toDomain(),
+    wpmGlobal = wpmGlobal,
+    pauseMedianMs = pauseMedianMs,
+)
+
 internal fun SessionEntity.toDomain(): Session = Session(
     id = id,
     createdAtUtcMs = createdAtUtcMs,
@@ -52,12 +58,6 @@ internal fun SessionEntity.toDomain(): Session = Session(
     revision = revision,
     retentionUntilUtcMs = retentionUntilUtcMs,
     isAcousticOnly = isAcousticOnly,
-)
-
-internal fun SessionSummaryRow.toDomain(): SessionSummaryMetrics = SessionSummaryMetrics(
-    session = session.toDomain(),
-    wpmGlobal = wpmGlobal,
-    pauseMedianMs = pauseMedianMs,
 )
 
 internal fun Session.toEntity(): SessionEntity = SessionEntity(

@@ -57,6 +57,43 @@ private val ROOT_TABS = setOf(
     PausaRoutes.SETTINGS,
 )
 
+/**
+ * Rastreia se `SESSION_RUN` já entrou em `PREPARING` ou `COUNTDOWN` para que uma
+ * transição subsequente para `IDLE` (ex.: interrupção em background durante a contagem)
+ * retorne para `SESSION_CONFIG` em vez de prender o usuário em `TransitionalContent`.
+ */
+internal class SessionRunIdleRecoveryTracker {
+    private var enteredPreRecordingOnSessionRun: Boolean = false
+
+    fun onStateChanged(
+        state: SessionState,
+        isOnSessionRun: Boolean,
+    ): Boolean {
+        if (!isOnSessionRun) {
+            enteredPreRecordingOnSessionRun = false
+            return false
+        }
+        return when (state) {
+            SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                enteredPreRecordingOnSessionRun = true
+                false
+            }
+            SessionState.IDLE -> {
+                if (enteredPreRecordingOnSessionRun) {
+                    enteredPreRecordingOnSessionRun = false
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> {
+                enteredPreRecordingOnSessionRun = false
+                false
+            }
+        }
+    }
+}
+
 @Composable
 fun PausaNavHost(
     container: AppContainer,
@@ -114,24 +151,40 @@ private fun PausaNavHostLoaded(
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
     }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val idleRecoveryTracker = remember { SessionRunIdleRecoveryTracker() }
+
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
-    LaunchedEffect(controllerState, lastReportSessionId) {
-        val currentRoute = navController.currentBackStackEntry?.destination?.route
+    LaunchedEffect(controllerState, lastReportSessionId, currentRoute) {
+        val activeRoute = navController.currentBackStackEntry?.destination?.route
+        val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
+            state = controllerState,
+            isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+        )
         when (controllerState) {
             SessionState.PREPARING,
             SessionState.COUNTDOWN,
             SessionState.RECORDING,
             SessionState.USER_PAUSED,
             -> {
-                if (currentRoute != PausaRoutes.SESSION_RUN) {
+                if (activeRoute != PausaRoutes.SESSION_RUN) {
                     navController.navigate(PausaRoutes.SESSION_RUN) {
                         launchSingleTop = true
+                    }
+                    if (controllerState == SessionState.PREPARING ||
+                        controllerState == SessionState.COUNTDOWN
+                    ) {
+                        idleRecoveryTracker.onStateChanged(
+                            state = controllerState,
+                            isOnSessionRun = true,
+                        )
                     }
                 }
             }
 
             SessionState.RECOVER_OR_DISCARD -> {
-                if (currentRoute != PausaRoutes.INTERRUPTED) {
+                if (activeRoute != PausaRoutes.INTERRUPTED) {
                     navController.navigate(PausaRoutes.INTERRUPTED) {
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
                         launchSingleTop = true
@@ -140,7 +193,7 @@ private fun PausaNavHostLoaded(
             }
 
             SessionState.FINALIZING, SessionState.ANALYZING -> {
-                if (currentRoute != PausaRoutes.PROCESSING) {
+                if (activeRoute != PausaRoutes.PROCESSING) {
                     navController.navigate(PausaRoutes.PROCESSING) {
                         launchSingleTop = true
                     }
@@ -150,8 +203,8 @@ private fun PausaNavHostLoaded(
             SessionState.REVIEW -> {
                 val reportId = lastReportSessionId
                 if (reportId != null &&
-                    currentRoute != PausaRoutes.REPORT &&
-                    currentRoute != PausaRoutes.REVIEW
+                    activeRoute != PausaRoutes.REPORT &&
+                    activeRoute != PausaRoutes.REVIEW
                 ) {
                     navController.navigate(PausaRoutes.report(reportId)) {
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -160,12 +213,21 @@ private fun PausaNavHostLoaded(
                 }
             }
 
+            SessionState.IDLE -> {
+                if (shouldRecoverToConfig) {
+                    if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
+                        navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+
             else -> Unit
         }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in ROOT_TABS
 
     val selectedTab = when (currentRoute) {

@@ -166,22 +166,25 @@ interface PausaDao {
     fun observeSessions(): Flow<List<SessionEntity>>
 
     @Query(
-        "SELECT s.*, " +
-            "wpm.value AS wpmGlobal, " +
-            "pause.value AS pauseMedianMs " +
-            "FROM sessions s " +
-            "LEFT JOIN metrics wpm " +
-            "ON wpm.sessionId = s.id " +
-            "AND wpm.revision = s.revision " +
-            "AND wpm.`key` = 'WPM_GLOBAL' " +
-            "AND wpm.state != 'UNAVAILABLE' " +
-            "LEFT JOIN metrics pause " +
-            "ON pause.sessionId = s.id " +
-            "AND pause.revision = s.revision " +
-            "AND pause.`key` = 'PAUSE_MEDIAN_MS' " +
-            "AND pause.state != 'UNAVAILABLE' " +
-            "WHERE s.status != 'PENDING_DELETE' " +
-            "ORDER BY s.createdAtUtcMs DESC",
+        """
+        SELECT
+            s.*,
+            wpm.value AS wpmGlobal,
+            pause.value AS pauseMedianMs
+        FROM sessions AS s
+        LEFT JOIN metrics AS wpm
+            ON wpm.sessionId = s.id
+            AND wpm.revision = s.revision
+            AND wpm.`key` = 'WPM_GLOBAL'
+            AND wpm.state != 'UNAVAILABLE'
+        LEFT JOIN metrics AS pause
+            ON pause.sessionId = s.id
+            AND pause.revision = s.revision
+            AND pause.`key` = 'PAUSE_MEDIAN_MS'
+            AND pause.state != 'UNAVAILABLE'
+        WHERE s.status != 'PENDING_DELETE'
+        ORDER BY s.createdAtUtcMs DESC
+        """,
     )
     fun observeSessionSummaries(): Flow<List<SessionSummaryRow>>
 

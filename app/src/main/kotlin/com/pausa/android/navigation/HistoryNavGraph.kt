@@ -11,7 +11,6 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
-import com.pausa.android.core.domain.model.SessionSummaryMetrics
 import com.pausa.android.feature.history.EvolutionScreen
 import com.pausa.android.feature.history.HistoryItemUi
 import com.pausa.android.feature.history.HistoryPeriodFilter
@@ -27,7 +26,7 @@ internal fun NavGraphBuilder.historyNavGraph(
     // S10 — Histórico (tab raiz)
     composable(PausaRoutes.HISTORY) {
         val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
-        val historyItems = remember(summaries) { summaries.map(SessionSummaryMetrics::toHistoryItemUi) }
+        val historyItems = remember(summaries) { summaries.map(HistoryItemUi::fromSessionSummary) }
         var selectedHistoryPeriod by rememberSaveable { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
         HistoryScreen(
             items = historyItems,
@@ -49,7 +48,7 @@ internal fun NavGraphBuilder.historyNavGraph(
     composable(PausaRoutes.EVOLUTION) {
         val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
         val seriesList = remember(summaries) {
-            buildEvolutionSeries(summaries.map(SessionSummaryMetrics::toHistoryItemUi))
+            buildEvolutionSeries(summaries.map(HistoryItemUi::fromSessionSummary))
         }
         var selectedEvolutionSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
         EvolutionScreen(
@@ -60,10 +59,3 @@ internal fun NavGraphBuilder.historyNavGraph(
         )
     }
 }
-
-private fun SessionSummaryMetrics.toHistoryItemUi(): HistoryItemUi = HistoryItemUi(
-    session = session,
-    wpmGlobal = wpmGlobal,
-    pauseMedianMs = pauseMedianMs,
-    isAcousticOnly = session.isAcousticOnly || wpmGlobal == null,
-)
