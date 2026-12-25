@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -518,7 +519,7 @@ fun PausaBottomBar(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Xs),
+                    .padding(horizontal = PausaSpacing.Xs, vertical = PausaSpacing.Xs),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -542,7 +543,7 @@ fun PausaBottomBar(
                             }.clickable(
                                 role = Role.Tab,
                                 onClick = { onSelect(tab) },
-                            ).padding(vertical = 6.dp),
+                            ).padding(horizontal = 2.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -559,8 +560,10 @@ fun PausaBottomBar(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
                         color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
+                        overflow = TextOverflow.Clip,
                     )
                 }
             }

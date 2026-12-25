@@ -1,9 +1,14 @@
 package com.pausa.android.feature.history
 
+import com.pausa.android.core.domain.model.MetricKey
+import com.pausa.android.core.domain.model.MetricResult
+import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.SessionSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -162,5 +167,171 @@ class HistoryModelsTest {
     @Test
     fun `lista vazia retorna nenhuma serie`() {
         assertTrue(buildEvolutionSeries(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `fromSessionSummary e buildEvolutionSeries correspondem ao mapeamento legado de SessionDetail`() {
+        fun legacyMap(detail: SessionDetail): HistoryItemUi {
+            val wpmMetric = detail.metrics.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
+            val pauseMetric = detail.metrics.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
+            return HistoryItemUi(
+                session = detail.session,
+                wpmGlobal = wpmMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
+                pauseMedianMs = pauseMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
+                isAcousticOnly =
+                    detail.session.isAcousticOnly ||
+                        wpmMetric == null ||
+                        wpmMetric.state == MetricState.UNAVAILABLE,
+            )
+        }
+
+        fun toSummary(detail: SessionDetail): SessionSummary =
+            SessionSummary(
+                session = detail.session,
+                wpmGlobal =
+                    detail.metrics
+                        .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                        ?.value,
+                pauseMedianMs =
+                    detail.metrics
+                        .firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS && it.state != MetricState.UNAVAILABLE }
+                        ?.value,
+            )
+
+        val details =
+            listOf(
+                // GOOD session with valid WPM and pause
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-good-1",
+                            createdAtUtcMs = baseUtcMs,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            status = SessionStatus.SAVED,
+                            modelId = "whisper-base-q5",
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            revision = 1,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, 145.0, "words/min", 0.95, MetricState.ESTIMATED),
+                            MetricResult(MetricKey.PAUSE_MEDIAN_MS, 780.0, "ms", 1.0, MetricState.MEASURED),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
+                ),
+                // Multi-revision session (revision 2) with updated WPM
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-multi-rev",
+                            createdAtUtcMs = baseUtcMs + dayMs,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            status = SessionStatus.SAVED,
+                            modelId = "whisper-base-q5",
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            revision = 2,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, 152.5, "words/min", 0.98, MetricState.ESTIMATED),
+                            MetricResult(MetricKey.PAUSE_MEDIAN_MS, 640.0, "ms", 1.0, MetricState.MEASURED),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
+                ),
+                // Third GOOD session to trigger baseline median calculation
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-good-3",
+                            createdAtUtcMs = baseUtcMs + 2 * dayMs,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            status = SessionStatus.SAVED,
+                            modelId = "whisper-base-q5",
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            revision = 1,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, 138.0, "words/min", 0.92, MetricState.ESTIMATED),
+                            MetricResult(MetricKey.PAUSE_MEDIAN_MS, null, "ms", null, MetricState.UNAVAILABLE, "NO_PAUSES"),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
+                ),
+                // Session with UNAVAILABLE WPM (non-acoustic flag, but missing WPM -> isAcousticOnly = true)
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-unavailable",
+                            createdAtUtcMs = baseUtcMs + 3 * dayMs,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            status = SessionStatus.SAVED,
+                            modelId = "whisper-base-q5",
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            isAcousticOnly = false,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "LOW_CONF"),
+                            MetricResult(MetricKey.PAUSE_MEDIAN_MS, 900.0, "ms", 1.0, MetricState.MEASURED),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
+                ),
+                // Explicit acoustic-only session with no metrics
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-acoustic",
+                            createdAtUtcMs = baseUtcMs + 4 * dayMs,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            status = SessionStatus.SAVED,
+                            modelId = null,
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            isAcousticOnly = true,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics = emptyList(),
+                    fillers = emptyList(),
+                    tip = null,
+                ),
+            )
+
+        val legacyItems = details.map(::legacyMap)
+        val summaryItems = details.map { HistoryItemUi.fromSessionSummary(toSummary(it)) }
+
+        assertEquals(legacyItems, summaryItems)
+        assertEquals(buildEvolutionSeries(legacyItems), buildEvolutionSeries(summaryItems))
     }
 }

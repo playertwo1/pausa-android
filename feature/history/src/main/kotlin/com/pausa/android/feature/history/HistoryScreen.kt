@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -97,7 +96,6 @@ fun HistoryScreen(
             modifier
                 .fillMaxSize()
                 .background(PausaColors.Background)
-                .safeDrawingPadding()
                 .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
     ) {
         Spacer(modifier = Modifier.height(PausaSpacing.Lg))
