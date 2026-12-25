@@ -1,8 +1,10 @@
 package com.pausa.android.feature.session
 
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.SessionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,11 +39,27 @@ class SessionUiStateTest {
     }
 
     @Test
+    fun goalOptionDescription_warnsOnlyWhenTranscriptIsMissing() {
+        assertEquals(
+            "Pausa mediana de 0,70 s ou mais.",
+            goalOptionDescription(GoalPreset.PAUSE_BETWEEN_IDEAS, 120, 160, isAcousticOnly = true),
+        )
+        assertEquals(
+            "Ritmo entre 120 e 160 palavras/min.",
+            goalOptionDescription(GoalPreset.PACE_IN_RANGE, 120, 160, isAcousticOnly = false),
+        )
+        assertTrue(
+            goalOptionDescription(GoalPreset.FEWER_FILLERS, 120, 160, isAcousticOnly = true)
+                .endsWith("não será avaliada no modo só acústico."),
+        )
+    }
+
+    @Test
     fun sessionConfigState_defaultsMatchSpec() {
         val config = SessionConfigState()
         assertEquals(180, config.durationSec)
         assertEquals("", config.topic)
-        assertEquals("Pausar entre ideias", config.goalLabel)
+        assertNull("Meta só existe quando o usuário escolhe", config.goal)
         assertTrue(config.metronomeEnabled)
         assertEquals(45, config.metronomeBpm)
         assertFalse(config.reduceMotion)
