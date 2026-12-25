@@ -1,0 +1,155 @@
+package com.pausa.android
+
+import com.pausa.android.core.domain.model.AudioAsset
+import com.pausa.android.core.domain.model.AudioHandle
+import com.pausa.android.core.domain.model.QualityState
+import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.port.AudioPlayer
+import com.pausa.android.feature.report.PlaybackWindow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionPlaybackDelegateTest {
+
+    @Test
+    fun togglePlayRange_playsWhenIdleAndPausesWhenPlaying() = runTest {
+        val player = FakeAudioPlayer()
+        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+        val detail = sampleDetail(withAudio = true)
+        val window = PlaybackWindow(
+            startMs = 1_000L,
+            endMs = 5_000L,
+            focusStartMs = 2_000L,
+            focusEndMs = 3_000L,
+        )
+
+        delegate.togglePlayRange(detail, window)
+        advanceUntilIdle()
+
+        assertEquals(1, player.playRangeCalls.size)
+        assertEquals("audio-1", player.playRangeCalls.single().first.assetId)
+        assertEquals(1_000L, player.playRangeCalls.single().second)
+        assertEquals(5_000L, player.playRangeCalls.single().third)
+
+        // While playing, toggling pauses instead of calling playRange again.
+        delegate.togglePlayRange(detail, window)
+        advanceUntilIdle()
+
+        assertEquals(1, player.pauseCalls)
+        assertEquals(1, player.playRangeCalls.size)
+    }
+
+    @Test
+    fun togglePlayRange_isNoOpWhenAudioAssetMissing() = runTest {
+        val player = FakeAudioPlayer()
+        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+
+        delegate.togglePlayRange(
+            sampleDetail(withAudio = false),
+            PlaybackWindow(0L, 2_000L, 500L, 1_500L),
+        )
+        advanceUntilIdle()
+
+        assertEquals(0, player.playRangeCalls.size)
+        assertEquals(0, player.pauseCalls)
+    }
+
+    @Test
+    fun stopPlayback_delegatesToAudioPlayer() = runTest {
+        val player = FakeAudioPlayer()
+        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+
+        delegate.stopPlayback()
+        advanceUntilIdle()
+
+        assertEquals(1, player.stopCalls)
+    }
+
+    @Test
+    fun nullPlayer_doesNotThrow() = runTest {
+        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = null)
+
+        delegate.togglePlayRange(
+            sampleDetail(withAudio = true),
+            PlaybackWindow(0L, 1_000L, 200L, 800L),
+        )
+        delegate.stopPlayback()
+        advanceUntilIdle()
+        assertNull(null)
+    }
+
+    private fun sampleDetail(withAudio: Boolean): SessionDetail {
+        val asset = if (withAudio) {
+            AudioAsset(
+                id = "audio-1",
+                privateRelativePath = "audio/1.pcm.enc",
+                codec = "PCM_S16LE",
+                sampleRate = 16_000,
+                channels = 1,
+                numSamples = 32_000L,
+                encrypted = true,
+                sizeBytes = 64_000L,
+                sha256 = null,
+                status = "READY",
+            )
+        } else {
+            null
+        }
+        return SessionDetail(
+            session = Session(
+                id = "s-1",
+                createdAtUtcMs = 1_000L,
+                mode = SessionMode.FREE_SPEECH,
+                durationActiveMs = 10_000L,
+                speechMs = 8_000L,
+                status = SessionStatus.SAVED,
+                metricsVersion = "1.0.0",
+                qualityState = QualityState.GOOD,
+                audioId = asset?.id,
+                isAcousticOnly = true,
+            ),
+            audioAsset = asset,
+            segments = emptyList(),
+            latestTranscript = null,
+            speechIntervals = emptyList(),
+            metrics = emptyList(),
+            fillers = emptyList(),
+            tip = null,
+        )
+    }
+
+    private class FakeAudioPlayer : AudioPlayer {
+        private val _isPlaying = MutableStateFlow(false)
+        override val isPlaying: StateFlow<Boolean> = _isPlaying
+        override val currentPositionMs: StateFlow<Long> = MutableStateFlow(0L)
+
+        val playRangeCalls = mutableListOf<Triple<AudioHandle, Long, Long>>()
+        var pauseCalls = 0
+        var stopCalls = 0
+
+        override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
+            playRangeCalls += Triple(audio, startMs, endMs)
+            _isPlaying.value = true
+        }
+
+        override suspend fun pause() {
+            pauseCalls++
+            _isPlaying.value = false
+        }
+
+        override suspend fun stop() {
+            stopCalls++
+            _isPlaying.value = false
+        }
+    }
+}

@@ -181,7 +181,7 @@ class RoomSessionRepository(
     }
 
     /** Remove apenas o áudio de uma sessão (revisão concluída ou "apagar agora"); o histórico permanece. */
-    suspend fun deleteAudio(sessionId: String) {
+    override suspend fun deleteAudio(sessionId: String) {
         val audioId = database.withTransaction {
             val session = dao.getSession(sessionId) ?: return@withTransaction null
             val id = session.audioId ?: return@withTransaction null
