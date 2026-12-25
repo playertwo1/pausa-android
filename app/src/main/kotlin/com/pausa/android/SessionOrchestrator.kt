@@ -95,40 +95,44 @@ class SessionOrchestrator(
     private val onSessionAnalyzed: (String) -> Unit = {},
     private val onSessionInterrupted: () -> Unit = {},
 ) {
-    private val analysisPipeline = SessionAnalysisPipeline(
-        sessionRepository = sessionRepository,
-        goalRepository = goalRepository,
-        preferencesRepository = preferencesRepository,
-        modelRepository = modelRepository,
-        metricsEngine = metricsEngine,
-        coach = coach,
-        pcmBuffer = pcmBuffer,
-        audioStore = audioStore,
-        speechRecognizerFactory = speechRecognizerFactory,
-        clock = clock,
-        idFactory = idFactory,
-        ioDispatcher = ioDispatcher,
-    )
+    private val analysisPipeline =
+        SessionAnalysisPipeline(
+            sessionRepository = sessionRepository,
+            goalRepository = goalRepository,
+            preferencesRepository = preferencesRepository,
+            modelRepository = modelRepository,
+            metricsEngine = metricsEngine,
+            coach = coach,
+            pcmBuffer = pcmBuffer,
+            audioStore = audioStore,
+            speechRecognizerFactory = speechRecognizerFactory,
+            clock = clock,
+            idFactory = idFactory,
+            ioDispatcher = ioDispatcher,
+        )
 
-    private val playbackDelegate = SessionPlaybackDelegate(
-        scope = scope,
-        audioPlayer = audioPlayer,
-    )
+    private val playbackDelegate =
+        SessionPlaybackDelegate(
+            scope = scope,
+            audioPlayer = audioPlayer,
+        )
 
-    private val privacyExportCoordinator = PrivacyExportCoordinator(
-        scope = scope,
-        sessionRepository = sessionRepository,
-        goalRepository = goalRepository,
-        sessionExporter = sessionExporter,
-        ioDispatcher = ioDispatcher,
-    )
+    private val privacyExportCoordinator =
+        PrivacyExportCoordinator(
+            scope = scope,
+            sessionRepository = sessionRepository,
+            goalRepository = goalRepository,
+            sessionExporter = sessionExporter,
+            ioDispatcher = ioDispatcher,
+        )
 
-    private val userPreferencesDelegate = UserPreferencesDelegate(
-        scope = scope,
-        preferencesRepository = preferencesRepository,
-        modelRepository = modelRepository,
-        ioDispatcher = ioDispatcher,
-    )
+    private val userPreferencesDelegate =
+        UserPreferencesDelegate(
+            scope = scope,
+            preferencesRepository = preferencesRepository,
+            modelRepository = modelRepository,
+            ioDispatcher = ioDispatcher,
+        )
 
     val analysisState: StateFlow<AnalysisUiState> = analysisPipeline.analysisState
 
@@ -182,21 +186,22 @@ class SessionOrchestrator(
 
     private fun startDurationTickerIfNeeded() {
         if (activeTickerJob?.isActive == true) return
-        activeTickerJob = scope.launch {
-            while (sessionController.snapshot.value.state == SessionState.RECORDING) {
-                val activeMs = sessionController.refreshActiveDuration()
-                val snap = sessionController.snapshot.value
-                if (triggerAutoStopIfLimitReached(
-                        sessionId = snap.sessionId,
-                        activeMs = activeMs,
-                        durationLimitSec = snap.durationLimitSec,
-                    )
-                ) {
-                    break
+        activeTickerJob =
+            scope.launch {
+                while (sessionController.snapshot.value.state == SessionState.RECORDING) {
+                    val activeMs = sessionController.refreshActiveDuration()
+                    val snap = sessionController.snapshot.value
+                    if (triggerAutoStopIfLimitReached(
+                            sessionId = snap.sessionId,
+                            activeMs = activeMs,
+                            durationLimitSec = snap.durationLimitSec,
+                        )
+                    ) {
+                        break
+                    }
+                    delay(DURATION_TICK_MS)
                 }
-                delay(DURATION_TICK_MS)
             }
-        }
     }
 
     private fun triggerAutoStopIfLimitReached(
@@ -235,34 +240,35 @@ class SessionOrchestrator(
         pendingStartJob?.cancel()
         val pendingGoalChange = goalChange
         lateinit var startJob: Job
-        startJob = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                awaitStartupMaintenance()
-                pendingGoalChange?.join()
-                val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
-                val currentState = sessionController.snapshot.value.state
-                if (currentState != SessionState.IDLE &&
-                    currentState != SessionState.SAVED &&
-                    currentState != SessionState.DISCARDED
-                ) {
-                    return@launch
-                }
-                pcmBuffer.clear()
-                autoStopTriggeredForSessionId = null
-                analysisPipeline.resetState()
-                sessionController.startCountdown(
-                    durationLimitSec = durationSec,
-                    bpm = bpm,
-                    metronomeEnabled = metronomeEnabled,
-                    topic = topic,
-                    goalId = goalId,
-                )
-            } finally {
-                if (pendingStartJob === startJob) {
-                    pendingStartJob = null
+        startJob =
+            scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    awaitStartupMaintenance()
+                    pendingGoalChange?.join()
+                    val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
+                    val currentState = sessionController.snapshot.value.state
+                    if (currentState != SessionState.IDLE &&
+                        currentState != SessionState.SAVED &&
+                        currentState != SessionState.DISCARDED
+                    ) {
+                        return@launch
+                    }
+                    pcmBuffer.clear()
+                    autoStopTriggeredForSessionId = null
+                    analysisPipeline.resetState()
+                    sessionController.startCountdown(
+                        durationLimitSec = durationSec,
+                        bpm = bpm,
+                        metronomeEnabled = metronomeEnabled,
+                        topic = topic,
+                        goalId = goalId,
+                    )
+                } finally {
+                    if (pendingStartJob === startJob) {
+                        pendingStartJob = null
+                    }
                 }
             }
-        }
         pendingStartJob = startJob
         startJob.start()
     }
@@ -313,70 +319,75 @@ class SessionOrchestrator(
 
     fun stopAndAnalyze() {
         if (activeAnalysisJob?.isActive == true) return
-        activeAnalysisJob = scope.launch {
-            try {
-                val state = sessionController.snapshot.value.state
-                if (state != SessionState.RECORDING && state != SessionState.USER_PAUSED) return@launch
-                val result = sessionController.stopAndFinalize()
-                sessionController.markAnalyzing()
-                val sessionId = analyzeCapture(result, forceAcousticOnly = false)
-                sessionController.markReview()
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                analysisPipeline.markFailed(t.message ?: "Não foi possível analisar esta sessão.")
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise local")
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val state = sessionController.snapshot.value.state
+                    if (state != SessionState.RECORDING && state != SessionState.USER_PAUSED) return@launch
+                    val result = sessionController.stopAndFinalize()
+                    sessionController.markAnalyzing()
+                    val sessionId = analyzeCapture(result, forceAcousticOnly = false)
+                    sessionController.markReview()
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    analysisPipeline.markFailed(t.message ?: "Não foi possível analisar esta sessão.")
+                    runCatching {
+                        sessionController.markFailed(t.message ?: "Falha na análise local")
+                    }
                 }
             }
-        }
     }
 
     fun analyzePartialInterrupted() {
         if (activeAnalysisJob?.isActive == true) return
-        activeAnalysisJob = scope.launch {
-            try {
-                val pending = sessionController.getPendingCaptureResult() ?: run {
-                    sessionController.resetToIdle()
-                    return@launch
-                }
-                if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
-                    sessionController.markAnalyzing()
-                }
-                val sessionId = analyzeCapture(
-                    result = pending,
-                    forceAcousticOnly = false,
-                    sessionStatus = SessionStatus.INTERRUPTED,
-                )
-                sessionController.markReview()
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                analysisPipeline.markFailed(t.message ?: "Não foi possível analisar o trecho.")
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise do trecho")
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val pending =
+                        sessionController.getPendingCaptureResult() ?: run {
+                            sessionController.resetToIdle()
+                            return@launch
+                        }
+                    if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
+                        sessionController.markAnalyzing()
+                    }
+                    val sessionId =
+                        analyzeCapture(
+                            result = pending,
+                            forceAcousticOnly = false,
+                            sessionStatus = SessionStatus.INTERRUPTED,
+                        )
+                    sessionController.markReview()
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    analysisPipeline.markFailed(t.message ?: "Não foi possível analisar o trecho.")
+                    runCatching {
+                        sessionController.markFailed(t.message ?: "Falha na análise do trecho")
+                    }
                 }
             }
-        }
     }
 
     fun switchToAcousticOnlyDuringAnalysis() {
         analysisPipeline.cancelActiveRecognizer()
         val pending = sessionController.getPendingCaptureResult() ?: return
         activeAnalysisJob?.cancel()
-        activeAnalysisJob = scope.launch {
-            try {
-                val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
-                if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
-                    sessionController.markReview()
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
+                    if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
+                        sessionController.markReview()
+                    }
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
                 }
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
             }
-        }
     }
 
     fun discardCurrentSession() {
@@ -484,11 +495,12 @@ class SessionOrchestrator(
         result: SessionCaptureResult,
         forceAcousticOnly: Boolean = false,
         sessionStatus: SessionStatus = SessionStatus.SAVED,
-    ): String = analysisPipeline.analyzeCapture(
-        result = result,
-        forceAcousticOnly = forceAcousticOnly,
-        sessionStatus = sessionStatus,
-    )
+    ): String =
+        analysisPipeline.analyzeCapture(
+            result = result,
+            forceAcousticOnly = forceAcousticOnly,
+            sessionStatus = sessionStatus,
+        )
 
     /**
      * Salva nova revisão editada pelo usuário e recalcula métricas (AC07).
@@ -503,27 +515,24 @@ class SessionOrchestrator(
         updatedFillers = updatedFillers,
     )
 
-    fun togglePlayRange(detail: SessionDetail, window: PlaybackWindow) =
-        playbackDelegate.togglePlayRange(detail, window)
+    fun togglePlayRange(
+        detail: SessionDetail,
+        window: PlaybackWindow,
+    ) = playbackDelegate.togglePlayRange(detail, window)
 
     fun stopPlayback() = playbackDelegate.stopPlayback()
 
     // ---- Privacidade e Exportação JSON v1 (AC08, AC09) ----
 
-    fun toggleIncludeTranscript(include: Boolean) =
-        privacyExportCoordinator.toggleIncludeTranscript(include)
+    fun toggleIncludeTranscript(include: Boolean) = privacyExportCoordinator.toggleIncludeTranscript(include)
 
-    suspend fun generateExportPreview(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? =
-        privacyExportCoordinator.generateExportPreview(includeTranscript)
+    suspend fun generateExportPreview(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? = privacyExportCoordinator.generateExportPreview(includeTranscript)
 
-    suspend fun authorizeExport(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? =
-        privacyExportCoordinator.authorizeExport(includeTranscript)
+    suspend fun authorizeExport(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? = privacyExportCoordinator.authorizeExport(includeTranscript)
 
-    fun deleteSession(sessionId: String) =
-        privacyExportCoordinator.deleteSession(sessionId)
+    fun deleteSession(sessionId: String) = privacyExportCoordinator.deleteSession(sessionId)
 
-    fun deleteAllSessions() =
-        privacyExportCoordinator.deleteAllSessions()
+    fun deleteAllSessions() = privacyExportCoordinator.deleteAllSessions()
 
     // ---- Meta de treino (ADR-006) ----
 
@@ -558,10 +567,11 @@ class SessionOrchestrator(
     /** Aplica as trocas de meta na ordem dos toques. Chamado somente na thread principal. */
     private fun enqueueGoalChange(change: suspend () -> Unit): Job {
         val previous = goalChange
-        return scope.launch(ioDispatcher) {
-            previous?.join()
-            change()
-        }.also { goalChange = it }
+        return scope
+            .launch(ioDispatcher) {
+                previous?.join()
+                change()
+            }.also { goalChange = it }
     }
 
     private suspend fun findGoal(goalId: String?): TrainingGoal? = goalId?.let { goalRepository.get(it) }
@@ -572,16 +582,17 @@ class SessionOrchestrator(
 
     fun updateDuration(durationSec: Int) = userPreferencesDelegate.updateDuration(durationSec)
 
-    fun updateMetronome(bpm: Int, enabled: Boolean, reduceMotion: Boolean) =
-        userPreferencesDelegate.updateMetronome(bpm, enabled, reduceMotion)
+    fun updateMetronome(
+        bpm: Int,
+        enabled: Boolean,
+        reduceMotion: Boolean,
+    ) = userPreferencesDelegate.updateMetronome(bpm, enabled, reduceMotion)
 
     fun toggleReduceMotion(enabled: Boolean) = userPreferencesDelegate.toggleReduceMotion(enabled)
 
-    fun updateRetentionPolicy(policy: RetentionPolicy) =
-        userPreferencesDelegate.updateRetentionPolicy(policy)
+    fun updateRetentionPolicy(policy: RetentionPolicy) = userPreferencesDelegate.updateRetentionPolicy(policy)
 
-    fun toggleSaveTranscriptByDefault(enabled: Boolean) =
-        userPreferencesDelegate.toggleSaveTranscriptByDefault(enabled)
+    fun toggleSaveTranscriptByDefault(enabled: Boolean) = userPreferencesDelegate.toggleSaveTranscriptByDefault(enabled)
 
     fun removeModel(modelId: String) = userPreferencesDelegate.removeModel(modelId)
 

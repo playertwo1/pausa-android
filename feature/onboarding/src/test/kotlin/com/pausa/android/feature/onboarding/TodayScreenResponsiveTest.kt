@@ -35,32 +35,34 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h800dp-xhdpi")
 class TodayScreenResponsiveTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun todayScreen_at200PercentFontScale_stacksMetricRowsVerticallyWithoutClipping() {
-        val state = TodayUiState(
-            defaultDurationSec = 180,
-            currentGoal = GoalPreset.PAUSE_BETWEEN_IDEAS.toGoal(
-                id = "goal-1",
-                createdAtUtcMs = 1_700_000_000_000L,
-                wpmMin = 120,
-                wpmMax = 160,
-            ),
-            lastSession = LastSessionSummary(
-                id = "session-1",
-                mode = SessionMode.FREE_SPEECH,
-                durationActiveMs = 125_000L,
-                wpmGlobal = 142.0,
-                isAcousticOnly = false,
-                qualityState = QualityState.GOOD,
-                createdAtUtcMs = 1_700_000_000_000L,
-            ),
-            isAcousticOnlyMode = false,
-            reduceMotion = false,
-        )
+        val state =
+            TodayUiState(
+                defaultDurationSec = 180,
+                currentGoal =
+                    GoalPreset.PAUSE_BETWEEN_IDEAS.toGoal(
+                        id = "goal-1",
+                        createdAtUtcMs = 1_700_000_000_000L,
+                        wpmMin = 120,
+                        wpmMax = 160,
+                    ),
+                lastSession =
+                    LastSessionSummary(
+                        id = "session-1",
+                        mode = SessionMode.FREE_SPEECH,
+                        durationActiveMs = 125_000L,
+                        wpmGlobal = 142.0,
+                        isAcousticOnly = false,
+                        qualityState = QualityState.GOOD,
+                        createdAtUtcMs = 1_700_000_000_000L,
+                    ),
+                isAcousticOnlyMode = false,
+                reduceMotion = false,
+            )
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -89,7 +91,8 @@ class TodayScreenResponsiveTest {
         )
         assertTrue("Expected 03:00 to fit within 360dp width", nextDurationBounds.right <= 360.dp)
 
-        composeRule.onNodeWithText("Iniciar treino")
+        composeRule
+            .onNodeWithText("Iniciar treino")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)

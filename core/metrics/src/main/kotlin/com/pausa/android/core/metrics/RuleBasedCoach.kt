@@ -27,8 +27,10 @@ import com.pausa.android.core.domain.port.Coach
  * Emite exatamente uma ação concreta por sessão, ancorada em evidência e sem linguagem punitiva.
  */
 class RuleBasedCoach : Coach {
-
-    override suspend fun suggest(report: AnalysisReport, goal: TrainingGoal?): CoachTip? {
+    override suspend fun suggest(
+        report: AnalysisReport,
+        goal: TrainingGoal?,
+    ): CoachTip? {
         val metricByKey = report.metrics.associateBy { it.key }
         val clippingRatio = metricByKey[MetricKey.CLIPPING_RATIO]?.value ?: 0.0
         val goalResult = goal?.evaluate(report.qualityState, report.speechMs, report.metrics)
@@ -70,7 +72,8 @@ class RuleBasedCoach : Coach {
         }
 
         // 2. Meta escolhida pelo usuário, antes do modo acústico: metas de pausa não exigem transcrição
-        if (goal != null && goalResult != null &&
+        if (goal != null &&
+            goalResult != null &&
             (goalResult.status == GoalStatus.BELOW || goalResult.status == GoalStatus.ABOVE)
         ) {
             return missedGoalTip(report, goal, goalResult)
@@ -86,12 +89,13 @@ class RuleBasedCoach : Coach {
                 return metGoalTip(report, goal, goalResult)
             }
             val pauseCount = metricByKey[MetricKey.PAUSE_COUNT]?.value?.toInt()
-            val detail = when {
-                goal != null && goalResult?.notEvaluatedReason == GoalNotEvaluatedReason.NO_TRANSCRIPT ->
-                    "Sua meta \"${goal.label}\" depende da transcrição e não foi avaliada nesta sessão."
-                pauseCount != null && pauseCount > 0 -> "Foram identificadas $pauseCount pausas internas."
-                else -> "Não há texto disponível para esta sessão."
-            }
+            val detail =
+                when {
+                    goal != null && goalResult?.notEvaluatedReason == GoalNotEvaluatedReason.NO_TRANSCRIPT ->
+                        "Sua meta \"${goal.label}\" depende da transcrição e não foi avaliada nesta sessão."
+                    pauseCount != null && pauseCount > 0 -> "Foram identificadas $pauseCount pausas internas."
+                    else -> "Não há texto disponível para esta sessão."
+                }
             return tip(
                 sessionId = report.sessionId,
                 text = "$detail Ouça a gravação e observe onde uma pausa curta ajuda a organizar a ideia.",
@@ -144,32 +148,42 @@ class RuleBasedCoach : Coach {
         )
     }
 
-    private fun missedGoalTip(report: AnalysisReport, goal: TrainingGoal, result: GoalEvaluation): CoachTip {
+    private fun missedGoalTip(
+        report: AnalysisReport,
+        goal: TrainingGoal,
+        result: GoalEvaluation,
+    ): CoachTip {
         if (goal.metricKey == MetricKey.FILLER_PER_MIN) {
             // Evidência ancorada na ocorrência vale mais que a taxa (SPEC §5.5)
             fillerTip(report)?.let { return it }
         }
         val value = result.value
         val direction = if (result.status == GoalStatus.ABOVE) "acima" else "abaixo"
-        val text = if (value == null) {
-            "Não identificamos pausas de 0,3 s ou mais${estimateNote(result)}. Sua meta: ${goal.targetDescription()}."
-        } else {
-            "O resultado (${goal.formatGoalValue(value, result.status)}${if (result.isEstimate) ", estimativa" else ""}) ficou $direction " +
-                "da sua meta. ${goal.targetDescription()}."
-        }
-        val exercise = when {
-            goal.metricKey == MetricKey.PAUSE_MEDIAN_MS ->
-                "Repita o mesmo tema e, ao fim de cada ideia, espere cerca de um segundo antes de seguir."
-            goal.metricKey == MetricKey.WPM_GLOBAL && result.status == GoalStatus.ABOVE ->
-                "Repita o mesmo tema com uma pausa breve ao final de cada ideia principal."
-            goal.metricKey == MetricKey.WPM_GLOBAL ->
-                "Repita o mesmo tema ligando uma ideia à seguinte, sem apressar as palavras."
-            else -> "Ouça um trecho curto e repita o mesmo tema buscando aproximar-se da sua meta."
-        }
+        val text =
+            if (value == null) {
+                "Não identificamos pausas de 0,3 s ou mais${estimateNote(result)}. Sua meta: ${goal.targetDescription()}."
+            } else {
+                "O resultado (${goal.formatGoalValue(value, result.status)}${if (result.isEstimate) ", estimativa" else ""}) ficou $direction " +
+                    "da sua meta. ${goal.targetDescription()}."
+            }
+        val exercise =
+            when {
+                goal.metricKey == MetricKey.PAUSE_MEDIAN_MS ->
+                    "Repita o mesmo tema e, ao fim de cada ideia, espere cerca de um segundo antes de seguir."
+                goal.metricKey == MetricKey.WPM_GLOBAL && result.status == GoalStatus.ABOVE ->
+                    "Repita o mesmo tema com uma pausa breve ao final de cada ideia principal."
+                goal.metricKey == MetricKey.WPM_GLOBAL ->
+                    "Repita o mesmo tema ligando uma ideia à seguinte, sem apressar as palavras."
+                else -> "Ouça um trecho curto e repita o mesmo tema buscando aproximar-se da sua meta."
+            }
         return tip(report.sessionId, text, exercise, goalEvidence(goal, result))
     }
 
-    private fun metGoalTip(report: AnalysisReport, goal: TrainingGoal, result: GoalEvaluation): CoachTip {
+    private fun metGoalTip(
+        report: AnalysisReport,
+        goal: TrainingGoal,
+        result: GoalEvaluation,
+    ): CoachTip {
         val value = result.value?.let { ": ${goal.formatGoalValue(it, result.status)}${estimateNote(result)}" }.orEmpty()
         return tip(
             sessionId = report.sessionId,
@@ -181,26 +195,30 @@ class RuleBasedCoach : Coach {
 
     private fun estimateNote(result: GoalEvaluation): String = if (result.isEstimate) " (estimativa)" else ""
 
-    private fun goalEvidence(goal: TrainingGoal, result: GoalEvaluation): String =
-        "{\"goalId\":\"${escapeJson(goal.id)}\",\"metric\":\"${goal.metricKey}\",\"value\":${result.value ?: "null"}}"
+    private fun goalEvidence(
+        goal: TrainingGoal,
+        result: GoalEvaluation,
+    ): String = "{\"goalId\":\"${escapeJson(goal.id)}\",\"metric\":\"${goal.metricKey}\",\"value\":${result.value ?: "null"}}"
 
     private fun fillerTip(report: AnalysisReport): CoachTip? {
-        val topGroup = report.fillers
-            .filter { it.state != FillerState.REJECTED }
-            .groupBy { it.label }
-            .maxByOrNull { it.value.size }
-            ?: return null
+        val topGroup =
+            report.fillers
+                .filter { it.state != FillerState.REJECTED }
+                .groupBy { it.label }
+                .maxByOrNull { it.value.size }
+                ?: return null
         val label = topGroup.key
         val count = topGroup.value.size
         val times = if (count == 1) "vez" else "vezes"
         val timed = topGroup.value.filter { it.startMs != null }
         val startRef = timed.minOfOrNull { it.startMs!! }
         val endRef = timed.maxOfOrNull { it.endMs ?: it.startMs!! }
-        val locationText = if (startRef != null && endRef != null) {
-            "Neste trecho aproximado (${formatTime(startRef)}–${formatTime(endRef)}), o"
-        } else {
-            "O"
-        }
+        val locationText =
+            if (startRef != null && endRef != null) {
+                "Neste trecho aproximado (${formatTime(startRef)}–${formatTime(endRef)}), o"
+            } else {
+                "O"
+            }
         val referencedFillers = if (timed.isNotEmpty()) timed else topGroup.value
         val fillerIdsJson = referencedFillers.joinToString(",") { "\"${escapeJson(it.id)}\"" }
         return tip(
@@ -216,15 +234,16 @@ class RuleBasedCoach : Coach {
         text: String,
         exercise: String,
         evidence: String,
-    ): CoachTip = CoachTip(
-        id = "$sessionId-tip-1",
-        sessionId = sessionId,
-        ruleVersion = RULE_VERSION,
-        text = text,
-        exercise = exercise,
-        evidenceRefsJson = evidence,
-        createdAtUtcMs = 0L,
-    )
+    ): CoachTip =
+        CoachTip(
+            id = "$sessionId-tip-1",
+            sessionId = sessionId,
+            ruleVersion = RULE_VERSION,
+            text = text,
+            exercise = exercise,
+            evidenceRefsJson = evidence,
+            createdAtUtcMs = 0L,
+        )
 
     private fun formatTime(ms: Long): String {
         val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
@@ -233,8 +252,7 @@ class RuleBasedCoach : Coach {
         return "%02d:%02d".format(minutes, seconds)
     }
 
-    private fun escapeJson(value: String): String =
-        value.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escapeJson(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     companion object {
         const val RULE_VERSION = "1.1.0"

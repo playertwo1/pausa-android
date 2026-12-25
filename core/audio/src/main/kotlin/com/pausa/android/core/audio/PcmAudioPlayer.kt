@@ -24,7 +24,6 @@ class PcmAudioPlayer internal constructor(
     private val marginMs: Long = DEFAULT_MARGIN_MS,
     private val sinkFactory: (sampleRate: Int, channels: Int, bytesPerFrame: Int) -> PlaybackSink,
 ) : AudioPlayer {
-
     constructor(
         pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> ByteArray?,
         playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -47,7 +46,11 @@ class PcmAudioPlayer internal constructor(
     @Volatile
     private var activeSink: PlaybackSink? = null
 
-    override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
+    override suspend fun playRange(
+        audio: AudioHandle,
+        startMs: Long,
+        endMs: Long,
+    ) {
         stop()
         stopRequested.set(false)
 
@@ -56,15 +59,17 @@ class PcmAudioPlayer internal constructor(
             val channels = audio.channels.coerceAtLeast(1)
             val bytesPerFrame = channels * BYTES_PER_SAMPLE
 
-            val range = computeSampleRange(
-                audio = audio,
-                startMs = startMs,
-                endMs = endMs,
-                marginMs = marginMs,
-            ) ?: return@withContext
+            val range =
+                computeSampleRange(
+                    audio = audio,
+                    startMs = startMs,
+                    endMs = endMs,
+                    marginMs = marginMs,
+                ) ?: return@withContext
 
-            val pcmBytes = pcmProvider(audio, range.startSample, range.sampleCount)
-                ?: return@withContext
+            val pcmBytes =
+                pcmProvider(audio, range.startSample, range.sampleCount)
+                    ?: return@withContext
             val alignedEndByte = (pcmBytes.size / bytesPerFrame) * bytesPerFrame
             if (alignedEndByte <= 0) return@withContext
 
@@ -120,8 +125,15 @@ class PcmAudioPlayer internal constructor(
 
     internal interface PlaybackSink {
         fun play()
-        fun write(data: ByteArray, offset: Int, size: Int): Int
+
+        fun write(
+            data: ByteArray,
+            offset: Int,
+            size: Int,
+        ): Int
+
         fun pause()
+
         fun stopAndRelease()
     }
 
@@ -132,8 +144,11 @@ class PcmAudioPlayer internal constructor(
             track.play()
         }
 
-        override fun write(data: ByteArray, offset: Int, size: Int): Int =
-            track.write(data, offset, size)
+        override fun write(
+            data: ByteArray,
+            offset: Int,
+            size: Int,
+        ): Int = track.write(data, offset, size)
 
         override fun pause() {
             try {
@@ -216,34 +231,39 @@ class PcmAudioPlayer internal constructor(
             channels: Int,
             bytesPerFrame: Int,
         ): PlaybackSink {
-            val channelMask = if (channels <= 1) {
-                AudioFormat.CHANNEL_OUT_MONO
-            } else {
-                AudioFormat.CHANNEL_OUT_STEREO
-            }
-            val minBufferSize = AudioTrack.getMinBufferSize(
-                sampleRate,
-                channelMask,
-                AudioFormat.ENCODING_PCM_16BIT,
-            ).coerceAtLeast(bytesPerFrame * CHUNK_FRAMES)
+            val channelMask =
+                if (channels <= 1) {
+                    AudioFormat.CHANNEL_OUT_MONO
+                } else {
+                    AudioFormat.CHANNEL_OUT_STEREO
+                }
+            val minBufferSize =
+                AudioTrack
+                    .getMinBufferSize(
+                        sampleRate,
+                        channelMask,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    ).coerceAtLeast(bytesPerFrame * CHUNK_FRAMES)
 
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(channelMask)
-                        .build(),
-                )
-                .setBufferSizeInBytes(minBufferSize)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+            val track =
+                AudioTrack
+                    .Builder()
+                    .setAudioAttributes(
+                        AudioAttributes
+                            .Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build(),
+                    ).setAudioFormat(
+                        AudioFormat
+                            .Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(channelMask)
+                            .build(),
+                    ).setBufferSizeInBytes(minBufferSize)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
 
             return AudioTrackSink(track)
         }

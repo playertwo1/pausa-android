@@ -180,17 +180,18 @@ class SessionController(
             )
 
             countdownJob?.cancel()
-            countdownJob = scope.launch {
-                try {
-                    for (remaining in countdownSeconds downTo 1) {
-                        updateSnapshot(countdownRemainingSec = remaining)
-                        delay(countdownStepDelayMs)
+            countdownJob =
+                scope.launch {
+                    try {
+                        for (remaining in countdownSeconds downTo 1) {
+                            updateSnapshot(countdownRemainingSec = remaining)
+                            delay(countdownStepDelayMs)
+                        }
+                        beginRecordingAfterCountdown()
+                    } catch (ce: CancellationException) {
+                        throw ce
                     }
-                    beginRecordingAfterCountdown()
-                } catch (ce: CancellationException) {
-                    throw ce
                 }
-            }
         }
     }
 
@@ -250,8 +251,8 @@ class SessionController(
      * Finaliza a captura liberando o microfone no `finally` (<= 1s), fecha o segmento atual,
      * finaliza o VAD e retorna [SessionCaptureResult].
      */
-    suspend fun stopAndFinalize(): SessionCaptureResult {
-        return mutex.withLock {
+    suspend fun stopAndFinalize(): SessionCaptureResult =
+        mutex.withLock {
             val state = _snapshot.value.state
             check(state == SessionState.RECORDING || state == SessionState.USER_PAUSED) {
                 "Não é possível finalizar no estado $state"
@@ -284,7 +285,6 @@ class SessionController(
             )
             result
         }
-    }
 
     /**
      * Interrompe imediatamente a captura, libera o microfone e transita para:
@@ -316,23 +316,24 @@ class SessionController(
                 return@withLock null
             }
 
-            val partialResult: SessionCaptureResult? = if (
-                current == SessionState.RECORDING || current == SessionState.USER_PAUSED
-            ) {
-                try {
-                    releaseActiveAudioLocked()
-                    collectedSpeechIntervals += voiceDetector.finish()
-                    if (current == SessionState.RECORDING) {
-                        closeCurrentSegment(interruptionReason = reason)
+            val partialResult: SessionCaptureResult? =
+                if (
+                    current == SessionState.RECORDING || current == SessionState.USER_PAUSED
+                ) {
+                    try {
+                        releaseActiveAudioLocked()
+                        collectedSpeechIntervals += voiceDetector.finish()
+                        if (current == SessionState.RECORDING) {
+                            closeCurrentSegment(interruptionReason = reason)
+                        }
+                    } finally {
+                        releaseActiveAudioLocked()
                     }
-                } finally {
+                    buildCaptureResult().also { pendingCaptureResult = it }
+                } else {
                     releaseActiveAudioLocked()
+                    pendingCaptureResult
                 }
-                buildCaptureResult().also { pendingCaptureResult = it }
-            } else {
-                releaseActiveAudioLocked()
-                pendingCaptureResult
-            }
 
             if (SessionStateMachine.canTransition(current, SessionState.INTERRUPTED)) {
                 transitionTo(SessionState.INTERRUPTED)
@@ -425,11 +426,12 @@ class SessionController(
      */
     fun refreshActiveDuration(): Long {
         val elapsedStart = activeSegmentElapsedStartMs
-        val currentTotal = if (_snapshot.value.state == SessionState.RECORDING && elapsedStart != null) {
-            accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
-        } else {
-            accumulatedActiveMs
-        }
+        val currentTotal =
+            if (_snapshot.value.state == SessionState.RECORDING && elapsedStart != null) {
+                accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
+            } else {
+                accumulatedActiveMs
+            }
         updateSnapshot(durationActiveMs = currentTotal)
         return currentTotal
     }
@@ -487,28 +489,29 @@ class SessionController(
         activeSegmentDroppedFrames = 0
 
         captureJob?.cancel()
-        captureJob = scope.launch {
-            try {
-                source.frames().collect { frame ->
-                    handleFrame(frame)
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                interrupt(t.message ?: "Erro de captura de áudio")
-            } finally {
-                if (source is AudioRecordSource && activeSource === source) {
-                    activeSegmentDroppedFrames = maxOf(activeSegmentDroppedFrames, source.droppedFrames)
-                }
+        captureJob =
+            scope.launch {
                 try {
-                    withTimeoutOrNull(STOP_TIMEOUT_MS) {
-                        source.stop()
+                    source.frames().collect { frame ->
+                        handleFrame(frame)
                     }
-                } catch (_: Throwable) {
-                    // Garante liberação sem propagar falha em cleanup.
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    interrupt(t.message ?: "Erro de captura de áudio")
+                } finally {
+                    if (source is AudioRecordSource && activeSource === source) {
+                        activeSegmentDroppedFrames = maxOf(activeSegmentDroppedFrames, source.droppedFrames)
+                    }
+                    try {
+                        withTimeoutOrNull(STOP_TIMEOUT_MS) {
+                            source.stop()
+                        }
+                    } catch (_: Throwable) {
+                        // Garante liberação sem propagar falha em cleanup.
+                    }
                 }
             }
-        }
     }
 
     private fun handleFrame(frame: PcmFrame) {
@@ -525,11 +528,12 @@ class SessionController(
         }
 
         val offsetSamples = activeSegmentStartMediaMs * snapshotFrame.rate / 1_000L
-        val adjustedFrame = PcmFrame(
-            startSample = snapshotFrame.startSample + offsetSamples,
-            samples = snapshotFrame.samples,
-            rate = snapshotFrame.rate,
-        )
+        val adjustedFrame =
+            PcmFrame(
+                startSample = snapshotFrame.startSample + offsetSamples,
+                samples = snapshotFrame.samples,
+                rate = snapshotFrame.rate,
+            )
         val emittedIntervals = voiceDetector.accept(adjustedFrame)
         if (emittedIntervals.isNotEmpty()) {
             collectedSpeechIntervals += emittedIntervals
@@ -541,11 +545,12 @@ class SessionController(
         }
 
         val elapsedStart = activeSegmentElapsedStartMs
-        val currentActiveMs = if (elapsedStart != null) {
-            accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
-        } else {
-            accumulatedActiveMs
-        }
+        val currentActiveMs =
+            if (elapsedStart != null) {
+                accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
+            } else {
+                accumulatedActiveMs
+            }
 
         updateSnapshot(
             durationActiveMs = currentActiveMs,
@@ -583,15 +588,16 @@ class SessionController(
         activeSegmentElapsedStartMs = null
 
         val sessionId = currentSessionId ?: return
-        closedSegments += CaptureSegment(
-            id = "${sessionId}_seg_$activeSegmentIndex",
-            sessionId = sessionId,
-            mediaStartMs = segmentStartMedia,
-            mediaEndMs = segmentEndMedia,
-            elapsedStartMs = elapsedStart,
-            route = routeProvider(),
-            interruptionReason = interruptionReason,
-        )
+        closedSegments +=
+            CaptureSegment(
+                id = "${sessionId}_seg_$activeSegmentIndex",
+                sessionId = sessionId,
+                mediaStartMs = segmentStartMedia,
+                mediaEndMs = segmentEndMedia,
+                elapsedStartMs = elapsedStart,
+                route = routeProvider(),
+                interruptionReason = interruptionReason,
+            )
     }
 
     private suspend fun releaseActiveAudioLocked() {
@@ -669,23 +675,24 @@ class SessionController(
         topic: String? = _snapshot.value.topic,
         goalId: String? = _snapshot.value.goalId,
     ) {
-        _snapshot.value = SessionControllerSnapshot(
-            state = state,
-            sessionId = sessionId,
-            durationActiveMs = durationActiveMs,
-            countdownRemainingSec = countdownRemainingSec,
-            currentLevelNormalized = currentLevelNormalized,
-            recentAmplitudes = recentAmplitudes,
-            pulseTick = pulseTick,
-            segments = segments,
-            droppedFrames = droppedFrames,
-            interruptionReason = interruptionReason,
-            bpm = bpm,
-            metronomeEnabled = metronomeEnabled,
-            durationLimitSec = durationLimitSec,
-            topic = topic,
-            goalId = goalId,
-        )
+        _snapshot.value =
+            SessionControllerSnapshot(
+                state = state,
+                sessionId = sessionId,
+                durationActiveMs = durationActiveMs,
+                countdownRemainingSec = countdownRemainingSec,
+                currentLevelNormalized = currentLevelNormalized,
+                recentAmplitudes = recentAmplitudes,
+                pulseTick = pulseTick,
+                segments = segments,
+                droppedFrames = droppedFrames,
+                interruptionReason = interruptionReason,
+                bpm = bpm,
+                metronomeEnabled = metronomeEnabled,
+                durationLimitSec = durationLimitSec,
+                topic = topic,
+                goalId = goalId,
+            )
     }
 
     companion object {

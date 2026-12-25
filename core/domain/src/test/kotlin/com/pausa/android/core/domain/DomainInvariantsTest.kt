@@ -14,7 +14,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DomainInvariantsTest {
-
     @Test
     fun `valid interval computes durationMs`() {
         val interval = Interval(startMs = 500L, endMs = 1500L)
@@ -39,14 +38,15 @@ class DomainInvariantsTest {
 
     @Test
     fun `unavailable metric result allows null value`() {
-        val result = MetricResult(
-            key = MetricKey.WPM_GLOBAL,
-            value = null,
-            unit = "words/min",
-            coverage = 0.0,
-            state = MetricState.UNAVAILABLE,
-            reason = "NO_SPEECH",
-        )
+        val result =
+            MetricResult(
+                key = MetricKey.WPM_GLOBAL,
+                value = null,
+                unit = "words/min",
+                coverage = 0.0,
+                state = MetricState.UNAVAILABLE,
+                reason = "NO_SPEECH",
+            )
         assertNull(result.value)
         assertEquals(MetricState.UNAVAILABLE, result.state)
     }
@@ -65,13 +65,14 @@ class DomainInvariantsTest {
 
     @Test
     fun `estimated metric result accepts numeric value`() {
-        val result = MetricResult(
-            key = MetricKey.WPM_GLOBAL,
-            value = 80.0,
-            unit = "words/min",
-            coverage = 1.0,
-            state = MetricState.ESTIMATED,
-        )
+        val result =
+            MetricResult(
+                key = MetricKey.WPM_GLOBAL,
+                value = 80.0,
+                unit = "words/min",
+                coverage = 1.0,
+                state = MetricState.ESTIMATED,
+            )
         assertEquals(80.0, result.value ?: -1.0, 0.0001)
     }
 

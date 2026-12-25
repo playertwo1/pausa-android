@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RetentionCalculatorTest {
-
     private val created = 1_766_433_600_000L
     private val day = RetentionCalculator.DAY_MS
 

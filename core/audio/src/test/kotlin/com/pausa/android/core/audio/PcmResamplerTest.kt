@@ -10,7 +10,6 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 class PcmResamplerTest {
-
     private val resampler = PcmResampler()
 
     @Test
@@ -63,7 +62,12 @@ class PcmResamplerTest {
         assertEquals(1600, output.size)
     }
 
-    private fun generateSine(sampleRate: Int, freqHz: Double, numSamples: Int, amplitude: Double): ShortArray =
+    private fun generateSine(
+        sampleRate: Int,
+        freqHz: Double,
+        numSamples: Int,
+        amplitude: Double,
+    ): ShortArray =
         ShortArray(numSamples) { i ->
             val value = amplitude * sin(2.0 * PI * freqHz * i / sampleRate)
             value.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()

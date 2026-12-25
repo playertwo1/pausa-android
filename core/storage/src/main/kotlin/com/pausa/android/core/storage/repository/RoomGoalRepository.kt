@@ -12,25 +12,26 @@ import kotlinx.coroutines.flow.map
  * Metas em Room, com no máximo uma ativa por modo (SPEC §6.1, ADR-006).
  * O alvo de uma linha nunca muda, e linhas só somem na exclusão total: sessões antigas seguem apontando para o alvo que valia.
  */
-class RoomGoalRepository(private val database: PausaDatabase) : GoalRepository {
-
+class RoomGoalRepository(
+    private val database: PausaDatabase,
+) : GoalRepository {
     private val dao = database.dao()
 
-    override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> =
-        dao.observeActiveGoal(mode).map { it?.toDomain() }
+    override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> = dao.observeActiveGoal(mode).map { it?.toDomain() }
 
     override suspend fun get(id: String): TrainingGoal? = dao.getGoal(id)?.toDomain()
 
     override suspend fun activate(goal: TrainingGoal) {
         database.withTransaction {
             dao.deactivateGoals(goal.mode)
-            val existingId = dao.findEquivalentGoalId(
-                mode = goal.mode,
-                metricKey = goal.metricKey,
-                targetMin = goal.targetMin,
-                targetMax = goal.targetMax,
-                label = goal.label,
-            )
+            val existingId =
+                dao.findEquivalentGoalId(
+                    mode = goal.mode,
+                    metricKey = goal.metricKey,
+                    targetMin = goal.targetMin,
+                    targetMax = goal.targetMax,
+                    label = goal.label,
+                )
             if (existingId != null) {
                 dao.markGoalActive(existingId)
             } else {

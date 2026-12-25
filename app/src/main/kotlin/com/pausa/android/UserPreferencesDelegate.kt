@@ -25,7 +25,11 @@ internal class UserPreferencesDelegate(
         }
     }
 
-    fun updateMetronome(bpm: Int, enabled: Boolean, reduceMotion: Boolean) {
+    fun updateMetronome(
+        bpm: Int,
+        enabled: Boolean,
+        reduceMotion: Boolean,
+    ) {
         scope.launch(ioDispatcher) {
             preferencesRepository.update {
                 it.copy(

@@ -58,9 +58,10 @@ fun SessionInterruptedScreen(
     val hasRecoverableAudio = elapsedActiveMs > 0L
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background),
     ) {
         val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
         val fontScale = LocalDensity.current.fontScale
@@ -69,20 +70,22 @@ fun SessionInterruptedScreen(
         when {
             isLandscape -> {
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = PausaSpacing.ScreenHorizontalPadding,
-                            vertical = PausaSpacing.Md,
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                vertical = PausaSpacing.Md,
+                            ),
                     horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .weight(1.2f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
                     ) {
                         InterruptedDetailsContent(
@@ -94,10 +97,11 @@ fun SessionInterruptedScreen(
                     }
 
                     Column(
-                        modifier = Modifier
-                            .weight(0.8f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .weight(0.8f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
                     ) {
                         InterruptedRecoveryActions(
@@ -112,13 +116,14 @@ fun SessionInterruptedScreen(
 
             isCompactPortrait -> {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            horizontal = PausaSpacing.ScreenHorizontalPadding,
-                            vertical = PausaSpacing.Lg,
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                vertical = PausaSpacing.Lg,
+                            ),
                     verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
                 ) {
                     InterruptedDetailsContent(
@@ -144,13 +149,14 @@ fun SessionInterruptedScreen(
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(
-                                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                                vertical = PausaSpacing.Lg,
-                            ),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                    vertical = PausaSpacing.Lg,
+                                ),
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
                     ) {
                         InterruptedDetailsContent(
@@ -163,12 +169,13 @@ fun SessionInterruptedScreen(
 
                     // Ações de recuperação
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                                vertical = PausaSpacing.Md,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                    vertical = PausaSpacing.Md,
+                                ),
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
                     ) {
                         InterruptedRecoveryActions(
@@ -227,17 +234,19 @@ private fun InterruptedDetailsContent(
             text = capturedTimeFormatted,
             style = PausaTextStyles.MetricValueStyle,
             color = PausaColors.TextPrimary,
-            modifier = Modifier.semantics {
-                contentDescription = "Tempo capturado: $capturedTimeFormatted"
-            },
+            modifier =
+                Modifier.semantics {
+                    contentDescription = "Tempo capturado: $capturedTimeFormatted"
+                },
         )
         Spacer(modifier = Modifier.height(PausaSpacing.Xs))
         Text(
-            text = if (hasRecoverableAudio) {
-                "O trecho capturado pode ser analisado localmente ou descartado."
-            } else {
-                "Nenhum trecho utilizável foi capturado antes da interrupção."
-            },
+            text =
+                if (hasRecoverableAudio) {
+                    "O trecho capturado pode ser analisado localmente ou descartado."
+                } else {
+                    "Nenhum trecho utilizável foi capturado antes da interrupção."
+                },
             style = MaterialTheme.typography.bodyMedium,
             color = PausaColors.TextSecondary,
         )

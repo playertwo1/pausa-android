@@ -20,104 +20,115 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionPlaybackDelegateTest {
+    @Test
+    fun togglePlayRange_playsWhenIdleAndPausesWhenPlaying() =
+        runTest {
+            val player = FakeAudioPlayer()
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val window =
+                PlaybackWindow(
+                    startMs = 1_000L,
+                    endMs = 5_000L,
+                    focusStartMs = 2_000L,
+                    focusEndMs = 3_000L,
+                )
+
+            delegate.togglePlayRange(detail, window)
+            advanceUntilIdle()
+
+            assertEquals(1, player.playRangeCalls.size)
+            assertEquals(
+                "audio-1",
+                player.playRangeCalls
+                    .single()
+                    .first.assetId,
+            )
+            assertEquals(1_000L, player.playRangeCalls.single().second)
+            assertEquals(5_000L, player.playRangeCalls.single().third)
+
+            // While playing, toggling pauses instead of calling playRange again.
+            delegate.togglePlayRange(detail, window)
+            advanceUntilIdle()
+
+            assertEquals(1, player.pauseCalls)
+            assertEquals(1, player.playRangeCalls.size)
+        }
 
     @Test
-    fun togglePlayRange_playsWhenIdleAndPausesWhenPlaying() = runTest {
-        val player = FakeAudioPlayer()
-        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
-        val detail = sampleDetail(withAudio = true)
-        val window = PlaybackWindow(
-            startMs = 1_000L,
-            endMs = 5_000L,
-            focusStartMs = 2_000L,
-            focusEndMs = 3_000L,
-        )
+    fun togglePlayRange_isNoOpWhenAudioAssetMissing() =
+        runTest {
+            val player = FakeAudioPlayer()
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
 
-        delegate.togglePlayRange(detail, window)
-        advanceUntilIdle()
+            delegate.togglePlayRange(
+                sampleDetail(withAudio = false),
+                PlaybackWindow(0L, 2_000L, 500L, 1_500L),
+            )
+            advanceUntilIdle()
 
-        assertEquals(1, player.playRangeCalls.size)
-        assertEquals("audio-1", player.playRangeCalls.single().first.assetId)
-        assertEquals(1_000L, player.playRangeCalls.single().second)
-        assertEquals(5_000L, player.playRangeCalls.single().third)
-
-        // While playing, toggling pauses instead of calling playRange again.
-        delegate.togglePlayRange(detail, window)
-        advanceUntilIdle()
-
-        assertEquals(1, player.pauseCalls)
-        assertEquals(1, player.playRangeCalls.size)
-    }
+            assertEquals(0, player.playRangeCalls.size)
+            assertEquals(0, player.pauseCalls)
+        }
 
     @Test
-    fun togglePlayRange_isNoOpWhenAudioAssetMissing() = runTest {
-        val player = FakeAudioPlayer()
-        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+    fun stopPlayback_delegatesToAudioPlayer() =
+        runTest {
+            val player = FakeAudioPlayer()
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
 
-        delegate.togglePlayRange(
-            sampleDetail(withAudio = false),
-            PlaybackWindow(0L, 2_000L, 500L, 1_500L),
-        )
-        advanceUntilIdle()
+            delegate.stopPlayback()
+            advanceUntilIdle()
 
-        assertEquals(0, player.playRangeCalls.size)
-        assertEquals(0, player.pauseCalls)
-    }
+            assertEquals(1, player.stopCalls)
+        }
 
     @Test
-    fun stopPlayback_delegatesToAudioPlayer() = runTest {
-        val player = FakeAudioPlayer()
-        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+    fun nullPlayer_doesNotThrow() =
+        runTest {
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = null)
 
-        delegate.stopPlayback()
-        advanceUntilIdle()
-
-        assertEquals(1, player.stopCalls)
-    }
-
-    @Test
-    fun nullPlayer_doesNotThrow() = runTest {
-        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = null)
-
-        delegate.togglePlayRange(
-            sampleDetail(withAudio = true),
-            PlaybackWindow(0L, 1_000L, 200L, 800L),
-        )
-        delegate.stopPlayback()
-        advanceUntilIdle()
-        assertNull(null)
-    }
+            delegate.togglePlayRange(
+                sampleDetail(withAudio = true),
+                PlaybackWindow(0L, 1_000L, 200L, 800L),
+            )
+            delegate.stopPlayback()
+            advanceUntilIdle()
+            assertNull(null)
+        }
 
     private fun sampleDetail(withAudio: Boolean): SessionDetail {
-        val asset = if (withAudio) {
-            AudioAsset(
-                id = "audio-1",
-                privateRelativePath = "audio/1.pcm.enc",
-                codec = "PCM_S16LE",
-                sampleRate = 16_000,
-                channels = 1,
-                numSamples = 32_000L,
-                encrypted = true,
-                sizeBytes = 64_000L,
-                sha256 = null,
-                status = "READY",
-            )
-        } else {
-            null
-        }
+        val asset =
+            if (withAudio) {
+                AudioAsset(
+                    id = "audio-1",
+                    privateRelativePath = "audio/1.pcm.enc",
+                    codec = "PCM_S16LE",
+                    sampleRate = 16_000,
+                    channels = 1,
+                    numSamples = 32_000L,
+                    encrypted = true,
+                    sizeBytes = 64_000L,
+                    sha256 = null,
+                    status = "READY",
+                )
+            } else {
+                null
+            }
         return SessionDetail(
-            session = Session(
-                id = "s-1",
-                createdAtUtcMs = 1_000L,
-                mode = SessionMode.FREE_SPEECH,
-                durationActiveMs = 10_000L,
-                speechMs = 8_000L,
-                status = SessionStatus.SAVED,
-                metricsVersion = "1.0.0",
-                qualityState = QualityState.GOOD,
-                audioId = asset?.id,
-                isAcousticOnly = true,
-            ),
+            session =
+                Session(
+                    id = "s-1",
+                    createdAtUtcMs = 1_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 10_000L,
+                    speechMs = 8_000L,
+                    status = SessionStatus.SAVED,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                    audioId = asset?.id,
+                    isAcousticOnly = true,
+                ),
             audioAsset = asset,
             segments = emptyList(),
             latestTranscript = null,
@@ -137,7 +148,11 @@ class SessionPlaybackDelegateTest {
         var pauseCalls = 0
         var stopCalls = 0
 
-        override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
+        override suspend fun playRange(
+            audio: AudioHandle,
+            startMs: Long,
+            endMs: Long,
+        ) {
             playRangeCalls += Triple(audio, startMs, endMs)
             _isPlaying.value = true
         }

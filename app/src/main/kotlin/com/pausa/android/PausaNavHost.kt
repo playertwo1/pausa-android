@@ -56,8 +56,8 @@ import com.pausa.android.feature.onboarding.PreparationScreen
 import com.pausa.android.feature.onboarding.PreparationUiState
 import com.pausa.android.feature.onboarding.TodayScreen
 import com.pausa.android.feature.onboarding.TodayUiState
-import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ProcessingScreen
+import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ReviewScreen
 import com.pausa.android.feature.session.GoalPickerDialog
 import com.pausa.android.feature.session.MetronomeScreen
@@ -89,15 +89,19 @@ object PausaRoutes {
     const val INTERRUPTED = "interrupted"
 
     fun report(sessionId: String) = "report/$sessionId"
-    fun review(sessionId: String, fillerId: String? = null): String =
-        if (fillerId.isNullOrBlank()) "review/$sessionId" else "review/$sessionId?fillerId=$fillerId"
+
+    fun review(
+        sessionId: String,
+        fillerId: String? = null,
+    ): String = if (fillerId.isNullOrBlank()) "review/$sessionId" else "review/$sessionId?fillerId=$fillerId"
 }
 
-private val ROOT_TABS = setOf(
-    PausaRoutes.TODAY,
-    PausaRoutes.HISTORY,
-    PausaRoutes.SETTINGS,
-)
+private val ROOT_TABS =
+    setOf(
+        PausaRoutes.TODAY,
+        PausaRoutes.HISTORY,
+        PausaRoutes.SETTINGS,
+    )
 
 /**
  * Rastreia se `SESSION_RUN` já entrou em `PREPARING` ou `COUNTDOWN` para que uma
@@ -150,9 +154,10 @@ fun PausaNavHost(
     if (loadedPrefs == null) {
         // Aguarda DataStore carregar antes de montar o NavHost para manter startDestination estável em rotações.
         Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(PausaColors.Background),
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(PausaColors.Background),
         )
         return
     }
@@ -195,22 +200,26 @@ private fun PausaNavHostLoaded(
     val isPlaying by container.audioPlayer.isPlaying.collectAsState()
     val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
 
-    val startDestination = remember {
-        if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
-    }
+    val startDestination =
+        remember {
+            if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
+        }
 
     var useAcousticOnlyInPrep by remember { mutableStateOf(false) }
     var selectedHistoryPeriod by remember { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
     var selectedEvolutionSeriesKey by remember { mutableStateOf<String?>(null) }
 
     // Mapeamento de resumos para S03 (última sessão), S10 (histórico) e S11 (evolução).
-    val historyItems = remember(sessionSummaries) {
-        sessionSummaries.map { HistoryItemUi.fromSessionSummary(it) }
-    }
-    val lastSession = remember(sessionSummaries) {
-        sessionSummaries.maxByOrNull { it.session.createdAtUtcMs }
-            ?.let { LastSessionSummary.fromSessionSummary(it) }
-    }
+    val historyItems =
+        remember(sessionSummaries) {
+            sessionSummaries.map { HistoryItemUi.fromSessionSummary(it) }
+        }
+    val lastSession =
+        remember(sessionSummaries) {
+            sessionSummaries
+                .maxByOrNull { it.session.createdAtUtcMs }
+                ?.let { LastSessionSummary.fromSessionSummary(it) }
+        }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -219,10 +228,11 @@ private fun PausaNavHostLoaded(
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
     LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId, currentRoute) {
         val activeRoute = navController.currentBackStackEntry?.destination?.route
-        val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
-            state = controllerSnapshot.state,
-            isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
-        )
+        val shouldRecoverToConfig =
+            idleRecoveryTracker.onStateChanged(
+                state = controllerSnapshot.state,
+                isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+            )
         when (controllerSnapshot.state) {
             SessionState.PREPARING,
             SessionState.COUNTDOWN,
@@ -291,15 +301,17 @@ private fun PausaNavHostLoaded(
 
     val showBottomBar = currentRoute in ROOT_TABS
 
-    val selectedTab = when (currentRoute) {
-        PausaRoutes.HISTORY -> PausaTab.HISTORY
-        PausaRoutes.SETTINGS -> PausaTab.SETTINGS
-        else -> PausaTab.TODAY
-    }
+    val selectedTab =
+        when (currentRoute) {
+            PausaRoutes.HISTORY -> PausaTab.HISTORY
+            PausaRoutes.SETTINGS -> PausaTab.SETTINGS
+            else -> PausaTab.TODAY
+        }
 
-    val activeInstalledModel = prefs.activeModelId?.let { activeId ->
-        manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
-    }
+    val activeInstalledModel =
+        prefs.activeModelId?.let { activeId ->
+            manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
+        }
     val isAcousticOnlyMode = activeInstalledModel == null
 
     if (showGoalPicker) {
@@ -324,11 +336,12 @@ private fun PausaNavHostLoaded(
                 PausaBottomBar(
                     selected = selectedTab,
                     onSelect = { tab ->
-                        val targetRoute = when (tab) {
-                            PausaTab.TODAY -> PausaRoutes.TODAY
-                            PausaTab.HISTORY -> PausaRoutes.HISTORY
-                            PausaTab.SETTINGS -> PausaRoutes.SETTINGS
-                        }
+                        val targetRoute =
+                            when (tab) {
+                                PausaTab.TODAY -> PausaRoutes.TODAY
+                                PausaTab.HISTORY -> PausaRoutes.HISTORY
+                                PausaTab.SETTINGS -> PausaRoutes.SETTINGS
+                            }
                         navController.navigate(targetRoute) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
@@ -342,10 +355,11 @@ private fun PausaNavHostLoaded(
         },
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
         ) {
             NavHost(
                 navController = navController,
@@ -363,16 +377,18 @@ private fun PausaNavHostLoaded(
 
                 // S02 — Preparação / Modelo / Permissão
                 composable(PausaRoutes.PREPARATION) {
-                    val prepModel = manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
-                        ?: manifests.firstOrNull()
+                    val prepModel =
+                        manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
+                            ?: manifests.firstOrNull()
                     PreparationScreen(
-                        state = PreparationUiState(
-                            model = prepModel,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-                            micPermission = micPermissionState,
-                            useAcousticOnly = useAcousticOnlyInPrep,
-                            reduceMotion = prefs.reduceMotion,
-                        ),
+                        state =
+                            PreparationUiState(
+                                model = prepModel,
+                                allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                                micPermission = micPermissionState,
+                                useAcousticOnly = useAcousticOnlyInPrep,
+                                reduceMotion = prefs.reduceMotion,
+                            ),
                         onDownloadModel = {
                             // No build sem downloader remoto/NDK, mantém fallback explícito para acústico.
                             useAcousticOnlyInPrep = true
@@ -401,13 +417,14 @@ private fun PausaNavHostLoaded(
                 // S03 — Hoje (tab raiz)
                 composable(PausaRoutes.TODAY) {
                     TodayScreen(
-                        state = TodayUiState(
-                            defaultDurationSec = prefs.defaultDurationSec,
-                            currentGoal = activeGoal,
-                            lastSession = lastSession,
-                            isAcousticOnlyMode = isAcousticOnlyMode,
-                            reduceMotion = prefs.reduceMotion,
-                        ),
+                        state =
+                            TodayUiState(
+                                defaultDurationSec = prefs.defaultDurationSec,
+                                currentGoal = activeGoal,
+                                lastSession = lastSession,
+                                isAcousticOnlyMode = isAcousticOnlyMode,
+                                reduceMotion = prefs.reduceMotion,
+                            ),
                         onStartSession = {
                             navController.navigate(PausaRoutes.SESSION_CONFIG)
                         },
@@ -421,15 +438,16 @@ private fun PausaNavHostLoaded(
                 // S04 — Configurar sessão
                 composable(PausaRoutes.SESSION_CONFIG) {
                     SessionConfigScreen(
-                        config = SessionConfigState(
-                            durationSec = prefs.defaultDurationSec,
-                            topic = currentTopic,
-                            goal = activeGoal,
-                            metronomeEnabled = prefs.metronomeEnabled,
-                            metronomeBpm = prefs.metronomeBpm,
-                            reduceMotion = prefs.reduceMotion,
-                            isAcousticOnly = isAcousticOnlyMode,
-                        ),
+                        config =
+                            SessionConfigState(
+                                durationSec = prefs.defaultDurationSec,
+                                topic = currentTopic,
+                                goal = activeGoal,
+                                metronomeEnabled = prefs.metronomeEnabled,
+                                metronomeBpm = prefs.metronomeBpm,
+                                reduceMotion = prefs.reduceMotion,
+                                isAcousticOnly = isAcousticOnlyMode,
+                            ),
                         onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
                         onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
                         onOpenGoal = { showGoalPicker = true },
@@ -496,22 +514,23 @@ private fun PausaNavHostLoaded(
                         }
                     }
                     SessionRunScreen(
-                        uiState = SessionRunUiState(
-                            state = controllerSnapshot.state,
-                            countdownSec = controllerSnapshot.countdownRemainingSec,
-                            elapsedActiveMs = controllerSnapshot.durationActiveMs,
-                            durationLimitSec = controllerSnapshot.durationLimitSec,
-                            levelNormalized = controllerSnapshot.currentLevelNormalized,
-                            amplitudes = controllerSnapshot.recentAmplitudes,
-                            metronomeEnabled = controllerSnapshot.metronomeEnabled,
-                            metronomeBpm = controllerSnapshot.bpm,
-                            reduceMotion = prefs.reduceMotion,
-                            pulseTick = controllerSnapshot.pulseTick,
-                            microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
-                            isAcousticOnly = isAcousticOnlyMode,
-                            topic = controllerSnapshot.topic,
-                            interruptionReason = controllerSnapshot.interruptionReason,
-                        ),
+                        uiState =
+                            SessionRunUiState(
+                                state = controllerSnapshot.state,
+                                countdownSec = controllerSnapshot.countdownRemainingSec,
+                                elapsedActiveMs = controllerSnapshot.durationActiveMs,
+                                durationLimitSec = controllerSnapshot.durationLimitSec,
+                                levelNormalized = controllerSnapshot.currentLevelNormalized,
+                                amplitudes = controllerSnapshot.recentAmplitudes,
+                                metronomeEnabled = controllerSnapshot.metronomeEnabled,
+                                metronomeBpm = controllerSnapshot.bpm,
+                                reduceMotion = prefs.reduceMotion,
+                                pulseTick = controllerSnapshot.pulseTick,
+                                microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
+                                isAcousticOnly = isAcousticOnlyMode,
+                                topic = controllerSnapshot.topic,
+                                interruptionReason = controllerSnapshot.interruptionReason,
+                            ),
                         onCancelCountdown = {
                             orchestrator.cancelCountdown()
                             returnToSessionConfig()
@@ -525,8 +544,10 @@ private fun PausaNavHostLoaded(
                     )
 
                     if (showExitConfirmDialog &&
-                        (controllerSnapshot.state == SessionState.RECORDING ||
-                            controllerSnapshot.state == SessionState.USER_PAUSED)
+                        (
+                            controllerSnapshot.state == SessionState.RECORDING ||
+                                controllerSnapshot.state == SessionState.USER_PAUSED
+                        )
                     ) {
                         AlertDialog(
                             onDismissRequest = { showExitConfirmDialog = false },
@@ -687,14 +708,15 @@ private fun PausaNavHostLoaded(
                 // S09 — Ouvir trecho / Revisão
                 composable(
                     route = PausaRoutes.REVIEW,
-                    arguments = listOf(
-                        navArgument("sessionId") { type = NavType.StringType },
-                        navArgument("fillerId") {
-                            type = NavType.StringType
-                            nullable = true
-                            defaultValue = null
-                        },
-                    ),
+                    arguments =
+                        listOf(
+                            navArgument("sessionId") { type = NavType.StringType },
+                            navArgument("fillerId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
                 ) { entry ->
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
                     val fillerId = entry.arguments?.getString("fillerId")
@@ -760,13 +782,14 @@ private fun PausaNavHostLoaded(
                 // S12 — Ajustes (tab raiz)
                 composable(PausaRoutes.SETTINGS) {
                     SettingsScreen(
-                        state = SettingsUiState(
-                            preferences = prefs,
-                            availableModels = manifests,
-                            appVersion = BuildConfig.VERSION_NAME,
-                            flavor = BuildConfig.FLAVOR,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-                        ),
+                        state =
+                            SettingsUiState(
+                                preferences = prefs,
+                                availableModels = manifests,
+                                appVersion = BuildConfig.VERSION_NAME,
+                                flavor = BuildConfig.FLAVOR,
+                                allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                            ),
                         onDownloadOrImportModel = {
                             navController.navigate(PausaRoutes.PREPARATION)
                         },
@@ -788,15 +811,16 @@ private fun PausaNavHostLoaded(
                 // S13 — Privacidade e dados
                 composable(PausaRoutes.PRIVACY) {
                     PrivacyScreen(
-                        state = PrivacyUiState(
-                            preferences = prefs,
-                            includeTranscript = privacyExportState.includeTranscript,
-                            exportPreviewJson = privacyExportState.exportPreviewJson,
-                            isGeneratingPreview = privacyExportState.isGeneratingPreview,
-                            isDeletingAll = privacyExportState.isDeletingAll,
-                            statusMessage = privacyExportState.statusMessage,
-                            errorMessage = privacyExportState.errorMessage,
-                        ),
+                        state =
+                            PrivacyUiState(
+                                preferences = prefs,
+                                includeTranscript = privacyExportState.includeTranscript,
+                                exportPreviewJson = privacyExportState.exportPreviewJson,
+                                isGeneratingPreview = privacyExportState.isGeneratingPreview,
+                                isDeletingAll = privacyExportState.isDeletingAll,
+                                statusMessage = privacyExportState.statusMessage,
+                                errorMessage = privacyExportState.errorMessage,
+                            ),
                         onNavigateBack = { navController.popBackStack() },
                         onSelectRetentionPolicy = { policy ->
                             orchestrator.updateRetentionPolicy(policy)

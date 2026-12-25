@@ -19,15 +19,15 @@ import java.util.concurrent.locks.LockSupport
 import javax.crypto.SecretKey
 
 class AndroidKeystoreAesGcmCipherTest {
-
     @Test
     fun `keyLoader e chamado apenas uma vez em 1500 operacoes de encrypt e decrypt`() {
         val loadCount = AtomicInteger(0)
         val key = InMemoryAesGcmCipher.generateKey()
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            key
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                key
+            }
 
         repeat(750) { index ->
             val plaintext = "token-$index".toByteArray()
@@ -42,11 +42,12 @@ class AndroidKeystoreAesGcmCipherTest {
     fun `threads concorrentes no cold start compartilham uma unica chamada a keyLoader`() {
         val loadCount = AtomicInteger(0)
         val key = InMemoryAesGcmCipher.generateKey()
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            Thread.sleep(25)
-            key
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                Thread.sleep(25)
+                key
+            }
 
         val workerCount = 16
         val ready = CountDownLatch(workerCount)
@@ -54,17 +55,20 @@ class AndroidKeystoreAesGcmCipherTest {
         val executor = Executors.newFixedThreadPool(workerCount)
 
         try {
-            val futures = (0 until workerCount).map { workerId ->
-                executor.submit(Callable {
-                    ready.countDown()
-                    assertTrue(start.await(5, TimeUnit.SECONDS))
-                    repeat(20) { iteration ->
-                        val plaintext = "worker-$workerId-iter-$iteration".toByteArray()
-                        val ciphertext = cipher.encrypt(plaintext)
-                        assertArrayEquals(plaintext, cipher.decrypt(ciphertext))
-                    }
-                })
-            }
+            val futures =
+                (0 until workerCount).map { workerId ->
+                    executor.submit(
+                        Callable {
+                            ready.countDown()
+                            assertTrue(start.await(5, TimeUnit.SECONDS))
+                            repeat(20) { iteration ->
+                                val plaintext = "worker-$workerId-iter-$iteration".toByteArray()
+                                val ciphertext = cipher.encrypt(plaintext)
+                                assertArrayEquals(plaintext, cipher.decrypt(ciphertext))
+                            }
+                        },
+                    )
+                }
 
             assertTrue(ready.await(5, TimeUnit.SECONDS))
             start.countDown()
@@ -80,26 +84,30 @@ class AndroidKeystoreAesGcmCipherTest {
     fun `AUTHENTICATION_FAILED mantem a chave em cache sem recarregar`() {
         val loadCount = AtomicInteger(0)
         val key = InMemoryAesGcmCipher.generateKey()
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            key
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                key
+            }
 
         val plaintext = "transcricao confidencial".toByteArray()
         val validCiphertext = cipher.encrypt(plaintext)
         assertEquals(1, loadCount.get())
 
-        val tampered = validCiphertext.copyOf().apply {
-            this[lastIndex] = (this[lastIndex].toInt() xor 0x01).toByte()
-        }
-        val tamperedError = assertThrows(KeyUnavailableException::class.java) {
-            cipher.decrypt(tampered)
-        }
+        val tampered =
+            validCiphertext.copyOf().apply {
+                this[lastIndex] = (this[lastIndex].toInt() xor 0x01).toByte()
+            }
+        val tamperedError =
+            assertThrows(KeyUnavailableException::class.java) {
+                cipher.decrypt(tampered)
+            }
         assertEquals(KeyUnavailableException.Reason.AUTHENTICATION_FAILED, tamperedError.reason)
 
-        val truncatedError = assertThrows(KeyUnavailableException::class.java) {
-            cipher.decrypt(ByteArray(10))
-        }
+        val truncatedError =
+            assertThrows(KeyUnavailableException::class.java) {
+                cipher.decrypt(ByteArray(10))
+            }
         assertEquals(KeyUnavailableException.Reason.AUTHENTICATION_FAILED, truncatedError.reason)
 
         assertArrayEquals(plaintext, cipher.decrypt(validCiphertext))
@@ -115,10 +123,11 @@ class AndroidKeystoreAesGcmCipherTest {
         val secondHandle = FaultySecretKey(rawKey)
         val handles = ArrayDeque(listOf(firstHandle, secondHandle))
 
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            handles.removeFirst()
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                handles.removeFirst()
+            }
 
         val plaintext = "segmento inicial".toByteArray()
         assertArrayEquals(plaintext, cipher.decrypt(cipher.encrypt(plaintext)))
@@ -131,9 +140,10 @@ class AndroidKeystoreAesGcmCipherTest {
             )
         }
 
-        val error = assertThrows(KeyUnavailableException::class.java) {
-            cipher.encrypt(plaintext)
-        }
+        val error =
+            assertThrows(KeyUnavailableException::class.java) {
+                cipher.encrypt(plaintext)
+            }
         assertEquals(KeyUnavailableException.Reason.KEY_INVALIDATED, error.reason)
         assertEquals("nao deve tentar recarregar automaticamente em KEY_INVALIDATED", 1, loadCount.get())
 
@@ -151,10 +161,11 @@ class AndroidKeystoreAesGcmCipherTest {
         val handle3 = FaultySecretKey(rawKey)
         val handles = ArrayDeque(listOf(handle1, handle2, handle3))
 
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            handles.removeFirst()
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                handles.removeFirst()
+            }
 
         val plaintext = "audio pcm chunk".toByteArray()
         val ciphertext = cipher.encrypt(plaintext)
@@ -185,14 +196,16 @@ class AndroidKeystoreAesGcmCipherTest {
         val healthy3 = FaultySecretKey(rawKey)
         val handles = ArrayDeque(listOf(broken1, broken2, healthy3))
 
-        val cipher = AndroidKeystoreAesGcmCipher {
-            loadCount.incrementAndGet()
-            handles.removeFirst()
-        }
+        val cipher =
+            AndroidKeystoreAesGcmCipher {
+                loadCount.incrementAndGet()
+                handles.removeFirst()
+            }
 
-        val error = assertThrows(KeyUnavailableException::class.java) {
-            cipher.encrypt("payload".toByteArray())
-        }
+        val error =
+            assertThrows(KeyUnavailableException::class.java) {
+                cipher.encrypt("payload".toByteArray())
+            }
         assertEquals(KeyUnavailableException.Reason.KEY_UNAVAILABLE, error.reason)
         assertEquals("deve tentar apenas carga inicial + 1 recarga", 2, loadCount.get())
 
@@ -211,6 +224,7 @@ class AndroidKeystoreAesGcmCipherTest {
         val preEncrypted = AesGcmFormat.seal(key, samplePayload)
 
         val uncachedLoads = AtomicInteger(0)
+
         fun uncachedLookup(): SecretKey {
             uncachedLoads.incrementAndGet()
             LockSupport.parkNanos(simulatedLookupDelayNs)
@@ -234,11 +248,12 @@ class AndroidKeystoreAesGcmCipherTest {
         val uncachedElapsedNs = System.nanoTime() - uncachedStartNs
 
         val cachedLoads = AtomicInteger(0)
-        val cachedCipher = AndroidKeystoreAesGcmCipher {
-            cachedLoads.incrementAndGet()
-            LockSupport.parkNanos(simulatedLookupDelayNs)
-            key
-        }
+        val cachedCipher =
+            AndroidKeystoreAesGcmCipher {
+                cachedLoads.incrementAndGet()
+                LockSupport.parkNanos(simulatedLookupDelayNs)
+                key
+            }
 
         val cachedStartNs = System.nanoTime()
         repeat(totalOperations) { index ->

@@ -31,9 +31,10 @@ data class SettingsUiState(
     val allowModelDownload: Boolean = true,
 ) {
     val activeModel: ModelManifest?
-        get() = preferences.activeModelId?.let { activeId ->
-            availableModels.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
-        }
+        get() =
+            preferences.activeModelId?.let { activeId ->
+                availableModels.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
+            }
 
     val activeModelLabel: String
         get() = activeModel?.let { "${it.id} (${it.version})" } ?: ACOUSTIC_MODE_LABEL
@@ -49,29 +50,33 @@ data class PrivacyUiState(
     val errorMessage: String? = null,
 )
 
-fun RetentionPolicy.labelPtBr(): String = when (this) {
-    RetentionPolicy.DELETE_AFTER_REVIEW -> "Excluir após revisão"
-    RetentionPolicy.HOURS_24 -> "24 horas"
-    RetentionPolicy.DAYS_7 -> "7 dias"
-    RetentionPolicy.DAYS_30 -> "30 dias"
-    RetentionPolicy.DAYS_90 -> "90 dias"
-}
+fun RetentionPolicy.labelPtBr(): String =
+    when (this) {
+        RetentionPolicy.DELETE_AFTER_REVIEW -> "Excluir após revisão"
+        RetentionPolicy.HOURS_24 -> "24 horas"
+        RetentionPolicy.DAYS_7 -> "7 dias"
+        RetentionPolicy.DAYS_30 -> "30 dias"
+        RetentionPolicy.DAYS_90 -> "90 dias"
+    }
 
-fun RetentionPolicy.descriptionPtBr(): String = when (this) {
-    RetentionPolicy.DELETE_AFTER_REVIEW ->
-        "Apaga o áudio após você revisar o resultado. Sem áudio, não é possível ouvir trechos depois."
-    RetentionPolicy.HOURS_24 ->
-        "Mantém o áudio criptografado no aparelho por 24 horas para revisão."
-    RetentionPolicy.DAYS_7 ->
-        "Mantém o áudio criptografado no aparelho por 7 dias."
-    RetentionPolicy.DAYS_30 ->
-        "Mantém o áudio criptografado no aparelho por 30 dias."
-    RetentionPolicy.DAYS_90 ->
-        "Mantém o áudio criptografado no aparelho por 90 dias."
-}
+fun RetentionPolicy.descriptionPtBr(): String =
+    when (this) {
+        RetentionPolicy.DELETE_AFTER_REVIEW ->
+            "Apaga o áudio após você revisar o resultado. Sem áudio, não é possível ouvir trechos depois."
+        RetentionPolicy.HOURS_24 ->
+            "Mantém o áudio criptografado no aparelho por 24 horas para revisão."
+        RetentionPolicy.DAYS_7 ->
+            "Mantém o áudio criptografado no aparelho por 7 dias."
+        RetentionPolicy.DAYS_30 ->
+            "Mantém o áudio criptografado no aparelho por 30 dias."
+        RetentionPolicy.DAYS_90 ->
+            "Mantém o áudio criptografado no aparelho por 90 dias."
+    }
 
-fun isModelInUse(model: ModelManifest, activeModelId: String?): Boolean =
-    activeModelId != null && model.id == activeModelId
+fun isModelInUse(
+    model: ModelManifest,
+    activeModelId: String?,
+): Boolean = activeModelId != null && model.id == activeModelId
 
 /**
  * Regras de remoção de modelo (SPEC §4.4):
@@ -79,7 +84,10 @@ fun isModelInUse(model: ModelManifest, activeModelId: String?): Boolean =
  * - Permitir remover somente quando há arquivo local/estado removível
  *   (INSTALLED, CORRUPT ou FAILED).
  */
-fun canRemoveModel(model: ModelManifest, activeModelId: String?): Boolean {
+fun canRemoveModel(
+    model: ModelManifest,
+    activeModelId: String?,
+): Boolean {
     if (isModelInUse(model, activeModelId)) return false
     return when (model.installState) {
         ModelInstallState.INSTALLED,
@@ -93,8 +101,9 @@ fun canRemoveModel(model: ModelManifest, activeModelId: String?): Boolean {
     }
 }
 
-fun formatFlavorLabel(flavor: String): String = when (flavor.lowercase(Locale.ROOT)) {
-    "offline" -> "offline (sem permissão de internet)"
-    "standard" -> "standard (download opcional de modelo)"
-    else -> flavor
-}
+fun formatFlavorLabel(flavor: String): String =
+    when (flavor.lowercase(Locale.ROOT)) {
+        "offline" -> "offline (sem permissão de internet)"
+        "standard" -> "standard (download opcional de modelo)"
+        else -> flavor
+    }

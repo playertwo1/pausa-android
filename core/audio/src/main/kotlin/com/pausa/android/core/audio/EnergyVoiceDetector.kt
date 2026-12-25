@@ -22,7 +22,6 @@ class EnergyVoiceDetector(
     private val sampleRate: Int = SileroVadFrameAggregator.DEFAULT_SAMPLE_RATE,
     private val levelMeter: AudioLevelMeter = AudioLevelMeter(),
 ) : VoiceDetector {
-
     init {
         require(speechEnterDbfs >= speechExitDbfs) {
             "Histerese inválida: speechEnterDbfs ($speechEnterDbfs) deve ser >= speechExitDbfs ($speechExitDbfs)"
@@ -31,10 +30,11 @@ class EnergyVoiceDetector(
         require(minSpeechMs >= 0L) { "minSpeechMs deve ser >= 0" }
     }
 
-    private val aggregator = SileroVadFrameAggregator(
-        windowSizeSamples = SileroVadFrameAggregator.DEFAULT_WINDOW_SAMPLES,
-        expectedSampleRate = sampleRate,
-    )
+    private val aggregator =
+        SileroVadFrameAggregator(
+            windowSizeSamples = SileroVadFrameAggregator.DEFAULT_WINDOW_SAMPLES,
+            expectedSampleRate = sampleRate,
+        )
 
     private var inSpeech: Boolean = false
     private var activeStartMs: Long? = null
@@ -77,22 +77,27 @@ class EnergyVoiceDetector(
         lastProcessedEndMs = 0L
     }
 
-    private fun processWindow(window: VadWindow, emitted: MutableList<Interval>) {
-        val windowSamples = if (window.validSamples == window.samples.size) {
-            window.samples
-        } else {
-            window.samples.copyOf(window.validSamples)
-        }
+    private fun processWindow(
+        window: VadWindow,
+        emitted: MutableList<Interval>,
+    ) {
+        val windowSamples =
+            if (window.validSamples == window.samples.size) {
+                window.samples
+            } else {
+                window.samples.copyOf(window.validSamples)
+            }
         val measurement = levelMeter.measure(windowSamples)
         val startMs = samplesToMs(window.startSample, window.rate)
         val endMs = samplesToMs(window.startSample + window.validSamples, window.rate)
         lastProcessedEndMs = endMs
 
-        val isVoice = if (inSpeech) {
-            measurement.rmsDbfs >= speechExitDbfs
-        } else {
-            measurement.rmsDbfs >= speechEnterDbfs
-        }
+        val isVoice =
+            if (inSpeech) {
+                measurement.rmsDbfs >= speechExitDbfs
+            } else {
+                measurement.rmsDbfs >= speechEnterDbfs
+            }
 
         if (isVoice) {
             if (activeStartMs == null) {
@@ -117,8 +122,10 @@ class EnergyVoiceDetector(
         }
     }
 
-    private fun samplesToMs(sampleIndex: Long, rate: Int): Long =
-        (sampleIndex * 1_000L) / rate
+    private fun samplesToMs(
+        sampleIndex: Long,
+        rate: Int,
+    ): Long = (sampleIndex * 1_000L) / rate
 
     companion object {
         const val DEFAULT_SPEECH_ENTER_DBFS = -40.0

@@ -48,8 +48,9 @@ data class SessionRunUiState(
     val interruptionReason: String? = null,
 ) {
     val remainingMs: Long
-        get() = (durationLimitSec.coerceAtLeast(0).toLong() * 1000L - elapsedActiveMs.coerceAtLeast(0L))
-            .coerceAtLeast(0L)
+        get() =
+            (durationLimitSec.coerceAtLeast(0).toLong() * 1000L - elapsedActiveMs.coerceAtLeast(0L))
+                .coerceAtLeast(0L)
 
     val sanitizedBpm: Int
         get() = clampMetronomeBpm(metronomeBpm)
@@ -79,11 +80,12 @@ fun sanitizeInterruptionReason(reason: String?): String {
     if (trimmed.isEmpty()) {
         return "Sessão interrompida inesperadamente"
     }
-    val looksLikeStacktrace = trimmed.contains("\n") ||
-        trimmed.contains("\tat ") ||
-        trimmed.contains("Exception:") ||
-        trimmed.contains("Error:") ||
-        trimmed.length > 160
+    val looksLikeStacktrace =
+        trimmed.contains("\n") ||
+            trimmed.contains("\tat ") ||
+            trimmed.contains("Exception:") ||
+            trimmed.contains("Error:") ||
+            trimmed.length > 160
     return if (looksLikeStacktrace) {
         "Sessão interrompida inesperadamente"
     } else {
@@ -94,7 +96,10 @@ fun sanitizeInterruptionReason(reason: String?): String {
 const val NO_GOAL_LABEL: String = "Nenhuma meta escolhida"
 
 /** Aviso de S04 quando a meta não poderá ser avaliada sem transcrição. */
-fun goalRequiresTranscriptWarning(goal: TrainingGoal?, isAcousticOnly: Boolean): String? =
+fun goalRequiresTranscriptWarning(
+    goal: TrainingGoal?,
+    isAcousticOnly: Boolean,
+): String? =
     "Precisa de transcrição: não será avaliada no modo só acústico."
         .takeIf { isAcousticOnly && GoalPreset.of(goal)?.requiresTranscript == true }
 

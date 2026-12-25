@@ -21,7 +21,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingStateTest {
-
     @Test
     fun todayInitialState_hasEmptyLastSessionWithoutFabricatedNumbers() {
         val state = TodayUiState()
@@ -38,24 +37,26 @@ class OnboardingStateTest {
 
     @Test
     fun acousticOnlyWithoutModel_allowsContinueAndLabelsSessionAsAcousticOnly() {
-        val model = ModelManifest(
-            id = "whisper-tiny-pt-q8",
-            version = "1.0.0",
-            architecture = "whisper.cpp",
-            languages = listOf("pt"),
-            url = "https://example.invalid/model.bin",
-            sha256 = "abc123",
-            sizeBytes = 31_000_000L,
-            license = "MIT",
-            runtime = "whisper.cpp",
-            installState = ModelInstallState.NOT_INSTALLED,
-        )
+        val model =
+            ModelManifest(
+                id = "whisper-tiny-pt-q8",
+                version = "1.0.0",
+                architecture = "whisper.cpp",
+                languages = listOf("pt"),
+                url = "https://example.invalid/model.bin",
+                sha256 = "abc123",
+                sizeBytes = 31_000_000L,
+                license = "MIT",
+                runtime = "whisper.cpp",
+                installState = ModelInstallState.NOT_INSTALLED,
+            )
 
-        val blocked = PreparationUiState(
-            model = model,
-            allowModelDownload = false,
-            useAcousticOnly = false,
-        )
+        val blocked =
+            PreparationUiState(
+                model = model,
+                allowModelDownload = false,
+                useAcousticOnly = false,
+            )
         assertFalse(blocked.isModelInstalled)
         assertFalse(blocked.canContinue)
 
@@ -66,36 +67,39 @@ class OnboardingStateTest {
 
     @Test
     fun lastSessionSummary_whenWpmUnavailable_displaysAcousticOnlyInsteadOfZero() {
-        val session = Session(
-            id = "session-1",
-            createdAtUtcMs = 1_700_000_000_000L,
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 180_000L,
-            speechMs = 110_000L,
-            status = SessionStatus.SAVED,
-            metricsVersion = "1.0.0",
-            qualityState = QualityState.GOOD,
-            isAcousticOnly = true,
-        )
-        val detail = SessionDetail(
-            session = session,
-            audioAsset = null,
-            segments = emptyList(),
-            latestTranscript = null,
-            speechIntervals = emptyList(),
-            metrics = listOf(
-                MetricResult(
-                    key = MetricKey.WPM_GLOBAL,
-                    value = null,
-                    unit = "words/min",
-                    coverage = null,
-                    state = MetricState.UNAVAILABLE,
-                    reason = "MODEL_NOT_INSTALLED",
-                ),
-            ),
-            fillers = emptyList(),
-            tip = null,
-        )
+        val session =
+            Session(
+                id = "session-1",
+                createdAtUtcMs = 1_700_000_000_000L,
+                mode = SessionMode.FREE_SPEECH,
+                durationActiveMs = 180_000L,
+                speechMs = 110_000L,
+                status = SessionStatus.SAVED,
+                metricsVersion = "1.0.0",
+                qualityState = QualityState.GOOD,
+                isAcousticOnly = true,
+            )
+        val detail =
+            SessionDetail(
+                session = session,
+                audioAsset = null,
+                segments = emptyList(),
+                latestTranscript = null,
+                speechIntervals = emptyList(),
+                metrics =
+                    listOf(
+                        MetricResult(
+                            key = MetricKey.WPM_GLOBAL,
+                            value = null,
+                            unit = "words/min",
+                            coverage = null,
+                            state = MetricState.UNAVAILABLE,
+                            reason = "MODEL_NOT_INSTALLED",
+                        ),
+                    ),
+                fillers = emptyList(),
+                tip = null,
+            )
 
         val summary = LastSessionSummary.fromSessionDetail(detail)
         assertNull(summary.wpmGlobal)
@@ -106,15 +110,16 @@ class OnboardingStateTest {
 
     @Test
     fun lastSessionSummary_withValidWpm_formatsRoundedValue() {
-        val summary = LastSessionSummary(
-            id = "session-2",
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 125_000L,
-            wpmGlobal = 141.6,
-            isAcousticOnly = false,
-            qualityState = QualityState.GOOD,
-            createdAtUtcMs = 1_700_000_000_000L,
-        )
+        val summary =
+            LastSessionSummary(
+                id = "session-2",
+                mode = SessionMode.FREE_SPEECH,
+                durationActiveMs = 125_000L,
+                wpmGlobal = 141.6,
+                isAcousticOnly = false,
+                qualityState = QualityState.GOOD,
+                createdAtUtcMs = 1_700_000_000_000L,
+            )
 
         assertEquals("142 palavras/min", formatLastSessionMetricLabel(summary))
         assertEquals("02:05", formatDurationMsMmSs(summary.durationActiveMs))
@@ -130,84 +135,92 @@ class OnboardingStateTest {
 
     @Test
     fun lastSessionSummary_fromSessionSummary_matchesFromSessionDetailAcrossCases() {
-        val cases = listOf(
-            // GOOD session with valid WPM
-            SessionDetail(
-                session = Session(
-                    id = "s-good",
-                    createdAtUtcMs = 1_700_000_000_000L,
-                    mode = SessionMode.FREE_SPEECH,
-                    durationActiveMs = 180_000L,
-                    speechMs = 120_000L,
-                    status = SessionStatus.SAVED,
-                    metricsVersion = "1.0.0",
-                    qualityState = QualityState.GOOD,
-                    revision = 2,
-                    isAcousticOnly = false,
+        val cases =
+            listOf(
+                // GOOD session with valid WPM
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-good",
+                            createdAtUtcMs = 1_700_000_000_000L,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 180_000L,
+                            speechMs = 120_000L,
+                            status = SessionStatus.SAVED,
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            revision = 2,
+                            isAcousticOnly = false,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, 148.2, "words/min", 0.95, MetricState.ESTIMATED),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
                 ),
-                audioAsset = null,
-                segments = emptyList(),
-                latestTranscript = null,
-                speechIntervals = emptyList(),
-                metrics = listOf(
-                    MetricResult(MetricKey.WPM_GLOBAL, 148.2, "words/min", 0.95, MetricState.ESTIMATED),
+                // UNAVAILABLE WPM metric with isAcousticOnly = false
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-unavailable",
+                            createdAtUtcMs = 1_700_000_010_000L,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 90_000L,
+                            status = SessionStatus.SAVED,
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.DEGRADED,
+                            isAcousticOnly = false,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics =
+                        listOf(
+                            MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "NO_ASR"),
+                        ),
+                    fillers = emptyList(),
+                    tip = null,
                 ),
-                fillers = emptyList(),
-                tip = null,
-            ),
-            // UNAVAILABLE WPM metric with isAcousticOnly = false
-            SessionDetail(
-                session = Session(
-                    id = "s-unavailable",
-                    createdAtUtcMs = 1_700_000_010_000L,
-                    mode = SessionMode.FREE_SPEECH,
-                    durationActiveMs = 90_000L,
-                    status = SessionStatus.SAVED,
-                    metricsVersion = "1.0.0",
-                    qualityState = QualityState.DEGRADED,
-                    isAcousticOnly = false,
+                // Acoustic-only session with no metrics
+                SessionDetail(
+                    session =
+                        Session(
+                            id = "s-acoustic",
+                            createdAtUtcMs = 1_700_000_020_000L,
+                            mode = SessionMode.FREE_SPEECH,
+                            durationActiveMs = 60_000L,
+                            status = SessionStatus.SAVED,
+                            metricsVersion = "1.0.0",
+                            qualityState = QualityState.GOOD,
+                            isAcousticOnly = true,
+                        ),
+                    audioAsset = null,
+                    segments = emptyList(),
+                    latestTranscript = null,
+                    speechIntervals = emptyList(),
+                    metrics = emptyList(),
+                    fillers = emptyList(),
+                    tip = null,
                 ),
-                audioAsset = null,
-                segments = emptyList(),
-                latestTranscript = null,
-                speechIntervals = emptyList(),
-                metrics = listOf(
-                    MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "NO_ASR"),
-                ),
-                fillers = emptyList(),
-                tip = null,
-            ),
-            // Acoustic-only session with no metrics
-            SessionDetail(
-                session = Session(
-                    id = "s-acoustic",
-                    createdAtUtcMs = 1_700_000_020_000L,
-                    mode = SessionMode.FREE_SPEECH,
-                    durationActiveMs = 60_000L,
-                    status = SessionStatus.SAVED,
-                    metricsVersion = "1.0.0",
-                    qualityState = QualityState.GOOD,
-                    isAcousticOnly = true,
-                ),
-                audioAsset = null,
-                segments = emptyList(),
-                latestTranscript = null,
-                speechIntervals = emptyList(),
-                metrics = emptyList(),
-                fillers = emptyList(),
-                tip = null,
-            ),
-        )
+            )
 
         cases.forEach { detail ->
-            val wpm = detail.metrics
-                .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
-                ?.value
-            val summary = SessionSummary(
-                session = detail.session,
-                wpmGlobal = wpm,
-                pauseMedianMs = null,
-            )
+            val wpm =
+                detail.metrics
+                    .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                    ?.value
+            val summary =
+                SessionSummary(
+                    session = detail.session,
+                    wpmGlobal = wpm,
+                    pauseMedianMs = null,
+                )
 
             assertEquals(
                 LastSessionSummary.fromSessionDetail(detail),

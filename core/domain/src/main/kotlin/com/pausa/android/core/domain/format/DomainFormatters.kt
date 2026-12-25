@@ -39,15 +39,17 @@ fun formatModelSize(sizeBytes: Long): String {
     }
 }
 
-fun formatModelStateLabel(state: ModelInstallState): String = when (state) {
-    ModelInstallState.NOT_INSTALLED -> "Não instalado"
-    ModelInstallState.DOWNLOADING -> "Baixando…"
-    ModelInstallState.VERIFYING -> "Verificando integridade…"
-    ModelInstallState.INSTALLED -> "Instalado"
-    ModelInstallState.CORRUPT -> "Arquivo corrompido"
-    ModelInstallState.FAILED -> "Falha na instalação"
-}
+fun formatModelStateLabel(state: ModelInstallState): String =
+    when (state) {
+        ModelInstallState.NOT_INSTALLED -> "Não instalado"
+        ModelInstallState.DOWNLOADING -> "Baixando…"
+        ModelInstallState.VERIFYING -> "Verificando integridade…"
+        ModelInstallState.INSTALLED -> "Instalado"
+        ModelInstallState.CORRUPT -> "Arquivo corrompido"
+        ModelInstallState.FAILED -> "Falha na instalação"
+    }
 
-fun formatModeLabel(mode: SessionMode): String = when (mode) {
-    SessionMode.FREE_SPEECH -> "Fala livre"
-}
+fun formatModeLabel(mode: SessionMode): String =
+    when (mode) {
+        SessionMode.FREE_SPEECH -> "Fala livre"
+    }

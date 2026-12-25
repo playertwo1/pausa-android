@@ -31,7 +31,6 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
 class InsetOwnershipTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -49,20 +48,22 @@ class InsetOwnershipTest {
                         contentWindowInsets = WindowInsets(top = 40.dp, bottom = 24.dp),
                     ) { innerPadding ->
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                                .consumeWindowInsets(innerPadding),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                                    .consumeWindowInsets(innerPadding),
                         ) {
                             TodayScreen(
                                 state = TodayUiState(),
                                 onStartSession = {},
                                 onOpenLastSession = {},
-                                modifier = Modifier
-                                    .statusBarsPadding()
-                                    .onGloballyPositioned { coords ->
-                                        childTopPx = coords.positionInRoot().y.roundToInt()
-                                    },
+                                modifier =
+                                    Modifier
+                                        .statusBarsPadding()
+                                        .onGloballyPositioned { coords ->
+                                            childTopPx = coords.positionInRoot().y.roundToInt()
+                                        },
                             )
                         }
                     }
