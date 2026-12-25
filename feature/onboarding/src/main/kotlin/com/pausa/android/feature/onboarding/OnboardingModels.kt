@@ -6,6 +6,7 @@ import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMetricSummary
 import com.pausa.android.core.domain.model.SessionMode
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -59,6 +60,17 @@ data class LastSessionSummary(
                 createdAtUtcMs = detail.session.createdAtUtcMs,
             )
         }
+
+        fun fromMetricSummary(summary: SessionMetricSummary): LastSessionSummary =
+            LastSessionSummary(
+                id = summary.session.id,
+                mode = summary.session.mode,
+                durationActiveMs = summary.session.durationActiveMs,
+                wpmGlobal = summary.wpmGlobal,
+                isAcousticOnly = summary.session.isAcousticOnly || summary.wpmGlobal == null,
+                qualityState = summary.session.qualityState,
+                createdAtUtcMs = summary.session.createdAtUtcMs,
+            )
     }
 }
 

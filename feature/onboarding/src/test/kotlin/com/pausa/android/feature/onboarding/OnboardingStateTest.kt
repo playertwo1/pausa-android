@@ -8,6 +8,7 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMetricSummary
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.UserPreferences
@@ -115,6 +116,44 @@ class OnboardingStateTest {
 
         assertEquals("142 palavras/min", formatLastSessionMetricLabel(summary))
         assertEquals("02:05", formatDurationMsMmSs(summary.durationActiveMs))
+    }
+
+    @Test
+    fun lastSessionSummary_fromMetricSummary_preservesValidWpmAndAcousticFallback() {
+        val baseSession = Session(
+            id = "session-3",
+            createdAtUtcMs = 1_700_000_000_000L,
+            mode = SessionMode.FREE_SPEECH,
+            durationActiveMs = 150_000L,
+            speechMs = 100_000L,
+            status = SessionStatus.SAVED,
+            metricsVersion = "1.0.0",
+            qualityState = QualityState.GOOD,
+            isAcousticOnly = false,
+        )
+
+        val withWpm = LastSessionSummary.fromMetricSummary(
+            SessionMetricSummary(
+                session = baseSession,
+                wpmGlobal = 136.4,
+                pauseMedianMs = 410.0,
+            ),
+        )
+        assertEquals("session-3", withWpm.id)
+        assertEquals(136.4, withWpm.wpmGlobal)
+        assertFalse(withWpm.isAcousticOnly)
+        assertEquals("136 palavras/min", formatLastSessionMetricLabel(withWpm))
+
+        val withoutWpm = LastSessionSummary.fromMetricSummary(
+            SessionMetricSummary(
+                session = baseSession,
+                wpmGlobal = null,
+                pauseMedianMs = 410.0,
+            ),
+        )
+        assertNull(withoutWpm.wpmGlobal)
+        assertTrue(withoutWpm.isAcousticOnly)
+        assertEquals("Só acústico", formatLastSessionMetricLabel(withoutWpm))
     }
 
     @Test

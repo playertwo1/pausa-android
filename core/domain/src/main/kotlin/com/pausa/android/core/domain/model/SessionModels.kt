@@ -164,3 +164,14 @@ data class CaptureSegment(
     val route: String,
     val interruptionReason: String? = null,
 )
+
+/**
+ * Resumo leve de sessão com métricas-chave (WPM global e mediana de pausas) para listas,
+ * tela Hoje e gráficos de evolução, sem carregar nem decifrar transcrições ou palavras.
+ */
+@Serializable
+data class SessionMetricSummary(
+    val session: Session,
+    val wpmGlobal: Double?,
+    val pauseMedianMs: Double?,
+)
