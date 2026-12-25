@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -62,7 +62,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
       - name: Testes unitários (core, features e app)
-        run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
+        run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :core:design:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
   build-debug:
     name: Build APK debug
