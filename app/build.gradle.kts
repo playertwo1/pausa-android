@@ -17,8 +17,8 @@ android {
         applicationId = "com.pausa.android"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0-alpha.1"
+        versionCode = 2
+        versionName = "0.1.0-alpha.2"
     }
 
     signingConfigs {
@@ -73,10 +73,16 @@ android {
     }
 
     lint {
-        // Checks de segurança continuam ativos; apenas não abortar o build por achados e não
-        // varrer dependências externas. Todos os achados devem ser relatados.
-        abortOnError = false
-        checkDependencies = false
+        // Aborta o build em caso de erro de lint e analisa todos os módulos dependentes do projeto,
+        // gerando relatórios HTML e XML para inspeção local e no CI.
+        abortOnError = true
+        checkDependencies = true
+        htmlReport = true
+        xmlReport = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -114,6 +120,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

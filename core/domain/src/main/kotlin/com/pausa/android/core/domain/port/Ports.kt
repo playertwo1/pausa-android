@@ -74,6 +74,7 @@ interface SessionRepository {
     )
 
     suspend fun delete(id: String)
+    suspend fun deleteAudio(sessionId: String)
     suspend fun deleteAll()
     suspend fun cleanupPendingDeletes()
 }
