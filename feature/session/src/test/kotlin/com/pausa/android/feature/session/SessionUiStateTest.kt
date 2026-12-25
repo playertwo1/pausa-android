@@ -1,5 +1,6 @@
 package com.pausa.android.feature.session
 
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.model.SessionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,20 +11,20 @@ class SessionUiStateTest {
 
     @Test
     fun formatTimer_formatsZeroAndPositiveDurations() {
-        assertEquals("00:00", formatTimer(0L))
-        assertEquals("00:05", formatTimer(5_000L))
-        assertEquals("00:59", formatTimer(59_999L))
-        assertEquals("01:00", formatTimer(60_000L))
-        assertEquals("01:42", formatTimer(102_450L))
-        assertEquals("03:00", formatTimer(180_000L))
-        assertEquals("05:00", formatTimer(300_000L))
-        assertEquals("65:03", formatTimer(3_903_000L))
+        assertEquals("00:00", formatDurationMsMmSs(0L))
+        assertEquals("00:05", formatDurationMsMmSs(5_000L))
+        assertEquals("00:59", formatDurationMsMmSs(59_999L))
+        assertEquals("01:00", formatDurationMsMmSs(60_000L))
+        assertEquals("01:42", formatDurationMsMmSs(102_450L))
+        assertEquals("03:00", formatDurationMsMmSs(180_000L))
+        assertEquals("05:00", formatDurationMsMmSs(300_000L))
+        assertEquals("65:03", formatDurationMsMmSs(3_903_000L))
     }
 
     @Test
     fun formatTimer_clampsNegativeValuesToZero() {
-        assertEquals("00:00", formatTimer(-1L))
-        assertEquals("00:00", formatTimer(-60_000L))
+        assertEquals("00:00", formatDurationMsMmSs(-1L))
+        assertEquals("00:00", formatDurationMsMmSs(-60_000L))
     }
 
     @Test
@@ -60,7 +61,7 @@ class SessionUiStateTest {
             amplitudes = listOf(0.2f, 0.8f),
         )
         assertEquals(102_000L, recording.remainingMs)
-        assertEquals("01:42", formatTimer(recording.remainingMs))
+        assertEquals("01:42", formatDurationMsMmSs(recording.remainingMs))
         assertTrue(recording.canAnalyzePartial)
 
         val paused = recording.copy(

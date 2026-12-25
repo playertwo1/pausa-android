@@ -5,7 +5,6 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.RetentionPolicy
 import com.pausa.android.core.domain.model.UserPreferences
 import java.util.Locale
-import kotlin.math.roundToLong
 
 const val ACOUSTIC_MODE_LABEL = "Modo acústico (sem modelo)"
 const val EXPORT_IRREVERSIBLE_WARNING = "Exportações já compartilhadas não podem ser revogadas."
@@ -91,33 +90,6 @@ fun canRemoveModel(model: ModelManifest, activeModelId: String?): Boolean {
         ModelInstallState.DOWNLOADING,
         ModelInstallState.VERIFYING,
         -> false
-    }
-}
-
-fun formatModelStateLabel(state: ModelInstallState): String = when (state) {
-    ModelInstallState.NOT_INSTALLED -> "Não instalado"
-    ModelInstallState.DOWNLOADING -> "Baixando…"
-    ModelInstallState.VERIFYING -> "Verificando integridade…"
-    ModelInstallState.INSTALLED -> "Instalado"
-    ModelInstallState.CORRUPT -> "Arquivo corrompido"
-    ModelInstallState.FAILED -> "Falha na instalação"
-}
-
-fun formatModelSize(sizeBytes: Long): String {
-    if (sizeBytes <= 0L) return "Tamanho indisponível"
-    return when {
-        sizeBytes >= 1_000_000_000L -> {
-            val gb = sizeBytes / 1_000_000_000.0
-            String.format(Locale.forLanguageTag("pt-BR"), "%.1f GB", gb)
-        }
-        sizeBytes >= 1_000_000L -> {
-            val mb = (sizeBytes / 1_000_000.0).roundToLong()
-            "$mb MB"
-        }
-        else -> {
-            val kb = (sizeBytes / 1_000.0).roundToLong().coerceAtLeast(1L)
-            "$kb KB"
-        }
     }
 }
 
