@@ -1,0 +1,162 @@
+package com.pausa.android.feature.report
+
+import com.pausa.android.core.domain.model.FillerEvent
+import com.pausa.android.core.domain.model.FillerSource
+import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.MetricKey
+import com.pausa.android.core.domain.model.MetricResult
+import com.pausa.android.core.domain.model.MetricState
+import com.pausa.android.core.domain.model.QualityState
+import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TimestampQuality
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReportHelpersTest {
+
+    @Test
+    fun computePlaybackWindow_appliesDefaultTwoSecondMargin() {
+        val window = computePlaybackWindow(
+            startMs = 70_000L,
+            endMs = 72_000L,
+            totalDurationMs = 180_000L,
+        )
+
+        assertEquals(68_000L, window.startMs)
+        assertEquals(74_000L, window.endMs)
+        assertEquals(70_000L, window.focusStartMs)
+        assertEquals(72_000L, window.focusEndMs)
+        assertEquals(6_000L, window.durationMs)
+    }
+
+    @Test
+    fun computePlaybackWindow_clampsAtZeroAndTotalDuration() {
+        val nearStart = computePlaybackWindow(
+            startMs = 500L,
+            endMs = 1_500L,
+            marginMs = 2_000L,
+            totalDurationMs = 10_000L,
+        )
+        assertEquals(0L, nearStart.startMs)
+        assertEquals(3_500L, nearStart.endMs)
+
+        val nearEnd = computePlaybackWindow(
+            startMs = 9_000L,
+            endMs = 10_000L,
+            marginMs = 2_000L,
+            totalDurationMs = 10_000L,
+        )
+        assertEquals(7_000L, nearEnd.startMs)
+        assertEquals(10_000L, nearEnd.endMs)
+    }
+
+    @Test
+    fun computePlaybackWindow_handlesReversedBoundsAndNullTotalDuration() {
+        val window = computePlaybackWindow(
+            startMs = 5_000L,
+            endMs = 3_000L,
+            marginMs = 2_000L,
+            totalDurationMs = null,
+        )
+
+        assertEquals(3_000L, window.startMs)
+        assertEquals(7_000L, window.endMs)
+        assertEquals(5_000L, window.focusStartMs)
+        assertEquals(5_000L, window.focusEndMs)
+    }
+
+    @Test
+    fun unavailableMetric_neverDisplaysFakeZero() {
+        val unavailableWpm = MetricResult(
+            key = MetricKey.WPM_GLOBAL,
+            value = null,
+            unit = "words/min",
+            coverage = null,
+            state = MetricState.UNAVAILABLE,
+            reason = "ACOUSTIC_ONLY",
+        )
+
+        val display = resolveMetricDisplay(
+            metric = unavailableWpm,
+            acousticOnly = true,
+            formatter = ::formatWpm,
+            unit = "palavras/min",
+            defaultUnavailableReason = "Indisponível",
+        )
+
+        assertNull(display.value)
+        assertNull(display.unit)
+        assertEquals("Sem transcrição local nesta sessão.", display.unavailableReason)
+        assertFalse(display.unavailableReason.orEmpty().contains("0 palavras/min"))
+    }
+
+    @Test
+    fun isAcousticOnlyReport_detectsSessionFlagAndUnavailableTextMetrics() {
+        val acousticSession = sampleSession(isAcousticOnly = true)
+        assertTrue(isAcousticOnlyReport(acousticSession, emptyList()))
+
+        val nonFlaggedSession = sampleSession(isAcousticOnly = false)
+        val unavailableTextMetrics = listOf(
+            MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "ASR_FAILED"),
+            MetricResult(MetricKey.FILLER_CANDIDATES, null, "count", null, MetricState.UNAVAILABLE, "ASR_FAILED"),
+        )
+        assertTrue(isAcousticOnlyReport(nonFlaggedSession, unavailableTextMetrics))
+
+        val availableMetrics = listOf(
+            MetricResult(MetricKey.WPM_GLOBAL, 142.0, "words/min", 1.0, MetricState.ESTIMATED),
+            MetricResult(MetricKey.FILLER_CANDIDATES, 2.0, "count", 1.0, MetricState.ESTIMATED),
+        )
+        assertFalse(isAcousticOnlyReport(nonFlaggedSession, availableMetrics))
+    }
+
+    @Test
+    fun timestampQuality_returnsApproxLabelOnlyWhenNotExact() {
+        assertNull(TimestampQuality.EXACT.approxLabelOrNull())
+        assertEquals("posição aproximada", TimestampQuality.APPROXIMATE.approxLabelOrNull())
+        assertEquals("posição aproximada", TimestampQuality.SEGMENT_ONLY.approxLabelOrNull())
+        assertEquals("posição aproximada", TimestampQuality.NONE.approxLabelOrNull())
+    }
+
+    @Test
+    fun updateFillerState_updatesOnlyTargetAndMarksUserSource() {
+        val fillers = listOf(
+            FillerEvent("f1", "s1", "t1", 1, 1, 10_000L, 10_500L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+            FillerEvent("f2", "s1", "t1", 4, 4, 20_000L, 20_500L, "tipo", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+        )
+
+        val updated = updateFillerState(fillers, "f1", FillerState.CONFIRMED)
+
+        assertEquals(FillerState.CONFIRMED, updated[0].state)
+        assertEquals(FillerSource.USER, updated[0].source)
+        assertEquals(FillerState.CANDIDATE, updated[1].state)
+        assertEquals(FillerSource.AUTO_RULE, updated[1].source)
+    }
+
+    @Test
+    fun formattingHelpers_formatPtBrValuesProperly() {
+        assertEquals("01:10", formatClockMs(70_000L))
+        assertEquals("00:00", formatClockMs(-500L))
+        assertEquals("2 min 12 s", formatDurationPtBr(132_000L))
+        assertEquals("3 min", formatDurationPtBr(180_000L))
+        assertEquals("45 s", formatDurationPtBr(45_000L))
+        assertEquals("1,2 s", formatSecondsPtBr(1_200L))
+        assertEquals("66,7%", formatPercentPtBr(66.7))
+    }
+
+    private fun sampleSession(isAcousticOnly: Boolean) = Session(
+        id = "s-test",
+        createdAtUtcMs = 1_766_500_000_000L,
+        mode = SessionMode.FREE_SPEECH,
+        durationActiveMs = 180_000L,
+        speechMs = 120_000L,
+        status = SessionStatus.REVIEW,
+        metricsVersion = "1.0.0",
+        qualityState = QualityState.GOOD,
+        isAcousticOnly = isAcousticOnly,
+    )
+}
