@@ -2,6 +2,7 @@ package com.pausa.android.core.storage
 
 import androidx.room.InvalidationTracker
 import com.pausa.android.core.domain.model.InputType
+import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionMode
@@ -20,6 +21,7 @@ import com.pausa.android.core.storage.db.PausaDatabase
 import com.pausa.android.core.storage.db.SessionEntity
 import com.pausa.android.core.storage.db.SessionMetricSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
+import com.pausa.android.core.storage.db.TrainingGoalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
 import com.pausa.android.core.storage.db.WordTokenEntity
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
@@ -302,6 +304,19 @@ class RoomSessionRepositorySummaryAndIoTest {
         override suspend fun insertMetrics(entities: List<MetricEntity>) = Unit
         override suspend fun insertFillers(entities: List<FillerEventEntity>) = Unit
         override suspend fun insertCoachTip(entity: CoachTipEntity) = Unit
+        override suspend fun insertGoal(entity: TrainingGoalEntity) = Unit
+        override fun observeActiveGoal(mode: SessionMode): Flow<TrainingGoalEntity?> = flowOf(null)
+        override suspend fun getGoal(id: String): TrainingGoalEntity? = null
+        override suspend fun findEquivalentGoalId(
+            mode: SessionMode,
+            metricKey: MetricKey,
+            targetMin: Double?,
+            targetMax: Double?,
+            label: String,
+        ): String? = null
+        override suspend fun deactivateGoals(mode: SessionMode) = Unit
+        override suspend fun markGoalActive(id: String) = Unit
+        override suspend fun deleteAllGoals() = Unit
         override suspend fun getSession(id: String): SessionEntity? = sessionById[id]
         override suspend fun getAudioAsset(id: String): AudioAssetEntity? = null
         override suspend fun getLatestTranscriptRevision(sessionId: String): TranscriptRevisionEntity? =
