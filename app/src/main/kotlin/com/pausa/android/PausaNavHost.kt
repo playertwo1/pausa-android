@@ -34,6 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.pausa.android.core.audio.SessionControllerSnapshot
 import com.pausa.android.core.design.components.PausaBottomBar
 import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaColors
@@ -70,6 +71,9 @@ import com.pausa.android.feature.settings.PrivacyScreen
 import com.pausa.android.feature.settings.PrivacyUiState
 import com.pausa.android.feature.settings.SettingsScreen
 import com.pausa.android.feature.settings.SettingsUiState
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 object PausaRoutes {
@@ -184,7 +188,6 @@ private fun PausaNavHostLoaded(
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
     val sessionSummaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
-    val controllerSnapshot by container.sessionController.snapshot.collectAsState()
     val analysisState by orchestrator.analysisState.collectAsState()
     val privacyExportState by orchestrator.privacyExportState.collectAsState()
     val currentTopic by orchestrator.currentTopic.collectAsState()
@@ -192,8 +195,6 @@ private fun PausaNavHostLoaded(
         container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
     }.collectAsState(initial = null)
     var showGoalPicker by rememberSaveable { mutableStateOf(false) }
-    val isPlaying by container.audioPlayer.isPlaying.collectAsState()
-    val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
 
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
@@ -217,77 +218,81 @@ private fun PausaNavHostLoaded(
     val idleRecoveryTracker = remember { SessionRunIdleRecoveryTracker() }
 
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
-    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId, currentRoute) {
-        val activeRoute = navController.currentBackStackEntry?.destination?.route
-        val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
-            state = controllerSnapshot.state,
-            isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
-        )
-        when (controllerSnapshot.state) {
-            SessionState.PREPARING,
-            SessionState.COUNTDOWN,
-            SessionState.RECORDING,
-            SessionState.USER_PAUSED,
-            -> {
-                if (activeRoute != PausaRoutes.SESSION_RUN) {
-                    navController.navigate(PausaRoutes.SESSION_RUN) {
-                        launchSingleTop = true
-                    }
-                    if (controllerSnapshot.state == SessionState.PREPARING ||
-                        controllerSnapshot.state == SessionState.COUNTDOWN
-                    ) {
-                        idleRecoveryTracker.onStateChanged(
-                            state = controllerSnapshot.state,
-                            isOnSessionRun = true,
-                        )
-                    }
-                }
-            }
-
-            SessionState.RECOVER_OR_DISCARD -> {
-                if (activeRoute != PausaRoutes.INTERRUPTED) {
-                    navController.navigate(PausaRoutes.INTERRUPTED) {
-                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                        launchSingleTop = true
+    SessionRouteSynchronizer(
+        snapshotFlow = container.sessionController.snapshot,
+        lastReportSessionId = analysisState.lastReportSessionId,
+        currentRoute = currentRoute,
+        onSyncRoute = { sessionState, reportId ->
+            val activeRoute = navController.currentBackStackEntry?.destination?.route
+            val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
+                state = sessionState,
+                isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+            )
+            when (sessionState) {
+                SessionState.PREPARING,
+                SessionState.COUNTDOWN,
+                SessionState.RECORDING,
+                SessionState.USER_PAUSED,
+                -> {
+                    if (activeRoute != PausaRoutes.SESSION_RUN) {
+                        navController.navigate(PausaRoutes.SESSION_RUN) {
+                            launchSingleTop = true
+                        }
+                        if (sessionState == SessionState.PREPARING ||
+                            sessionState == SessionState.COUNTDOWN
+                        ) {
+                            idleRecoveryTracker.onStateChanged(
+                                state = sessionState,
+                                isOnSessionRun = true,
+                            )
+                        }
                     }
                 }
-            }
 
-            SessionState.FINALIZING, SessionState.ANALYZING -> {
-                if (activeRoute != PausaRoutes.PROCESSING) {
-                    navController.navigate(PausaRoutes.PROCESSING) {
-                        launchSingleTop = true
-                    }
-                }
-            }
-
-            SessionState.REVIEW -> {
-                val reportId = analysisState.lastReportSessionId
-                if (reportId != null &&
-                    activeRoute != PausaRoutes.REPORT &&
-                    activeRoute != PausaRoutes.REVIEW
-                ) {
-                    navController.navigate(PausaRoutes.report(reportId)) {
-                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
-            SessionState.IDLE -> {
-                if (shouldRecoverToConfig) {
-                    if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
-                        navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                SessionState.RECOVER_OR_DISCARD -> {
+                    if (activeRoute != PausaRoutes.INTERRUPTED) {
+                        navController.navigate(PausaRoutes.INTERRUPTED) {
                             popUpTo(PausaRoutes.TODAY) { inclusive = false }
                             launchSingleTop = true
                         }
                     }
                 }
-            }
 
-            else -> Unit
-        }
-    }
+                SessionState.FINALIZING, SessionState.ANALYZING -> {
+                    if (activeRoute != PausaRoutes.PROCESSING) {
+                        navController.navigate(PausaRoutes.PROCESSING) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                SessionState.REVIEW -> {
+                    if (reportId != null &&
+                        activeRoute != PausaRoutes.REPORT &&
+                        activeRoute != PausaRoutes.REVIEW
+                    ) {
+                        navController.navigate(PausaRoutes.report(reportId)) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                SessionState.IDLE -> {
+                    if (shouldRecoverToConfig) {
+                        if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
+                            navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                                popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                }
+
+                else -> Unit
+            }
+        },
+    )
 
     val showBottomBar = currentRoute in ROOT_TABS
 
@@ -453,6 +458,7 @@ private fun PausaNavHostLoaded(
 
                 // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
                 composable(PausaRoutes.SESSION_RUN) {
+                    val controllerSnapshot by container.sessionController.snapshot.collectAsState()
                     var showExitConfirmDialog by remember { mutableStateOf(false) }
 
                     LaunchedEffect(controllerSnapshot.state) {
@@ -699,12 +705,13 @@ private fun PausaNavHostLoaded(
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
                     val fillerId = entry.arguments?.getString("fillerId")
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
+                    val isPlaying by container.audioPlayer.isPlaying.collectAsState()
                     var isSavingRevision by remember { mutableStateOf(false) }
                     detail?.let { currentDetail ->
                         ReviewScreen(
                             detail = currentDetail,
                             isPlaying = isPlaying,
-                            playbackPositionMs = playbackPositionMs,
+                            playbackPositionMsFlow = container.audioPlayer.currentPositionMs,
                             initialSelectedFillerId = fillerId,
                             onTogglePlayRange = { window ->
                                 orchestrator.togglePlayRange(currentDetail, window)
@@ -828,6 +835,7 @@ private fun PausaNavHostLoaded(
 
                 // S14 — Interrupção técnica
                 composable(PausaRoutes.INTERRUPTED) {
+                    val controllerSnapshot by container.sessionController.snapshot.collectAsState()
                     BackHandler {
                         orchestrator.discardCurrentSession()
                         navController.navigate(PausaRoutes.TODAY) {
@@ -859,5 +867,25 @@ private fun PausaNavHostLoaded(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SessionRouteSynchronizer(
+    snapshotFlow: StateFlow<SessionControllerSnapshot>,
+    lastReportSessionId: String?,
+    currentRoute: String? = null,
+    onSyncRoute: (sessionState: SessionState, lastReportSessionId: String?) -> Unit,
+) {
+    val sessionStateFlow = remember(snapshotFlow) {
+        snapshotFlow
+            .map { it.state }
+            .distinctUntilChanged()
+    }
+    val initialState = remember(snapshotFlow) { snapshotFlow.value.state }
+    val sessionState by sessionStateFlow.collectAsState(initial = initialState)
+
+    LaunchedEffect(sessionState, lastReportSessionId, currentRoute) {
+        onSyncRoute(sessionState, lastReportSessionId)
     }
 }
