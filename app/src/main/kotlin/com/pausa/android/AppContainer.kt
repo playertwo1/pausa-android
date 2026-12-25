@@ -25,6 +25,7 @@ import com.pausa.android.core.storage.preferences.pausaPreferencesStore
 import com.pausa.android.core.storage.repository.RoomSessionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
@@ -91,6 +92,9 @@ class AppContainer(context: Context) {
             )
         }
 
+    @Volatile
+    private var startupMaintenanceJob: Job? = null
+
     val sessionOrchestrator: SessionOrchestrator = SessionOrchestrator(
         scope = appScope,
         sessionController = sessionController,
@@ -104,6 +108,7 @@ class AppContainer(context: Context) {
         audioStore = audioStore,
         audioPlayer = audioPlayer,
         speechRecognizerFactory = speechRecognizerFactory,
+        awaitStartupMaintenance = { startupMaintenanceJob?.join() },
     )
 
     /**
@@ -111,7 +116,7 @@ class AppContainer(context: Context) {
      * nova captura (AC08).
      */
     fun runStartupMaintenance() {
-        appScope.launch(Dispatchers.IO) {
+        startupMaintenanceJob = appScope.launch(Dispatchers.IO) {
             runCatching { sessionRepository.cleanupPendingDeletes() }
             runCatching { sessionRepository.purgeExpiredAudio(System.currentTimeMillis()) }
         }

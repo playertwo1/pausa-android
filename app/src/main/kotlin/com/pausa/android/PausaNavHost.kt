@@ -1,6 +1,7 @@
 package com.pausa.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -94,11 +95,43 @@ fun PausaNavHost(
     onShareJson: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val prefsOrNull by container.preferencesRepository.observe().collectAsState(initial = null)
+    val loadedPrefs = prefsOrNull
+    if (loadedPrefs == null) {
+        // Aguarda DataStore carregar antes de montar o NavHost para manter startDestination estável em rotações.
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(PausaColors.Background),
+        )
+        return
+    }
+
+    PausaNavHostLoaded(
+        container = container,
+        prefs = loadedPrefs,
+        micPermissionState = micPermissionState,
+        onRequestMicPermission = onRequestMicPermission,
+        onOpenAppSettings = onOpenAppSettings,
+        onShareJson = onShareJson,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PausaNavHostLoaded(
+    container: AppContainer,
+    prefs: UserPreferences,
+    micPermissionState: MicPermissionState,
+    onRequestMicPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onShareJson: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val navController = rememberNavController()
     val coroutineScope = rememberCoroutineScope()
     val orchestrator = container.sessionOrchestrator
 
-    val prefs by container.preferencesRepository.observe().collectAsState(initial = UserPreferences())
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
     val sessions by container.sessionRepository.observeAll().collectAsState(initial = emptyList())
     val controllerSnapshot by container.sessionController.snapshot.collectAsState()
@@ -108,7 +141,7 @@ fun PausaNavHost(
     val isPlaying by container.audioPlayer.isPlaying.collectAsState()
     val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
 
-    val startDestination = remember(prefs.onboardingCompleted) {
+    val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
     }
 
@@ -137,21 +170,22 @@ fun PausaNavHost(
         latestSessionDetail = latest?.let { container.sessionRepository.observe(it.id).first() }
     }
 
-    // Navegação automática quando análise conclui ou sessão é interrompida em background.
-    LaunchedEffect(analysisState.lastReportSessionId) {
-        val reportId = analysisState.lastReportSessionId ?: return@LaunchedEffect
-        val currentRoute = navController.currentBackStackEntry?.destination?.route
-        if (currentRoute == PausaRoutes.PROCESSING || currentRoute == PausaRoutes.SESSION_RUN) {
-            navController.navigate(PausaRoutes.report(reportId)) {
-                popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                launchSingleTop = true
-            }
-        }
-    }
-
-    LaunchedEffect(controllerSnapshot.state) {
+    // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
+    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId) {
         val currentRoute = navController.currentBackStackEntry?.destination?.route
         when (controllerSnapshot.state) {
+            SessionState.PREPARING,
+            SessionState.COUNTDOWN,
+            SessionState.RECORDING,
+            SessionState.USER_PAUSED,
+            -> {
+                if (currentRoute != PausaRoutes.SESSION_RUN) {
+                    navController.navigate(PausaRoutes.SESSION_RUN) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+
             SessionState.RECOVER_OR_DISCARD -> {
                 if (currentRoute != PausaRoutes.INTERRUPTED) {
                     navController.navigate(PausaRoutes.INTERRUPTED) {
@@ -162,8 +196,21 @@ fun PausaNavHost(
             }
 
             SessionState.FINALIZING, SessionState.ANALYZING -> {
-                if (currentRoute == PausaRoutes.SESSION_RUN || currentRoute == PausaRoutes.INTERRUPTED) {
+                if (currentRoute != PausaRoutes.PROCESSING) {
                     navController.navigate(PausaRoutes.PROCESSING) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            SessionState.REVIEW -> {
+                val reportId = analysisState.lastReportSessionId
+                if (reportId != null &&
+                    currentRoute != PausaRoutes.REPORT &&
+                    currentRoute != PausaRoutes.REVIEW
+                ) {
+                    navController.navigate(PausaRoutes.report(reportId)) {
+                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
                         launchSingleTop = true
                     }
                 }
