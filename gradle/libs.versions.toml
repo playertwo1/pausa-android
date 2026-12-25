@@ -11,7 +11,6 @@ ksp = "2.1.20-2.0.0"
 composeBom = "2025.04.00"
 activityCompose = "1.10.1"
 navigationCompose = "2.8.9"
-lifecycle = "2.8.7"
 
 # Biblioteca
 coroutines = "1.10.1"
@@ -21,8 +20,6 @@ datastore = "1.1.4"
 
 # Teste
 junit = "4.13.2"
-androidxTestExtJunit = "1.2.1"
-espresso = "3.6.1"
 
 # SDK Android (SPEC §3: minSdk 26, compile/target conforme SDK estável)
 minSdk = "26"
@@ -47,8 +44,6 @@ compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4
 compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 
 # Room (KSP para o compilador)
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
@@ -62,8 +57,6 @@ datastore-preferences = { group = "androidx.datastore", name = "datastore-prefer
 # Teste
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
-androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

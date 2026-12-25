@@ -10,7 +10,6 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
-import com.pausa.android.core.domain.model.UserPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,8 +20,7 @@ class OnboardingStateTest {
 
     @Test
     fun todayInitialState_hasEmptyLastSessionWithoutFabricatedNumbers() {
-        val viewModel = TodayViewModel()
-        val state = viewModel.uiState.value
+        val state = TodayUiState()
 
         assertNull(state.lastSession)
         assertEquals(180, state.defaultDurationSec)
@@ -123,26 +121,5 @@ class OnboardingStateTest {
         assertEquals("57 MB", formatModelSize(57_000_000L))
         assertEquals("512 KB", formatModelSize(512_000L))
         assertEquals("Tamanho indisponível", formatModelSize(0L))
-    }
-
-    @Test
-    fun todayViewModel_updatesAcousticModeAndWpmRangeFromPreferences() {
-        val viewModel = TodayViewModel()
-        viewModel.updatePreferences(
-            UserPreferences(
-                defaultDurationSec = 300,
-                activeModelId = null,
-                targetWpmMin = 120,
-                targetWpmMax = 160,
-                reduceMotion = true,
-            ),
-        )
-
-        val state = viewModel.uiState.value
-        assertEquals(300, state.defaultDurationSec)
-        assertEquals("05:00", formatDurationMmSs(state.defaultDurationSec))
-        assertTrue(state.isAcousticOnlyMode)
-        assertTrue(state.reduceMotion)
-        assertEquals("Faixa de referência: 120–160 palavras/min", state.targetWpmRangeLabel)
     }
 }
