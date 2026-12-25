@@ -5,6 +5,7 @@ import com.pausa.android.core.domain.format.formatModeLabel
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionSummary
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,7 +34,16 @@ data class HistoryItemUi(
     val wpmGlobal: Double?,
     val pauseMedianMs: Double?,
     val isAcousticOnly: Boolean,
-)
+) {
+    companion object {
+        fun fromSessionSummary(summary: SessionSummary): HistoryItemUi = HistoryItemUi(
+            session = summary.session,
+            wpmGlobal = summary.wpmGlobal,
+            pauseMedianMs = summary.pauseMedianMs,
+            isAcousticOnly = summary.session.isAcousticOnly || summary.wpmGlobal == null,
+        )
+    }
+}
 
 data class EvolutionPoint(
     val sessionId: String,

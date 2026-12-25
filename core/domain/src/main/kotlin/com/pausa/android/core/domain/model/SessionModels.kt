@@ -135,6 +135,17 @@ data class Session(
 }
 
 /**
+ * Projeção leve de sessão para listagens (Hoje, Histórico, Evolução),
+ * contendo apenas metadados da sessão e métricas resumidas sem transcrição ou áudio.
+ */
+@Serializable
+data class SessionSummary(
+    val session: Session,
+    val wpmGlobal: Double?,
+    val pauseMedianMs: Double?,
+)
+
+/**
  * Metadados do arquivo de áudio privado associado à sessão (SPEC §6.1).
  */
 @Serializable
