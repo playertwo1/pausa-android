@@ -1,5 +1,8 @@
 package com.pausa.android.feature.onboarding
 
+import com.pausa.android.core.domain.format.formatDurationMmSs
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
+import com.pausa.android.core.domain.format.formatModelSize
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.MetricState
@@ -24,8 +27,8 @@ class OnboardingStateTest {
         val state = TodayUiState()
 
         assertNull(state.lastSession)
-        assertEquals(180, state.defaultDurationSec)
         assertNull("Meta só existe quando o usuário escolhe", state.currentGoal)
+        assertEquals(180, state.defaultDurationSec)
         assertFalse(state.isAcousticOnlyMode)
         assertFalse(state.reduceMotion)
         assertEquals("03:00", formatDurationMmSs(state.defaultDurationSec))
