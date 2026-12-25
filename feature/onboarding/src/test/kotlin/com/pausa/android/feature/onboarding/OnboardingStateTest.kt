@@ -23,6 +23,7 @@ class OnboardingStateTest {
         val state = TodayUiState()
 
         assertNull(state.lastSession)
+        assertNull("Meta só existe quando o usuário escolhe", state.currentGoal)
         assertEquals(180, state.defaultDurationSec)
         assertEquals("03:00", formatDurationMmSs(state.defaultDurationSec))
         assertEquals(
