@@ -6,19 +6,9 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.pausa.android.core.domain.model.MetricKey
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionMode
 import kotlinx.coroutines.flow.Flow
-
-/** Projeção leve de [SessionEntity] com WPM global e mediana de pausas da revisão atual. */
-data class SessionMetricSummaryRow(
-    @Embedded val session: SessionEntity,
-    val wpmGlobal: Double?,
-    val wpmState: MetricState?,
-    val pauseMedianMs: Double?,
-    val pauseState: MetricState?,
-)
 
 /**
  * Acesso ao esquema v1. As operações compostas (commit, atualização de revisão e exclusão)
@@ -176,20 +166,27 @@ interface PausaDao {
     fun observeSessions(): Flow<List<SessionEntity>>
 
     @Query(
-        "SELECT s.*, " +
-            "wpm.value AS wpmGlobal, " +
-            "wpm.state AS wpmState, " +
-            "pause.value AS pauseMedianMs, " +
-            "pause.state AS pauseState " +
-            "FROM sessions s " +
-            "LEFT JOIN metrics wpm " +
-            "ON wpm.sessionId = s.id AND wpm.revision = s.revision AND wpm.key = 'WPM_GLOBAL' " +
-            "LEFT JOIN metrics pause " +
-            "ON pause.sessionId = s.id AND pause.revision = s.revision AND pause.key = 'PAUSE_MEDIAN_MS' " +
-            "WHERE s.status != 'PENDING_DELETE' " +
-            "ORDER BY s.createdAtUtcMs DESC",
+        """
+        SELECT
+            s.*,
+            wpm.value AS wpmGlobal,
+            pause.value AS pauseMedianMs
+        FROM sessions AS s
+        LEFT JOIN metrics AS wpm
+            ON wpm.sessionId = s.id
+            AND wpm.revision = s.revision
+            AND wpm.`key` = 'WPM_GLOBAL'
+            AND wpm.state != 'UNAVAILABLE'
+        LEFT JOIN metrics AS pause
+            ON pause.sessionId = s.id
+            AND pause.revision = s.revision
+            AND pause.`key` = 'PAUSE_MEDIAN_MS'
+            AND pause.state != 'UNAVAILABLE'
+        WHERE s.status != 'PENDING_DELETE'
+        ORDER BY s.createdAtUtcMs DESC
+        """,
     )
-    fun observeMetricSummaries(): Flow<List<SessionMetricSummaryRow>>
+    fun observeSessionSummaries(): Flow<List<SessionSummaryRow>>
 
     @Query("SELECT * FROM sessions WHERE id = :sessionId")
     fun observeSession(sessionId: String): Flow<SessionEntity?>
@@ -218,3 +215,9 @@ interface PausaDao {
     @Query("SELECT * FROM coach_tips WHERE sessionId = :sessionId ORDER BY createdAtUtcMs DESC LIMIT 1")
     fun observeLatestTip(sessionId: String): Flow<CoachTipEntity?>
 }
+
+data class SessionSummaryRow(
+    @Embedded val session: SessionEntity,
+    val wpmGlobal: Double?,
+    val pauseMedianMs: Double?,
+)

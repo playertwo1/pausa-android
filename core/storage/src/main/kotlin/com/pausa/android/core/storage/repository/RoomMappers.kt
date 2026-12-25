@@ -6,9 +6,8 @@ import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricResult
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.Session
-import com.pausa.android.core.domain.model.SessionMetricSummary
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
@@ -19,7 +18,7 @@ import com.pausa.android.core.storage.db.CoachTipEntity
 import com.pausa.android.core.storage.db.FillerEventEntity
 import com.pausa.android.core.storage.db.MetricEntity
 import com.pausa.android.core.storage.db.SessionEntity
-import com.pausa.android.core.storage.db.SessionMetricSummaryRow
+import com.pausa.android.core.storage.db.SessionSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TrainingGoalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
@@ -34,6 +33,12 @@ internal class SensitiveTextCodec(private val cipher: PayloadCipher) {
     fun open(sealed: String): String =
         String(cipher.decrypt(Base64.getDecoder().decode(sealed)), Charsets.UTF_8)
 }
+
+internal fun SessionSummaryRow.toDomain(): SessionSummary = SessionSummary(
+    session = session.toDomain(),
+    wpmGlobal = wpmGlobal,
+    pauseMedianMs = pauseMedianMs,
+)
 
 internal fun SessionEntity.toDomain(): Session = Session(
     id = id,
@@ -53,12 +58,6 @@ internal fun SessionEntity.toDomain(): Session = Session(
     revision = revision,
     retentionUntilUtcMs = retentionUntilUtcMs,
     isAcousticOnly = isAcousticOnly,
-)
-
-internal fun SessionMetricSummaryRow.toDomain(): SessionMetricSummary = SessionMetricSummary(
-    session = session.toDomain(),
-    wpmGlobal = wpmGlobal.takeIf { wpmState != null && wpmState != MetricState.UNAVAILABLE },
-    pauseMedianMs = pauseMedianMs.takeIf { pauseState != null && pauseState != MetricState.UNAVAILABLE },
 )
 
 internal fun Session.toEntity(): SessionEntity = SessionEntity(

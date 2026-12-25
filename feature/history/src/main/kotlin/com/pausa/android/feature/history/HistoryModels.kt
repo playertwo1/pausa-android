@@ -1,12 +1,14 @@
 package com.pausa.android.feature.history
 
+import com.pausa.android.core.domain.format.PT_BR_LOCALE
+import com.pausa.android.core.domain.format.formatModeLabel
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionSummary
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -15,9 +17,8 @@ const val PERSONAL_TARGET_WPM_MIN = 120.0
 const val PERSONAL_TARGET_WPM_MAX = 160.0
 private const val MILLIS_PER_DAY = 86_400_000L
 
-private val ptBrLocale: Locale = Locale.forLanguageTag("pt-BR")
 private val shortDateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM", ptBrLocale)
+    DateTimeFormatter.ofPattern("d MMM", PT_BR_LOCALE)
 
 enum class HistoryPeriodFilter(
     val label: String,
@@ -33,7 +34,16 @@ data class HistoryItemUi(
     val wpmGlobal: Double?,
     val pauseMedianMs: Double?,
     val isAcousticOnly: Boolean,
-)
+) {
+    companion object {
+        fun fromSessionSummary(summary: SessionSummary): HistoryItemUi = HistoryItemUi(
+            session = summary.session,
+            wpmGlobal = summary.wpmGlobal,
+            pauseMedianMs = summary.pauseMedianMs,
+            isAcousticOnly = summary.session.isAcousticOnly || summary.wpmGlobal == null,
+        )
+    }
+}
 
 data class EvolutionPoint(
     val sessionId: String,
@@ -107,7 +117,7 @@ fun buildEvolutionSeries(items: List<HistoryItemUi>): List<EvolutionSeries> {
             }
 
             val modelLabel = groupKey.modelId ?: "sem modelo"
-            val modeText = modeLabel(groupKey.mode)
+            val modeText = formatModeLabel(groupKey.mode)
             EvolutionSeries(
                 key = "${groupKey.mode.name}|${groupKey.modelId.orEmpty()}|${groupKey.metricsVersion}",
                 label = "$modeText · $modelLabel · v${groupKey.metricsVersion}",
@@ -155,17 +165,6 @@ private fun medianOf(values: List<Double>): Double {
     } else {
         (sorted[mid - 1] + sorted[mid]) / 2.0
     }
-}
-
-internal fun modeLabel(mode: SessionMode): String = when (mode) {
-    SessionMode.FREE_SPEECH -> "Fala livre"
-}
-
-internal fun formatDurationMmSs(durationMs: Long): String {
-    val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return String.format(ptBrLocale, "%02d:%02d", minutes, seconds)
 }
 
 internal fun formatHistoryDate(

@@ -135,6 +135,17 @@ data class Session(
 }
 
 /**
+ * Projeção leve de sessão para listagens (Hoje, Histórico, Evolução),
+ * contendo apenas metadados da sessão e métricas resumidas sem transcrição ou áudio.
+ */
+@Serializable
+data class SessionSummary(
+    val session: Session,
+    val wpmGlobal: Double?,
+    val pauseMedianMs: Double?,
+)
+
+/**
  * Metadados do arquivo de áudio privado associado à sessão (SPEC §6.1).
  */
 @Serializable
@@ -163,15 +174,4 @@ data class CaptureSegment(
     val elapsedStartMs: Long,
     val route: String,
     val interruptionReason: String? = null,
-)
-
-/**
- * Resumo leve de sessão com métricas-chave (WPM global e mediana de pausas) para listas,
- * tela Hoje e gráficos de evolução, sem carregar nem decifrar transcrições ou palavras.
- */
-@Serializable
-data class SessionMetricSummary(
-    val session: Session,
-    val wpmGlobal: Double?,
-    val pauseMedianMs: Double?,
 )

@@ -3,7 +3,6 @@ package com.pausa.android.core.storage
 import androidx.room.InvalidationTracker
 import com.pausa.android.core.domain.model.InputType
 import com.pausa.android.core.domain.model.MetricKey
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
@@ -19,7 +18,7 @@ import com.pausa.android.core.storage.db.MetricEntity
 import com.pausa.android.core.storage.db.PausaDao
 import com.pausa.android.core.storage.db.PausaDatabase
 import com.pausa.android.core.storage.db.SessionEntity
-import com.pausa.android.core.storage.db.SessionMetricSummaryRow
+import com.pausa.android.core.storage.db.SessionSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TrainingGoalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
@@ -27,7 +26,6 @@ import com.pausa.android.core.storage.db.WordTokenEntity
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import com.pausa.android.core.storage.repository.RoomSessionRepository
 import com.pausa.android.core.storage.repository.SensitiveTextCodec
-import com.pausa.android.core.storage.repository.toDomain
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -52,58 +50,19 @@ class RoomSessionRepositorySummaryAndIoTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `SessionMetricSummaryRow toDomain filtra MetricState UNAVAILABLE e preserva metricas validas`() {
-        val base = sampleSessionEntity(id = "s1")
-
-        val available = SessionMetricSummaryRow(
-            session = base,
-            wpmGlobal = 138.4,
-            wpmState = MetricState.MEASURED,
-            pauseMedianMs = 420.0,
-            pauseState = MetricState.ESTIMATED,
-        ).toDomain()
-        assertEquals(138.4, available.wpmGlobal)
-        assertEquals(420.0, available.pauseMedianMs)
-
-        val unavailable = SessionMetricSummaryRow(
-            session = base,
-            wpmGlobal = 138.4,
-            wpmState = MetricState.UNAVAILABLE,
-            pauseMedianMs = 420.0,
-            pauseState = MetricState.UNAVAILABLE,
-        ).toDomain()
-        assertNull(unavailable.wpmGlobal)
-        assertNull(unavailable.pauseMedianMs)
-
-        val missing = SessionMetricSummaryRow(
-            session = base,
-            wpmGlobal = null,
-            wpmState = null,
-            pauseMedianMs = null,
-            pauseState = null,
-        ).toDomain()
-        assertNull(missing.wpmGlobal)
-        assertNull(missing.pauseMedianMs)
-    }
-
-    @Test
-    fun `observeMetricSummaries nao toca tabelas criptografadas nem chama decrypt e executa em IO`() = runBlocking {
+    fun `observeSummaries nao toca tabelas criptografadas nem chama decrypt e executa em IO`() = runBlocking {
         val trackingCipher = TrackingCipher(InMemoryAesGcmCipher())
         val dao = FakePausaDao(
             summaryRows = listOf(
-                SessionMetricSummaryRow(
+                SessionSummaryRow(
                     session = sampleSessionEntity(id = "s-latest", createdAtUtcMs = 2_000L),
                     wpmGlobal = 145.0,
-                    wpmState = MetricState.MEASURED,
                     pauseMedianMs = 390.0,
-                    pauseState = MetricState.MEASURED,
                 ),
-                SessionMetricSummaryRow(
+                SessionSummaryRow(
                     session = sampleSessionEntity(id = "s-older", createdAtUtcMs = 1_000L, isAcousticOnly = true),
                     wpmGlobal = null,
-                    wpmState = MetricState.UNAVAILABLE,
                     pauseMedianMs = 510.0,
-                    pauseState = MetricState.MEASURED,
                 ),
             ),
         )
@@ -116,7 +75,7 @@ class RoomSessionRepositorySummaryAndIoTest {
                 ioDispatcher = ioExecutor.asCoroutineDispatcher(),
             )
 
-            val summaries = repo.observeMetricSummaries().first()
+            val summaries = repo.observeSummaries().first()
 
             assertEquals(2, summaries.size)
             assertEquals("s-latest", summaries[0].session.id)
@@ -257,7 +216,7 @@ class RoomSessionRepositorySummaryAndIoTest {
     }
 
     private class FakePausaDao(
-        private val summaryRows: List<SessionMetricSummaryRow> = emptyList(),
+        private val summaryRows: List<SessionSummaryRow> = emptyList(),
         private val sessionById: Map<String, SessionEntity> = emptyMap(),
         private val transcriptBySession: Map<String, TranscriptRevisionEntity> = emptyMap(),
         private val wordsByTranscript: Map<String, List<WordTokenEntity>> = emptyMap(),
@@ -272,7 +231,7 @@ class RoomSessionRepositorySummaryAndIoTest {
             emit(sessionById.values.toList())
         }
 
-        override fun observeMetricSummaries(): Flow<List<SessionMetricSummaryRow>> = flow {
+        override fun observeSessionSummaries(): Flow<List<SessionSummaryRow>> = flow {
             summaryQueryThreads.add(Thread.currentThread().name)
             emit(summaryRows)
         }
