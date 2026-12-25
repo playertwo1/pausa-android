@@ -63,15 +63,16 @@ fun PreparationScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Lg,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Lg,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
@@ -220,13 +221,15 @@ private fun ModelPreparationCard(
                 }
                 ModelInstallState.CORRUPT, ModelInstallState.FAILED -> {
                     PausaStatusBanner(
-                        title = if (installState == ModelInstallState.CORRUPT) {
-                            "Arquivo corrompido"
-                        } else {
-                            "Não foi possível preparar o modelo"
-                        },
-                        message = state.errorMessage
-                            ?: "Verifique espaço livre ou conexão e tente novamente, ou siga no modo acústico.",
+                        title =
+                            if (installState == ModelInstallState.CORRUPT) {
+                                "Arquivo corrompido"
+                            } else {
+                                "Não foi possível preparar o modelo"
+                            },
+                        message =
+                            state.errorMessage
+                                ?: "Verifique espaço livre ou conexão e tente novamente, ou siga no modo acústico.",
                         severity = BannerSeverity.ERROR,
                     )
                     PausaSecondaryButton(
@@ -269,11 +272,12 @@ private fun ModelPreparationCard(
 
             if (!state.isModelInstalled) {
                 PausaSecondaryButton(
-                    text = if (state.useAcousticOnly) {
-                        "Usando só análise acústica"
-                    } else {
-                        "Usar só análise acústica"
-                    },
+                    text =
+                        if (state.useAcousticOnly) {
+                            "Usando só análise acústica"
+                        } else {
+                            "Usar só análise acústica"
+                        },
                     onClick = onUseAcousticOnly,
                     enabled = !state.useAcousticOnly,
                     modifier = Modifier.fillMaxWidth(),
@@ -289,11 +293,12 @@ private fun MicrophonePermissionCard(
     onRequestMicPermission: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val (icon, color) = when (permissionState) {
-        MicPermissionState.GRANTED -> Icons.Outlined.Mic to PausaColors.MintAccent
-        MicPermissionState.DENIED -> Icons.Outlined.MicOff to PausaColors.AmberWarning
-        MicPermissionState.PERMANENTLY_DENIED -> Icons.Outlined.MicOff to PausaColors.CoralError
-    }
+    val (icon, color) =
+        when (permissionState) {
+            MicPermissionState.GRANTED -> Icons.Outlined.Mic to PausaColors.MintAccent
+            MicPermissionState.DENIED -> Icons.Outlined.MicOff to PausaColors.AmberWarning
+            MicPermissionState.PERMANENTLY_DENIED -> Icons.Outlined.MicOff to PausaColors.CoralError
+        }
 
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
@@ -352,37 +357,40 @@ private fun MicrophonePermissionCard(
     }
 }
 
-private fun modelStateVisual(state: ModelInstallState): Pair<ImageVector, Color> = when (state) {
-    ModelInstallState.INSTALLED -> Icons.Outlined.CheckCircle to PausaColors.MintAccent
-    ModelInstallState.DOWNLOADING,
-    ModelInstallState.VERIFYING,
-    -> Icons.Outlined.CloudDownload to PausaColors.MintAccent
-    ModelInstallState.NOT_INSTALLED -> Icons.Outlined.FolderOpen to PausaColors.TextSecondary
-    ModelInstallState.CORRUPT -> Icons.Outlined.WarningAmber to PausaColors.CoralError
-    ModelInstallState.FAILED -> Icons.Outlined.ErrorOutline to PausaColors.CoralError
-}
+private fun modelStateVisual(state: ModelInstallState): Pair<ImageVector, Color> =
+    when (state) {
+        ModelInstallState.INSTALLED -> Icons.Outlined.CheckCircle to PausaColors.MintAccent
+        ModelInstallState.DOWNLOADING,
+        ModelInstallState.VERIFYING,
+        -> Icons.Outlined.CloudDownload to PausaColors.MintAccent
+        ModelInstallState.NOT_INSTALLED -> Icons.Outlined.FolderOpen to PausaColors.TextSecondary
+        ModelInstallState.CORRUPT -> Icons.Outlined.WarningAmber to PausaColors.CoralError
+        ModelInstallState.FAILED -> Icons.Outlined.ErrorOutline to PausaColors.CoralError
+    }
 
 @Preview(showBackground = true, backgroundColor = 0xFF080909)
 @Composable
 private fun PreparationScreenPreview() {
     PausaTheme {
         PreparationScreen(
-            state = PreparationUiState(
-                model = ModelManifest(
-                    id = "whisper-tiny-pt-q8",
-                    version = "1.0.0",
-                    architecture = "whisper.cpp",
-                    languages = listOf("pt"),
-                    url = "https://example.invalid/whisper-tiny-pt-q8.bin",
-                    sha256 = "0000",
-                    sizeBytes = 31_000_000L,
-                    license = "MIT",
-                    runtime = "whisper.cpp",
-                    installState = ModelInstallState.NOT_INSTALLED,
+            state =
+                PreparationUiState(
+                    model =
+                        ModelManifest(
+                            id = "whisper-tiny-pt-q8",
+                            version = "1.0.0",
+                            architecture = "whisper.cpp",
+                            languages = listOf("pt"),
+                            url = "https://example.invalid/whisper-tiny-pt-q8.bin",
+                            sha256 = "0000",
+                            sizeBytes = 31_000_000L,
+                            license = "MIT",
+                            runtime = "whisper.cpp",
+                            installState = ModelInstallState.NOT_INSTALLED,
+                        ),
+                    allowModelDownload = true,
+                    micPermission = MicPermissionState.DENIED,
                 ),
-                allowModelDownload = true,
-                micPermission = MicPermissionState.DENIED,
-            ),
             onDownloadModel = {},
             onImportLocalModel = {},
             onRetryModel = {},

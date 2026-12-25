@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsModelsTest {
-
     @Test
     fun `retention policy labels match PT-BR spec`() {
         assertEquals("Excluir após revisão", RetentionPolicy.DELETE_AFTER_REVIEW.labelPtBr())
@@ -34,22 +33,25 @@ class SettingsModelsTest {
 
     @Test
     fun `activeModelLabel shows acoustic mode when no installed active model`() {
-        val stateNoModel = SettingsUiState(
-            preferences = UserPreferences(activeModelId = null),
-            availableModels = emptyList(),
-        )
+        val stateNoModel =
+            SettingsUiState(
+                preferences = UserPreferences(activeModelId = null),
+                availableModels = emptyList(),
+            )
         assertEquals(ACOUSTIC_MODE_LABEL, stateNoModel.activeModelLabel)
 
-        val stateNotInstalled = SettingsUiState(
-            preferences = UserPreferences(activeModelId = "whisper-tiny-pt"),
-            availableModels = listOf(sampleModel(state = ModelInstallState.NOT_INSTALLED)),
-        )
+        val stateNotInstalled =
+            SettingsUiState(
+                preferences = UserPreferences(activeModelId = "whisper-tiny-pt"),
+                availableModels = listOf(sampleModel(state = ModelInstallState.NOT_INSTALLED)),
+            )
         assertEquals(ACOUSTIC_MODE_LABEL, stateNotInstalled.activeModelLabel)
 
-        val stateInstalled = SettingsUiState(
-            preferences = UserPreferences(activeModelId = "whisper-tiny-pt"),
-            availableModels = listOf(sampleModel(state = ModelInstallState.INSTALLED)),
-        )
+        val stateInstalled =
+            SettingsUiState(
+                preferences = UserPreferences(activeModelId = "whisper-tiny-pt"),
+                availableModels = listOf(sampleModel(state = ModelInstallState.INSTALLED)),
+            )
         assertEquals("whisper-tiny-pt (1.0.0)", stateInstalled.activeModelLabel)
     }
 
@@ -94,16 +96,17 @@ class SettingsModelsTest {
     private fun sampleModel(
         id: String = "whisper-tiny-pt",
         state: ModelInstallState = ModelInstallState.INSTALLED,
-    ): ModelManifest = ModelManifest(
-        id = id,
-        version = "1.0.0",
-        architecture = "Whisper tiny multilingual",
-        languages = listOf("pt"),
-        url = "https://example.invalid/$id.bin",
-        sha256 = "0000",
-        sizeBytes = 75_000_000L,
-        license = "MIT",
-        runtime = "whisper.cpp",
-        installState = state,
-    )
+    ): ModelManifest =
+        ModelManifest(
+            id = id,
+            version = "1.0.0",
+            architecture = "Whisper tiny multilingual",
+            languages = listOf("pt"),
+            url = "https://example.invalid/$id.bin",
+            sha256 = "0000",
+            sizeBytes = 75_000_000L,
+            license = "MIT",
+            runtime = "whisper.cpp",
+            installState = state,
+        )
 }

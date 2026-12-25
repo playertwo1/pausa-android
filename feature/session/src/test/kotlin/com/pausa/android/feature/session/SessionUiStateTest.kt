@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionUiStateTest {
-
     @Test
     fun formatTimer_formatsZeroAndPositiveDurations() {
         assertEquals("00:00", formatTimer(0L))
@@ -52,30 +51,33 @@ class SessionUiStateTest {
 
     @Test
     fun sessionRunUiState_computesRemainingTimeAndRecoveryFlags() {
-        val recording = SessionRunUiState(
-            state = SessionState.RECORDING,
-            elapsedActiveMs = 78_000L,
-            durationLimitSec = 180,
-            microphoneActive = true,
-            amplitudes = listOf(0.2f, 0.8f),
-        )
+        val recording =
+            SessionRunUiState(
+                state = SessionState.RECORDING,
+                elapsedActiveMs = 78_000L,
+                durationLimitSec = 180,
+                microphoneActive = true,
+                amplitudes = listOf(0.2f, 0.8f),
+            )
         assertEquals(102_000L, recording.remainingMs)
         assertEquals("01:42", formatTimer(recording.remainingMs))
         assertTrue(recording.canAnalyzePartial)
 
-        val paused = recording.copy(
-            state = SessionState.USER_PAUSED,
-            microphoneActive = false,
-        )
+        val paused =
+            recording.copy(
+                state = SessionState.USER_PAUSED,
+                microphoneActive = false,
+            )
         assertEquals(SessionState.USER_PAUSED, paused.state)
         assertFalse(paused.microphoneActive)
 
-        val interruptedEmpty = SessionRunUiState(
-            state = SessionState.INTERRUPTED,
-            elapsedActiveMs = 0L,
-            durationLimitSec = 180,
-            interruptionReason = "Microfone indisponível",
-        )
+        val interruptedEmpty =
+            SessionRunUiState(
+                state = SessionState.INTERRUPTED,
+                elapsedActiveMs = 0L,
+                durationLimitSec = 180,
+                interruptionReason = "Microfone indisponível",
+            )
         assertFalse(interruptedEmpty.canAnalyzePartial)
         assertEquals(180_000L, interruptedEmpty.remainingMs)
 

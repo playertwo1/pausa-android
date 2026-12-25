@@ -91,32 +91,35 @@ fun ReviewScreen(
     }
 
     val selectedFiller = localFillers.firstOrNull { it.id == selectedFillerId }
-    val timestampQuality = remember(detail, selectedFiller) {
-        resolveTimestampQualityForFiller(detail, selectedFiller)
-    }
+    val timestampQuality =
+        remember(detail, selectedFiller) {
+            resolveTimestampQualityForFiller(detail, selectedFiller)
+        }
     val approxLabel = timestampQuality.approxLabelOrNull()
 
-    val window = remember(selectedFiller, detail.session.durationActiveMs) {
-        val start = selectedFiller?.startMs ?: 0L
-        val end = selectedFiller?.endMs ?: detail.session.durationActiveMs.coerceAtMost(15_000L)
-        computePlaybackWindow(
-            startMs = start,
-            endMs = end,
-            marginMs = 2_000L,
-            totalDurationMs = detail.session.durationActiveMs.takeIf { it > 0L },
-        )
-    }
+    val window =
+        remember(selectedFiller, detail.session.durationActiveMs) {
+            val start = selectedFiller?.startMs ?: 0L
+            val end = selectedFiller?.endMs ?: detail.session.durationActiveMs.coerceAtMost(15_000L)
+            computePlaybackWindow(
+                startMs = start,
+                endMs = end,
+                marginMs = 2_000L,
+                totalDurationMs = detail.session.durationActiveMs.takeIf { it > 0L },
+            )
+        }
 
     val hasAudio = detail.audioAsset != null
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         // Cabeçalho com intervalo e rótulo de precisão
@@ -149,10 +152,11 @@ fun ReviewScreen(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = PausaColors.AmberSubtleContainer,
-                        border = BorderStroke(
-                            PausaSpacing.BorderWidth,
-                            PausaColors.AmberWarning.copy(alpha = 0.45f),
-                        ),
+                        border =
+                            BorderStroke(
+                                PausaSpacing.BorderWidth,
+                                PausaColors.AmberWarning.copy(alpha = 0.45f),
+                            ),
                     ) {
                         Text(
                             text = approxLabel,
@@ -202,13 +206,15 @@ fun ReviewScreen(
                 }
 
                 if (hasAudio && window.durationMs > 0L) {
-                    val progress = ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
-                        .coerceIn(0f, 1f)
+                    val progress =
+                        ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
+                            .coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                         strokeCap = StrokeCap.Round,
@@ -262,22 +268,24 @@ fun ReviewScreen(
                         PausaPrimaryButton(
                             text = "Confirmar muleta",
                             onClick = {
-                                localFillers = updateFillerState(
-                                    fillers = localFillers,
-                                    targetId = selectedFiller.id,
-                                    newState = FillerState.CONFIRMED,
-                                )
+                                localFillers =
+                                    updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.CONFIRMED,
+                                    )
                             },
                             modifier = Modifier.weight(1f),
                         )
                         PausaSecondaryButton(
                             text = "Não é muleta (Rejeitar)",
                             onClick = {
-                                localFillers = updateFillerState(
-                                    fillers = localFillers,
-                                    targetId = selectedFiller.id,
-                                    newState = FillerState.REJECTED,
-                                )
+                                localFillers =
+                                    updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.REJECTED,
+                                    )
                             },
                             modifier = Modifier.weight(1f),
                         )
@@ -296,9 +304,10 @@ fun ReviewScreen(
             OutlinedTextField(
                 value = editedText,
                 onValueChange = { editedText = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 120.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = PausaColors.TextPrimary),
                 placeholder = {
                     Text(
@@ -307,13 +316,14 @@ fun ReviewScreen(
                     )
                 },
                 shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = PausaColors.Surface,
-                    unfocusedContainerColor = PausaColors.Surface,
-                    focusedBorderColor = PausaColors.MintAccent,
-                    unfocusedBorderColor = PausaColors.BorderSubtle,
-                    cursorColor = PausaColors.MintAccent,
-                ),
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = PausaColors.Surface,
+                        unfocusedContainerColor = PausaColors.Surface,
+                        focusedBorderColor = PausaColors.MintAccent,
+                        unfocusedBorderColor = PausaColors.BorderSubtle,
+                        cursorColor = PausaColors.MintAccent,
+                    ),
             )
             Text(
                 text = "A versão original permanece preservada no histórico. Salvar cria uma nova revisão marcada como editada pelo usuário.",
@@ -340,26 +350,29 @@ private fun SelectableFillerRow(
 ) {
     val borderColor = if (isSelected) PausaColors.MintAccent else PausaColors.BorderSubtle
     val containerColor = if (isSelected) PausaColors.MintSubtleContainer else PausaColors.Background
-    val stateColor = when (filler.state) {
-        FillerState.CONFIRMED, FillerState.MANUAL -> PausaColors.MintAccent
-        FillerState.CANDIDATE -> PausaColors.AmberWarning
-        FillerState.REJECTED -> PausaColors.TextSecondary
-    }
+    val stateColor =
+        when (filler.state) {
+            FillerState.CONFIRMED, FillerState.MANUAL -> PausaColors.MintAccent
+            FillerState.CANDIDATE -> PausaColors.AmberWarning
+            FillerState.REJECTED -> PausaColors.TextSecondary
+        }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .semantics { selected = isSelected }
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .semantics { selected = isSelected }
+                .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = BorderStroke(PausaSpacing.BorderWidth, borderColor),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -369,11 +382,12 @@ private fun SelectableFillerRow(
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = PausaColors.TextPrimary,
                 )
-                val timeLabel = if (filler.startMs != null) {
-                    formatClockMs(filler.startMs!!)
-                } else {
-                    "sem tempo exato"
-                }
+                val timeLabel =
+                    if (filler.startMs != null) {
+                        formatClockMs(filler.startMs!!)
+                    } else {
+                        "sem tempo exato"
+                    }
                 Text(
                     text = timeLabel,
                     style = MaterialTheme.typography.bodySmall,
@@ -392,36 +406,40 @@ private fun SelectableFillerRow(
 @Preview(showBackground = true, backgroundColor = 0xFF080909)
 @Composable
 private fun ReviewScreenPreview() {
-    val detail = SessionDetail(
-        session = Session(
-            id = "s-review",
-            createdAtUtcMs = 1_766_500_000_000L,
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 180_000L,
-            speechMs = 120_000L,
-            status = SessionStatus.REVIEW,
-            metricsVersion = "1.0.0",
-            qualityState = QualityState.GOOD,
-        ),
-        audioAsset = null,
-        segments = emptyList(),
-        latestTranscript = TranscriptRevision(
-            id = "tr-1",
-            sessionId = "s-review",
-            revision = 1,
-            origin = TranscriptOrigin.ASR_AUTO,
-            rawText = "A proposta busca reduzir o prazo, né, mantendo a qualidade esperada.",
-            modelId = "local-model-example",
-            createdAtUtcMs = 1_766_500_000_000L,
-        ),
-        speechIntervals = emptyList(),
-        metrics = emptyList(),
-        fillers = listOf(
-            FillerEvent("f1", "s-review", "tr-1", 6, 6, 70_000L, 71_000L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
-            FillerEvent("f2", "s-review", "tr-1", 10, 10, 95_000L, 96_000L, "tipo", FillerState.CONFIRMED, FillerSource.USER),
-        ),
-        tip = null,
-    )
+    val detail =
+        SessionDetail(
+            session =
+                Session(
+                    id = "s-review",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 180_000L,
+                    speechMs = 120_000L,
+                    status = SessionStatus.REVIEW,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                ),
+            audioAsset = null,
+            segments = emptyList(),
+            latestTranscript =
+                TranscriptRevision(
+                    id = "tr-1",
+                    sessionId = "s-review",
+                    revision = 1,
+                    origin = TranscriptOrigin.ASR_AUTO,
+                    rawText = "A proposta busca reduzir o prazo, né, mantendo a qualidade esperada.",
+                    modelId = "local-model-example",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                ),
+            speechIntervals = emptyList(),
+            metrics = emptyList(),
+            fillers =
+                listOf(
+                    FillerEvent("f1", "s-review", "tr-1", 6, 6, 70_000L, 71_000L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+                    FillerEvent("f2", "s-review", "tr-1", 10, 10, 95_000L, 96_000L, "tipo", FillerState.CONFIRMED, FillerSource.USER),
+                ),
+            tip = null,
+        )
 
     PausaTheme {
         ReviewScreen(

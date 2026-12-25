@@ -86,20 +86,22 @@ fun PrivacyScreen(
     var previewInvalidated by remember(state.exportPreviewJson) {
         mutableStateOf(false)
     }
-    val effectivePreviewJson = state.exportPreviewJson?.takeUnless {
-        previewInvalidated || state.includeTranscript != previewedIncludeTranscript
-    }
+    val effectivePreviewJson =
+        state.exportPreviewJson?.takeUnless {
+            previewInvalidated || state.includeTranscript != previewedIncludeTranscript
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Md,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Md,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         // Cabeçalho com botão voltar
@@ -309,24 +311,25 @@ private fun RetentionSection(
                 }
                 val isSelected = policy == selected
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PausaSpacing.MinTouchTarget)
-                        .clickable(
-                            role = Role.RadioButton,
-                            onClick = { onSelect(policy) },
-                        )
-                        .padding(vertical = PausaSpacing.Xs),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PausaSpacing.MinTouchTarget)
+                            .clickable(
+                                role = Role.RadioButton,
+                                onClick = { onSelect(policy) },
+                            ).padding(vertical = PausaSpacing.Xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
                 ) {
                     RadioButton(
                         selected = isSelected,
                         onClick = null,
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = PausaColors.MintAccent,
-                            unselectedColor = PausaColors.TextSecondary,
-                        ),
+                        colors =
+                            RadioButtonDefaults.colors(
+                                selectedColor = PausaColors.MintAccent,
+                                unselectedColor = PausaColors.TextSecondary,
+                            ),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -353,20 +356,22 @@ private fun TranscriptDefaultSection(
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = PausaSpacing.MinTouchTarget)
-                .clickable(
-                    role = Role.Switch,
-                    onClick = { onToggle(!saveTranscriptByDefault) },
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PausaSpacing.MinTouchTarget)
+                    .clickable(
+                        role = Role.Switch,
+                        onClick = { onToggle(!saveTranscriptByDefault) },
+                    ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = PausaSpacing.Sm),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(end = PausaSpacing.Sm),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
@@ -383,12 +388,13 @@ private fun TranscriptDefaultSection(
             Switch(
                 checked = saveTranscriptByDefault,
                 onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = PausaColors.OnMint,
-                    checkedTrackColor = PausaColors.MintAccent,
-                    uncheckedThumbColor = PausaColors.TextSecondary,
-                    uncheckedTrackColor = PausaColors.SurfaceElevated,
-                ),
+                colors =
+                    SwitchDefaults.colors(
+                        checkedThumbColor = PausaColors.OnMint,
+                        checkedTrackColor = PausaColors.MintAccent,
+                        uncheckedThumbColor = PausaColors.TextSecondary,
+                        uncheckedTrackColor = PausaColors.SurfaceElevated,
+                    ),
             )
         }
     }
@@ -436,24 +442,26 @@ private fun ExportSection(
             )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(
-                        role = Role.Checkbox,
-                        onClick = { onToggleIncludeTranscript(!includeTranscript) },
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PausaSpacing.MinTouchTarget)
+                        .clickable(
+                            role = Role.Checkbox,
+                            onClick = { onToggleIncludeTranscript(!includeTranscript) },
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
                 Checkbox(
                     checked = includeTranscript,
                     onCheckedChange = null,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = PausaColors.MintAccent,
-                        checkmarkColor = PausaColors.OnMint,
-                        uncheckedColor = PausaColors.TextSecondary,
-                    ),
+                    colors =
+                        CheckboxDefaults.colors(
+                            checkedColor = PausaColors.MintAccent,
+                            checkmarkColor = PausaColors.OnMint,
+                            uncheckedColor = PausaColors.TextSecondary,
+                        ),
                 )
                 Text(
                     text = INCLUDE_TRANSCRIPT_LABEL,
@@ -464,20 +472,21 @@ private fun ExportSection(
 
             if (exportPreviewJson != null) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = PausaColors.Background,
-                            shape = RoundedCornerShape(PausaSpacing.Sm),
-                        )
-                        .horizontalScroll(rememberScrollState())
-                        .padding(PausaSpacing.Sm),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                color = PausaColors.Background,
+                                shape = RoundedCornerShape(PausaSpacing.Sm),
+                            ).horizontalScroll(rememberScrollState())
+                            .padding(PausaSpacing.Sm),
                 ) {
                     Text(
                         text = exportPreviewJson,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                        style =
+                            MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
                         color = PausaColors.TextPrimary,
                     )
                 }
@@ -548,19 +557,22 @@ private fun DeleteDataSection(
 private fun PrivacyScreenPreview() {
     PausaTheme {
         PrivacyScreen(
-            state = PrivacyUiState(
-                preferences = UserPreferences(
-                    retentionPolicy = RetentionPolicy.HOURS_24,
-                    saveTranscriptByDefault = false,
+            state =
+                PrivacyUiState(
+                    preferences =
+                        UserPreferences(
+                            retentionPolicy = RetentionPolicy.HOURS_24,
+                            saveTranscriptByDefault = false,
+                        ),
+                    includeTranscript = false,
+                    exportPreviewJson =
+                        """
+                        {
+                          "schemaVersion": 1,
+                          "type": "pausa.session.completed"
+                        }
+                        """.trimIndent(),
                 ),
-                includeTranscript = false,
-                exportPreviewJson = """
-                    {
-                      "schemaVersion": 1,
-                      "type": "pausa.session.completed"
-                    }
-                """.trimIndent(),
-            ),
             onNavigateBack = {},
             onSelectRetentionPolicy = {},
             onToggleSaveTranscriptByDefault = {},

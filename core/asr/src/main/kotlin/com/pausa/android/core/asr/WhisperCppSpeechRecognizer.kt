@@ -36,7 +36,6 @@ class WhisperCppSpeechRecognizer(
     },
     private val nativeLoadedProvider: () -> Boolean = { WhisperNativeBridge.isNativeLibraryLoaded },
 ) : SpeechRecognizer {
-
     private val cancelled = AtomicBoolean(false)
 
     @Volatile
@@ -49,80 +48,84 @@ class WhisperCppSpeechRecognizer(
         audio: AudioHandle,
         language: String,
         onProgress: (Float?) -> Unit,
-    ): Transcript = withContext(Dispatchers.Default) {
-        cancelled.set(false)
+    ): Transcript =
+        withContext(Dispatchers.Default) {
+            cancelled.set(false)
 
-        val normalizedLanguage = normalizePortugueseLanguage(language)
-        if (cancelled.get()) throw CancellationException("Transcrição cancelada antes do início.")
+            val normalizedLanguage = normalizePortugueseLanguage(language)
+            if (cancelled.get()) throw CancellationException("Transcrição cancelada antes do início.")
 
-        val modelFile = modelRepository.getInstalledModelFile(modelId)
-            ?: throw ModelVerificationException(
-                modelId,
-                "Modelo não está instalado ou não passou na verificação de integridade.",
-            )
+            val modelFile =
+                modelRepository.getInstalledModelFile(modelId)
+                    ?: throw ModelVerificationException(
+                        modelId,
+                        "Modelo não está instalado ou não passou na verificação de integridade.",
+                    )
 
-        if (!nativeLoadedProvider()) {
-            throw AsrUnavailableException(UNAVAILABLE_MESSAGE)
-        }
-
-        val totalDurationMs = durationMsOf(audio)
-        val windows = segmenter.segment(
-            speechIntervals = speechIntervalsProvider(audio),
-            totalDurationMs = totalDurationMs.takeIf { it > 0L },
-        )
-
-        if (windows.isEmpty()) {
-            onProgress(1f)
-            return@withContext Transcript(
-                rawText = "",
-                words = emptyList(),
-                language = normalizedLanguage,
-                modelId = modelId,
-            )
-        }
-
-        val handle = WhisperNativeBridge.nativeInit(modelFile.absolutePath, numThreads)
-        if (handle == 0L) {
-            throw AsrUnavailableException("Falha ao inicializar contexto nativo whisper.cpp para '$modelId'.")
-        }
-
-        activeHandle = handle
-        modelRepository.setActiveInUseModelId(modelId)
-        try {
-            val windowTranscripts = mutableListOf<WindowTranscript>()
-
-            windows.forEachIndexed { idx, window ->
-                if (cancelled.get()) {
-                    throw CancellationException("Transcrição cancelada pelo usuário.")
-                }
-
-                val jsonOutput = WhisperNativeBridge.nativeTranscribe(
-                    handle = handle,
-                    audioPath = audio.path,
-                    language = normalizedLanguage,
-                    startMs = window.startMs,
-                    endMs = window.endMs,
-                )
-
-                if (cancelled.get()) {
-                    throw CancellationException("Transcrição cancelada pelo usuário.")
-                }
-
-                windowTranscripts.add(parseNativeWindowOutput(jsonOutput, window))
-                onProgress((idx + 1).toFloat() / windows.size.toFloat())
+            if (!nativeLoadedProvider()) {
+                throw AsrUnavailableException(UNAVAILABLE_MESSAGE)
             }
 
-            reconciler.reconcile(
-                windows = windowTranscripts,
-                language = normalizedLanguage,
-                modelId = modelId,
-            )
-        } finally {
-            activeHandle = 0L
-            modelRepository.setActiveInUseModelId(null)
-            WhisperNativeBridge.nativeFree(handle)
+            val totalDurationMs = durationMsOf(audio)
+            val windows =
+                segmenter.segment(
+                    speechIntervals = speechIntervalsProvider(audio),
+                    totalDurationMs = totalDurationMs.takeIf { it > 0L },
+                )
+
+            if (windows.isEmpty()) {
+                onProgress(1f)
+                return@withContext Transcript(
+                    rawText = "",
+                    words = emptyList(),
+                    language = normalizedLanguage,
+                    modelId = modelId,
+                )
+            }
+
+            val handle = WhisperNativeBridge.nativeInit(modelFile.absolutePath, numThreads)
+            if (handle == 0L) {
+                throw AsrUnavailableException("Falha ao inicializar contexto nativo whisper.cpp para '$modelId'.")
+            }
+
+            activeHandle = handle
+            modelRepository.setActiveInUseModelId(modelId)
+            try {
+                val windowTranscripts = mutableListOf<WindowTranscript>()
+
+                windows.forEachIndexed { idx, window ->
+                    if (cancelled.get()) {
+                        throw CancellationException("Transcrição cancelada pelo usuário.")
+                    }
+
+                    val jsonOutput =
+                        WhisperNativeBridge.nativeTranscribe(
+                            handle = handle,
+                            audioPath = audio.path,
+                            language = normalizedLanguage,
+                            startMs = window.startMs,
+                            endMs = window.endMs,
+                        )
+
+                    if (cancelled.get()) {
+                        throw CancellationException("Transcrição cancelada pelo usuário.")
+                    }
+
+                    windowTranscripts.add(parseNativeWindowOutput(jsonOutput, window))
+                    onProgress((idx + 1).toFloat() / windows.size.toFloat())
+                }
+
+                reconciler.reconcile(
+                    windows = windowTranscripts,
+                    language = normalizedLanguage,
+                    modelId = modelId,
+                )
+            } finally {
+                activeHandle = 0L
+                modelRepository.setActiveInUseModelId(null)
+                WhisperNativeBridge.nativeFree(handle)
+            }
         }
-    }
 
     override fun cancel() {
         cancelled.set(true)
@@ -142,23 +145,30 @@ class WhisperCppSpeechRecognizer(
         }
     }
 
-    private fun parseNativeWindowOutput(rawJson: String, window: AudioWindow): WindowTranscript {
+    private fun parseNativeWindowOutput(
+        rawJson: String,
+        window: AudioWindow,
+    ): WindowTranscript {
         val obj = Json.parseToJsonElement(rawJson).jsonObject
         val rawText = obj["text"]?.jsonPrimitive?.content.orEmpty()
-        val words = obj["words"]?.jsonArray?.map { element ->
-            val w = element.jsonObject
-            val qualityRaw = w["timestampQuality"]?.jsonPrimitive?.content
-            val quality = qualityRaw
-                ?.let { runCatching { TimestampQuality.valueOf(it) }.getOrNull() }
-                ?: TimestampQuality.APPROXIMATE
-            Word(
-                text = w["text"]?.jsonPrimitive?.content.orEmpty(),
-                startMs = w["startMs"]?.jsonPrimitive?.longOrNull,
-                endMs = w["endMs"]?.jsonPrimitive?.longOrNull,
-                confidence = w["confidence"]?.jsonPrimitive?.floatOrNull,
-                timestampQuality = quality,
-            )
-        }.orEmpty()
+        val words =
+            obj["words"]
+                ?.jsonArray
+                ?.map { element ->
+                    val w = element.jsonObject
+                    val qualityRaw = w["timestampQuality"]?.jsonPrimitive?.content
+                    val quality =
+                        qualityRaw
+                            ?.let { runCatching { TimestampQuality.valueOf(it) }.getOrNull() }
+                            ?: TimestampQuality.APPROXIMATE
+                    Word(
+                        text = w["text"]?.jsonPrimitive?.content.orEmpty(),
+                        startMs = w["startMs"]?.jsonPrimitive?.longOrNull,
+                        endMs = w["endMs"]?.jsonPrimitive?.longOrNull,
+                        confidence = w["confidence"]?.jsonPrimitive?.floatOrNull,
+                        timestampQuality = quality,
+                    )
+                }.orEmpty()
 
         return WindowTranscript(
             windowStartMs = window.startMs,

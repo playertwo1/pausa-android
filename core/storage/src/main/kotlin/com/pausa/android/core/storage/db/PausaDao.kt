@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface PausaDao {
-
     // ----- Inserções -----
 
     /** ABORT por padrão: nunca sobrescreve sessão existente, pois REPLACE apagaria filhos por cascata. */
@@ -148,7 +147,10 @@ interface PausaDao {
     fun observeSpeechIntervals(sessionId: String): Flow<List<SpeechIntervalEntity>>
 
     @Query("SELECT * FROM metrics WHERE sessionId = :sessionId AND revision = :revision ORDER BY id")
-    fun observeMetrics(sessionId: String, revision: Int): Flow<List<MetricEntity>>
+    fun observeMetrics(
+        sessionId: String,
+        revision: Int,
+    ): Flow<List<MetricEntity>>
 
     @Query("SELECT * FROM filler_events WHERE transcriptId = :transcriptId ORDER BY tokenStart")
     fun observeFillers(transcriptId: String): Flow<List<FillerEventEntity>>

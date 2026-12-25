@@ -55,35 +55,36 @@ class MetronomeClock(
         startTimeMs = nowMs()
         nextTickIndex = 1L
 
-        job = scope.launch {
-            try {
-                while (isActive && _isRunning.value) {
-                    val now = nowMs()
-                    val nextDeadlineMs = startTimeMs + ceil(nextTickIndex * intervalMs).toLong()
-                    val waitMs = nextDeadlineMs - now
+        job =
+            scope.launch {
+                try {
+                    while (isActive && _isRunning.value) {
+                        val now = nowMs()
+                        val nextDeadlineMs = startTimeMs + ceil(nextTickIndex * intervalMs).toLong()
+                        val waitMs = nextDeadlineMs - now
 
-                    if (waitMs > 0L) {
-                        delayMs(waitMs)
+                        if (waitMs > 0L) {
+                            delayMs(waitMs)
+                        }
+
+                        if (!isActive || !_isRunning.value) break
+
+                        val afterWaitNow = nowMs()
+                        if (afterWaitNow >= nextDeadlineMs) {
+                            val newTick = _tickCount.value + 1L
+                            _tickCount.value = newTick
+                            onTick(newTick)
+
+                            // Avança diretamente para o próximo tick futuro, sem enfileirar pulsos atrasados.
+                            val elapsedSinceStart = (afterWaitNow - startTimeMs).coerceAtLeast(0L)
+                            val computedNext = (elapsedSinceStart / intervalMs).toLong() + 1L
+                            nextTickIndex = maxOf(nextTickIndex + 1L, computedNext)
+                        }
                     }
-
-                    if (!isActive || !_isRunning.value) break
-
-                    val afterWaitNow = nowMs()
-                    if (afterWaitNow >= nextDeadlineMs) {
-                        val newTick = _tickCount.value + 1L
-                        _tickCount.value = newTick
-                        onTick(newTick)
-
-                        // Avança diretamente para o próximo tick futuro, sem enfileirar pulsos atrasados.
-                        val elapsedSinceStart = (afterWaitNow - startTimeMs).coerceAtLeast(0L)
-                        val computedNext = (elapsedSinceStart / intervalMs).toLong() + 1L
-                        nextTickIndex = maxOf(nextTickIndex + 1L, computedNext)
-                    }
+                } finally {
+                    _isRunning.value = false
                 }
-            } finally {
-                _isRunning.value = false
             }
-        }
     }
 
     /**

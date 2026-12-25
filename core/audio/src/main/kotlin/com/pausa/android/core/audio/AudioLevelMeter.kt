@@ -54,9 +54,10 @@ class AudioLevelMeter(
         val rms = sqrt(sumSquares / samples.size.toDouble())
         val rmsDbfs = 20.0 * log10(max(MIN_NORMALIZED_RMS, rms / FULL_SCALE_AMPLITUDE))
         val clippingRatio = clippedCount.toDouble() / samples.size.toDouble()
-        val normalizedLevel = ((rmsDbfs - minVisualDbfs) / (0.0 - minVisualDbfs))
-            .toFloat()
-            .coerceIn(0f, 1f)
+        val normalizedLevel =
+            ((rmsDbfs - minVisualDbfs) / (0.0 - minVisualDbfs))
+                .toFloat()
+                .coerceIn(0f, 1f)
 
         return AudioLevelSample(
             rmsDbfs = rmsDbfs,
@@ -74,12 +75,13 @@ class AudioLevelMeter(
         sample: AudioLevelSample,
         droppedFrames: Int,
     ): AudioQualityMetrics {
-        val qualityState = when {
-            sample.isSilent -> QualityState.SILENT
-            sample.isHighClipping -> QualityState.NOISY
-            droppedFrames > 0 -> QualityState.DEGRADED
-            else -> QualityState.GOOD
-        }
+        val qualityState =
+            when {
+                sample.isSilent -> QualityState.SILENT
+                sample.isHighClipping -> QualityState.NOISY
+                droppedFrames > 0 -> QualityState.DEGRADED
+                else -> QualityState.GOOD
+            }
 
         return AudioQualityMetrics(
             rmsDbfs = sample.rmsDbfs,
@@ -136,9 +138,11 @@ class AudioQualityAccumulator(
         }
         totalSamples += samples.size.toLong()
         val windowRms = sqrt(windowSumSquares / samples.size.toDouble())
-        val windowRmsDbfs = 20.0 * log10(
-            max(AudioLevelMeter.MIN_NORMALIZED_RMS, windowRms / AudioLevelMeter.FULL_SCALE_AMPLITUDE),
-        )
+        val windowRmsDbfs =
+            20.0 *
+                log10(
+                    max(AudioLevelMeter.MIN_NORMALIZED_RMS, windowRms / AudioLevelMeter.FULL_SCALE_AMPLITUDE),
+                )
         windowRmsDbfsSamples += windowRmsDbfs
     }
 
@@ -167,21 +171,23 @@ class AudioQualityAccumulator(
         val clippingRatio = clippedSamples.toDouble() / totalSamples.toDouble()
         val isSilent = rmsDbfs < silenceThresholdDbfs
         val isHighClipping = clippingRatio > highClippingThreshold
-        val isStationaryNoise = if (windowRmsDbfsSamples.size >= minWindowsForStationaryNoise) {
-            val sorted = windowRmsDbfsSamples.sorted()
-            val p10 = percentile(sorted, 0.10)
-            val p90 = percentile(sorted, 0.90)
-            p10 > stationaryNoiseP10ThresholdDbfs && (p90 - p10) < stationaryNoiseMaxDynamicRangeDb
-        } else {
-            false
-        }
+        val isStationaryNoise =
+            if (windowRmsDbfsSamples.size >= minWindowsForStationaryNoise) {
+                val sorted = windowRmsDbfsSamples.sorted()
+                val p10 = percentile(sorted, 0.10)
+                val p90 = percentile(sorted, 0.90)
+                p10 > stationaryNoiseP10ThresholdDbfs && (p90 - p10) < stationaryNoiseMaxDynamicRangeDb
+            } else {
+                false
+            }
         val isNoisy = isHighClipping || isStationaryNoise
-        val qualityState = when {
-            isSilent -> QualityState.SILENT
-            isNoisy -> QualityState.NOISY
-            droppedFrames > 0 -> QualityState.DEGRADED
-            else -> QualityState.GOOD
-        }
+        val qualityState =
+            when {
+                isSilent -> QualityState.SILENT
+                isNoisy -> QualityState.NOISY
+                droppedFrames > 0 -> QualityState.DEGRADED
+                else -> QualityState.GOOD
+            }
 
         return AudioQualityMetrics(
             rmsDbfs = rmsDbfs,
@@ -194,7 +200,10 @@ class AudioQualityAccumulator(
         )
     }
 
-    private fun percentile(sorted: List<Double>, p: Double): Double {
+    private fun percentile(
+        sorted: List<Double>,
+        p: Double,
+    ): Double {
         if (sorted.isEmpty()) return AudioLevelMeter.SILENCE_FLOOR_DBFS
         if (sorted.size == 1) return sorted[0]
         val index = ((sorted.size - 1) * p).coerceIn(0.0, (sorted.size - 1).toDouble())

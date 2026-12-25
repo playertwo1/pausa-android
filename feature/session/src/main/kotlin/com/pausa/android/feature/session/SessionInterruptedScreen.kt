@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
@@ -57,17 +56,19 @@ fun SessionInterruptedScreen(
     val hasRecoverableAudio = elapsedActiveMs > 0L
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
     ) {
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
         ) {
             // Título distinto da pausa voluntária
@@ -107,17 +108,19 @@ fun SessionInterruptedScreen(
                     text = capturedTimeFormatted,
                     style = PausaTextStyles.MetricValueStyle,
                     color = PausaColors.TextPrimary,
-                    modifier = Modifier.semantics {
-                        contentDescription = "Tempo capturado: $capturedTimeFormatted"
-                    },
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = "Tempo capturado: $capturedTimeFormatted"
+                        },
                 )
                 Spacer(modifier = Modifier.height(PausaSpacing.Xs))
                 Text(
-                    text = if (hasRecoverableAudio) {
-                        "O trecho capturado pode ser analisado localmente ou descartado."
-                    } else {
-                        "Nenhum trecho utilizável foi capturado antes da interrupção."
-                    },
+                    text =
+                        if (hasRecoverableAudio) {
+                            "O trecho capturado pode ser analisado localmente ou descartado."
+                        } else {
+                            "Nenhum trecho utilizável foi capturado antes da interrupção."
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = PausaColors.TextSecondary,
                 )
@@ -135,12 +138,13 @@ fun SessionInterruptedScreen(
 
         // Ações de recuperação
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = PausaSpacing.ScreenHorizontalPadding,
-                    vertical = PausaSpacing.Md,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = PausaSpacing.ScreenHorizontalPadding,
+                        vertical = PausaSpacing.Md,
+                    ),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
         ) {
             if (hasRecoverableAudio) {

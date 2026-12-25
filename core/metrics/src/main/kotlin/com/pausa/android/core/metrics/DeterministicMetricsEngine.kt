@@ -29,7 +29,6 @@ import kotlin.math.floor
 class DeterministicMetricsEngine(
     private val fillerDetector: FillerDetector = FillerDetector(),
 ) : MetricsEngine {
-
     override fun analyze(input: AnalysisInput): AnalysisReport {
         val version = input.algorithmVersion.ifBlank { ALGORITHM_VERSION }
         val durationActiveMs = input.durationActiveMs.coerceAtLeast(0L)
@@ -42,25 +41,28 @@ class DeterministicMetricsEngine(
         val isSilent = speechMs == 0L || input.audioQuality.isSilent
         val isNoisy = !isSilent && (input.audioQuality.isNoisy || input.audioQuality.qualityState == QualityState.NOISY)
 
-        val vadState = when {
-            !input.vadGateApproved -> MetricState.ESTIMATED
-            input.audioQuality.droppedFrames > 0 -> MetricState.ESTIMATED
-            else -> MetricState.MEASURED
-        }
-        val vadReason = when {
-            !input.vadGateApproved -> REASON_VAD_NOT_VALIDATED
-            else -> null
-        }
+        val vadState =
+            when {
+                !input.vadGateApproved -> MetricState.ESTIMATED
+                input.audioQuality.droppedFrames > 0 -> MetricState.ESTIMATED
+                else -> MetricState.MEASURED
+            }
+        val vadReason =
+            when {
+                !input.vadGateApproved -> REASON_VAD_NOT_VALIDATED
+                else -> null
+            }
 
         val tokens = tokenizeTranscript(input.transcript)
         val wordCount = tokens.size
 
-        val qualityState = resolveQualityState(
-            input = input,
-            speechMs = speechMs,
-            wordCount = wordCount,
-            isSilent = isSilent,
-        )
+        val qualityState =
+            resolveQualityState(
+                input = input,
+                speechMs = speechMs,
+                wordCount = wordCount,
+                isSilent = isSilent,
+            )
 
         val metrics = mutableListOf<MetricResult>()
 
@@ -68,25 +70,27 @@ class DeterministicMetricsEngine(
         metrics.add(computeSpeechRatio(durationActiveMs, speechMs, isSilent, isNoisy, vadState, vadReason, version, paramsJson))
 
         // M04 — Pausas internas elegíveis
-        val eligiblePausesMs = if (isSilent || isNoisy) {
-            emptyList()
-        } else {
-            computeEligiblePausesMs(mergedSpeech, input.captureSegments, pauseThresholdMs)
-        }
+        val eligiblePausesMs =
+            if (isSilent || isNoisy) {
+                emptyList()
+            } else {
+                computeEligiblePausesMs(mergedSpeech, input.captureSegments, pauseThresholdMs)
+            }
         metrics.addAll(computePauseMetrics(eligiblePausesMs, isSilent, isNoisy, vadState, vadReason, version, paramsJson))
 
         // M01, M02, M05 — Métricas textuais e de ritmo
-        val fillers = computeTextMetrics(
-            input = input,
-            durationActiveMs = durationActiveMs,
-            speechMs = speechMs,
-            isSilent = isSilent,
-            isNoisy = isNoisy,
-            tokens = tokens,
-            version = version,
-            paramsJson = paramsJson,
-            output = metrics,
-        )
+        val fillers =
+            computeTextMetrics(
+                input = input,
+                durationActiveMs = durationActiveMs,
+                speechMs = speechMs,
+                isSilent = isSilent,
+                isNoisy = isNoisy,
+                tokens = tokens,
+                version = version,
+                paramsJson = paramsJson,
+                output = metrics,
+            )
 
         // M06 — Nível RMS dBFS e Clipping %
         metrics.addAll(computeAudioQualityMetrics(input, version, paramsJson))
@@ -160,16 +164,17 @@ class DeterministicMetricsEngine(
                 unavailable(MetricKey.PAUSE_P90_MS, "ms", REASON_NOISY_ENVIRONMENT, version, paramsJson),
             )
         }
-        val countMetric = MetricResult(
-            key = MetricKey.PAUSE_COUNT,
-            value = eligiblePausesMs.size.toDouble(),
-            unit = "count",
-            coverage = 1.0,
-            state = vadState,
-            reason = vadReason,
-            algorithmVersion = version,
-            paramsJson = paramsJson,
-        )
+        val countMetric =
+            MetricResult(
+                key = MetricKey.PAUSE_COUNT,
+                value = eligiblePausesMs.size.toDouble(),
+                unit = "count",
+                coverage = 1.0,
+                state = vadState,
+                reason = vadReason,
+                algorithmVersion = version,
+                paramsJson = paramsJson,
+            )
         if (eligiblePausesMs.isEmpty()) {
             return listOf(
                 countMetric,
@@ -232,10 +237,11 @@ class DeterministicMetricsEngine(
         }
 
         val lowCoverage = speechMs < MIN_COMPARABLE_SPEECH_MS || wordCount < MIN_COMPARABLE_WORDS
-        val coverage = minOf(
-            (speechMs.toDouble() / MIN_COMPARABLE_SPEECH_MS.toDouble()).coerceIn(0.0, 1.0),
-            (wordCount.toDouble() / MIN_COMPARABLE_WORDS.toDouble()).coerceIn(0.0, 1.0),
-        )
+        val coverage =
+            minOf(
+                (speechMs.toDouble() / MIN_COMPARABLE_SPEECH_MS.toDouble()).coerceIn(0.0, 1.0),
+                (wordCount.toDouble() / MIN_COMPARABLE_WORDS.toDouble()).coerceIn(0.0, 1.0),
+            )
         val lowCoverageReason = if (lowCoverage) REASON_LOW_COVERAGE else null
         val isTranscriptUserEdited = transcript.origin == TranscriptOrigin.USER_EDITED
 
@@ -282,16 +288,18 @@ class DeterministicMetricsEngine(
 
         // M05 — Candidatos / revisados de muletas
         val existingFillers = input.existingFillers
-        val fillers = existingFillers
-            ?: fillerDetector.detect(
-                sessionId = input.sessionId,
-                transcriptId = "${input.sessionId}-transcript",
-                tokens = tokens,
-            )
+        val fillers =
+            existingFillers
+                ?: fillerDetector.detect(
+                    sessionId = input.sessionId,
+                    transcriptId = "${input.sessionId}-transcript",
+                    tokens = tokens,
+                )
 
-        val userReviewed = existingFillers != null && (
-            isTranscriptUserEdited ||
-                existingFillers.any { it.state != FillerState.CANDIDATE || it.source == FillerSource.USER }
+        val userReviewed =
+            existingFillers != null && (
+                isTranscriptUserEdited ||
+                    existingFillers.any { it.state != FillerState.CANDIDATE || it.source == FillerSource.USER }
             )
         val fillerState = if (userReviewed) MetricState.USER_EDITED else MetricState.ESTIMATED
 
@@ -350,33 +358,35 @@ class DeterministicMetricsEngine(
         version: String,
         paramsJson: String,
     ): List<MetricResult> {
-        val rmsMetric = if (input.audioQuality.rmsDbfs != null) {
-            MetricResult(
-                key = MetricKey.RMS_DBFS,
-                value = input.audioQuality.rmsDbfs,
-                unit = "dBFS",
-                coverage = 1.0,
-                state = MetricState.MEASURED,
-                algorithmVersion = version,
-                paramsJson = paramsJson,
-            )
-        } else {
-            unavailable(MetricKey.RMS_DBFS, "dBFS", "NO_AUDIO_LEVEL", version, paramsJson)
-        }
+        val rmsMetric =
+            if (input.audioQuality.rmsDbfs != null) {
+                MetricResult(
+                    key = MetricKey.RMS_DBFS,
+                    value = input.audioQuality.rmsDbfs,
+                    unit = "dBFS",
+                    coverage = 1.0,
+                    state = MetricState.MEASURED,
+                    algorithmVersion = version,
+                    paramsJson = paramsJson,
+                )
+            } else {
+                unavailable(MetricKey.RMS_DBFS, "dBFS", "NO_AUDIO_LEVEL", version, paramsJson)
+            }
 
-        val clippingMetric = if (input.audioQuality.rmsDbfs == null && input.audioQuality.sampleCount == 0L) {
-            unavailable(MetricKey.CLIPPING_RATIO, "ratio", REASON_NO_AUDIO_SAMPLES, version, paramsJson)
-        } else {
-            MetricResult(
-                key = MetricKey.CLIPPING_RATIO,
-                value = input.audioQuality.clippingRatio,
-                unit = "ratio",
-                coverage = 1.0,
-                state = MetricState.MEASURED,
-                algorithmVersion = version,
-                paramsJson = paramsJson,
-            )
-        }
+        val clippingMetric =
+            if (input.audioQuality.rmsDbfs == null && input.audioQuality.sampleCount == 0L) {
+                unavailable(MetricKey.CLIPPING_RATIO, "ratio", REASON_NO_AUDIO_SAMPLES, version, paramsJson)
+            } else {
+                MetricResult(
+                    key = MetricKey.CLIPPING_RATIO,
+                    value = input.audioQuality.clippingRatio,
+                    unit = "ratio",
+                    coverage = 1.0,
+                    state = MetricState.MEASURED,
+                    algorithmVersion = version,
+                    paramsJson = paramsJson,
+                )
+            }
 
         return listOf(rmsMetric, clippingMetric)
     }
@@ -418,16 +428,17 @@ class DeterministicMetricsEngine(
         reason: String,
         version: String,
         paramsJson: String,
-    ): MetricResult = MetricResult(
-        key = key,
-        value = null,
-        unit = unit,
-        coverage = 0.0,
-        state = MetricState.UNAVAILABLE,
-        reason = reason,
-        algorithmVersion = version,
-        paramsJson = paramsJson,
-    )
+    ): MetricResult =
+        MetricResult(
+            key = key,
+            value = null,
+            unit = unit,
+            coverage = 0.0,
+            state = MetricState.UNAVAILABLE,
+            reason = reason,
+            algorithmVersion = version,
+            paramsJson = paramsJson,
+        )
 
     companion object {
         const val ALGORITHM_VERSION = "1.0.0"
@@ -444,8 +455,7 @@ class DeterministicMetricsEngine(
         const val REASON_VAD_NOT_VALIDATED = "VAD_NOT_VALIDATED"
         const val REASON_NO_AUDIO_SAMPLES = "NO_AUDIO_SAMPLES"
 
-        private fun escapeJson(value: String): String =
-            value.replace("\\", "\\\\").replace("\"", "\\\"")
+        private fun escapeJson(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
         /**
          * Une intervalos sobrepostos ou adjacentes e faz clamp dentro de `[0, durationActiveMs]`.
@@ -457,11 +467,13 @@ class DeterministicMetricsEngine(
         ): List<Interval> {
             if (intervals.isEmpty() || durationActiveMs <= 0L) return emptyList()
 
-            val clamped = intervals.mapNotNull { interval ->
-                val start = interval.startMs.coerceIn(0L, durationActiveMs)
-                val end = interval.endMs.coerceIn(0L, durationActiveMs)
-                if (end > start) Interval(start, end) else null
-            }.sortedWith(compareBy<Interval> { it.startMs }.thenBy { it.endMs })
+            val clamped =
+                intervals
+                    .mapNotNull { interval ->
+                        val start = interval.startMs.coerceIn(0L, durationActiveMs)
+                        val end = interval.endMs.coerceIn(0L, durationActiveMs)
+                        if (end > start) Interval(start, end) else null
+                    }.sortedWith(compareBy<Interval> { it.startMs }.thenBy { it.endMs })
 
             if (clamped.isEmpty()) return emptyList()
 
@@ -522,7 +534,10 @@ class DeterministicMetricsEngine(
             return false
         }
 
-        internal fun percentile(sortedValues: List<Double>, p: Double): Double {
+        internal fun percentile(
+            sortedValues: List<Double>,
+            p: Double,
+        ): Double {
             require(sortedValues.isNotEmpty()) { "Lista vazia para cálculo de percentil" }
             if (sortedValues.size == 1) return sortedValues[0]
             val clampedP = p.coerceIn(0.0, 1.0)

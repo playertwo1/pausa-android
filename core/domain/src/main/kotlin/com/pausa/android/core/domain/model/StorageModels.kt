@@ -28,7 +28,9 @@ data class ModelManifest(
 )
 
 @Serializable
-enum class RetentionPolicy(val days: Int?) {
+enum class RetentionPolicy(
+    val days: Int?,
+) {
     DELETE_AFTER_REVIEW(null),
     HOURS_24(1),
     DAYS_7(7),

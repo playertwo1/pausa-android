@@ -17,7 +17,6 @@ import java.io.File
 import java.nio.ByteBuffer
 
 class EncryptedPcmFileStoreTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -35,10 +34,11 @@ class EncryptedPcmFileStoreTest {
         val samples = ShortArray(3500) { (it * 7 % 30000 - 15000).toShort() }
         val path = store.newRelativePath()
 
-        val written = store.write(path) { sink ->
-            sink.append(samples.copyOfRange(0, 1234))
-            sink.append(samples.copyOfRange(1234, 3500))
-        }
+        val written =
+            store.write(path) { sink ->
+                sink.append(samples.copyOfRange(0, 1234))
+                sink.append(samples.copyOfRange(1234, 3500))
+            }
 
         assertEquals(3500L, written.numSamples)
         assertTrue(written.sizeBytes > 0)

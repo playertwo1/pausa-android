@@ -80,21 +80,23 @@ fun HistoryScreen(
 ) {
     var pendingDelete by remember { mutableStateOf<HistoryItemUi?>(null) }
 
-    val filteredItems = remember(items, selectedPeriod, selectedMode, nowUtcMs) {
-        filterHistoryItems(
-            items = items,
-            periodFilter = selectedPeriod,
-            modeFilter = selectedMode,
-            nowUtcMs = nowUtcMs,
-        )
-    }
+    val filteredItems =
+        remember(items, selectedPeriod, selectedMode, nowUtcMs) {
+            filterHistoryItems(
+                items = items,
+                periodFilter = selectedPeriod,
+                modeFilter = selectedMode,
+                nowUtcMs = nowUtcMs,
+            )
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .safeDrawingPadding()
-            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .safeDrawingPadding()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
     ) {
         Spacer(modifier = Modifier.height(PausaSpacing.Lg))
 
@@ -109,9 +111,10 @@ fun HistoryScreen(
 
         // Filtros por período e modo
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -243,16 +246,17 @@ private fun HistoryFilterChip(
     val borderColor = if (isSelected) PausaColors.MintAccent.copy(alpha = 0.5f) else PausaColors.BorderSubtle
 
     Surface(
-        modifier = Modifier
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .semantics { selected = isSelected }
-            .then(
-                if (enabled) {
-                    Modifier.clickable(role = Role.Tab, onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
+        modifier =
+            Modifier
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .semantics { selected = isSelected }
+                .then(
+                    if (enabled) {
+                        Modifier.clickable(role = Role.Tab, onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                ),
         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
         color = containerColor,
         border = BorderStroke(PausaSpacing.BorderWidth, borderColor),
@@ -263,9 +267,10 @@ private fun HistoryFilterChip(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -285,23 +290,26 @@ private fun HistorySessionRow(
     val modeText = modeLabel(item.session.mode)
     val wpm = item.wpmGlobal
     val isAcoustic = wpm == null || item.isAcousticOnly
-    val metricLabel = if (isAcoustic) {
-        "Só acústico"
-    } else {
-        "${wpm.roundToInt()} WPM"
-    }
+    val metricLabel =
+        if (isAcoustic) {
+            "Só acústico"
+        } else {
+            "${wpm.roundToInt()} WPM"
+        }
 
-    val rowDescription = if (isAcoustic) {
-        "Sessão de $dateLabel, $modeText, duração $durationLabel, somente acústico. Toque para abrir o relatório."
-    } else {
-        "Sessão de $dateLabel, $modeText, duração $durationLabel, ${wpm.roundToInt()} palavras por minuto estimadas. Toque para abrir o relatório."
-    }
+    val rowDescription =
+        if (isAcoustic) {
+            "Sessão de $dateLabel, $modeText, duração $durationLabel, somente acústico. Toque para abrir o relatório."
+        } else {
+            "Sessão de $dateLabel, $modeText, duração $durationLabel, ${wpm.roundToInt()} palavras por minuto estimadas. Toque para abrir o relatório."
+        }
 
     PausaCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = rowDescription }
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = rowDescription }
+                .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -384,9 +392,10 @@ private fun EmptyHistoryState(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = PausaSpacing.Xl),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = PausaSpacing.Xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -415,39 +424,42 @@ private fun EmptyHistoryState(
 @Composable
 private fun HistoryScreenPreview() {
     val now = 1_766_500_000_000L
-    val sample = listOf(
-        HistoryItemUi(
-            session = Session(
-                id = "1",
-                createdAtUtcMs = now - 86_400_000L,
-                mode = SessionMode.FREE_SPEECH,
-                durationActiveMs = 180_000L,
-                status = SessionStatus.SAVED,
-                modelId = "whisper-base-q5",
-                metricsVersion = "1.0.0",
-                qualityState = QualityState.GOOD,
+    val sample =
+        listOf(
+            HistoryItemUi(
+                session =
+                    Session(
+                        id = "1",
+                        createdAtUtcMs = now - 86_400_000L,
+                        mode = SessionMode.FREE_SPEECH,
+                        durationActiveMs = 180_000L,
+                        status = SessionStatus.SAVED,
+                        modelId = "whisper-base-q5",
+                        metricsVersion = "1.0.0",
+                        qualityState = QualityState.GOOD,
+                    ),
+                wpmGlobal = 142.0,
+                pauseMedianMs = 950.0,
+                isAcousticOnly = false,
             ),
-            wpmGlobal = 142.0,
-            pauseMedianMs = 950.0,
-            isAcousticOnly = false,
-        ),
-        HistoryItemUi(
-            session = Session(
-                id = "2",
-                createdAtUtcMs = now - 3 * 86_400_000L,
-                mode = SessionMode.FREE_SPEECH,
-                durationActiveMs = 120_000L,
-                status = SessionStatus.SAVED,
-                modelId = null,
-                metricsVersion = "1.0.0",
-                qualityState = QualityState.GOOD,
+            HistoryItemUi(
+                session =
+                    Session(
+                        id = "2",
+                        createdAtUtcMs = now - 3 * 86_400_000L,
+                        mode = SessionMode.FREE_SPEECH,
+                        durationActiveMs = 120_000L,
+                        status = SessionStatus.SAVED,
+                        modelId = null,
+                        metricsVersion = "1.0.0",
+                        qualityState = QualityState.GOOD,
+                        isAcousticOnly = true,
+                    ),
+                wpmGlobal = null,
+                pauseMedianMs = 1_100.0,
                 isAcousticOnly = true,
             ),
-            wpmGlobal = null,
-            pauseMedianMs = 1_100.0,
-            isAcousticOnly = true,
-        ),
-    )
+        )
 
     PausaTheme {
         HistoryScreen(

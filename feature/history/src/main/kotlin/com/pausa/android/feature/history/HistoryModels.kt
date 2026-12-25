@@ -67,13 +67,14 @@ private data class SeriesGroupKey(
  * real das 3 primeiras sessões qualificadas em ordem cronológica (ou `null` se < 3).
  */
 fun buildEvolutionSeries(items: List<HistoryItemUi>): List<EvolutionSeries> {
-    val qualified = items.filter { item ->
-        val wpm = item.wpmGlobal
-        !item.isAcousticOnly &&
-            wpm != null &&
-            wpm.isFinite() &&
-            item.session.qualityState == QualityState.GOOD
-    }
+    val qualified =
+        items.filter { item ->
+            val wpm = item.wpmGlobal
+            !item.isAcousticOnly &&
+                wpm != null &&
+                wpm.isFinite() &&
+                item.session.qualityState == QualityState.GOOD
+        }
 
     if (qualified.isEmpty()) return emptyList()
 
@@ -84,27 +85,29 @@ fun buildEvolutionSeries(items: List<HistoryItemUi>): List<EvolutionSeries> {
                 modelId = item.session.modelId,
                 metricsVersion = item.session.metricsVersion,
             )
-        }
-        .entries
+        }.entries
         .map { (groupKey, groupItems) ->
-            val sortedItems = groupItems.sortedWith(
-                compareBy<HistoryItemUi>({ it.session.createdAtUtcMs }, { it.session.id }),
-            )
-            val points = sortedItems.map { item ->
-                EvolutionPoint(
-                    sessionId = item.session.id,
-                    createdAtUtcMs = item.session.createdAtUtcMs,
-                    wpmGlobal = requireNotNull(item.wpmGlobal),
-                    modelId = item.session.modelId,
-                    metricsVersion = item.session.metricsVersion,
+            val sortedItems =
+                groupItems.sortedWith(
+                    compareBy<HistoryItemUi>({ it.session.createdAtUtcMs }, { it.session.id }),
                 )
-            }
+            val points =
+                sortedItems.map { item ->
+                    EvolutionPoint(
+                        sessionId = item.session.id,
+                        createdAtUtcMs = item.session.createdAtUtcMs,
+                        wpmGlobal = requireNotNull(item.wpmGlobal),
+                        modelId = item.session.modelId,
+                        metricsVersion = item.session.metricsVersion,
+                    )
+                }
 
-            val baselineMedianWpm = if (points.size >= MIN_BASELINE_SESSIONS) {
-                medianOf(points.take(MIN_BASELINE_SESSIONS).map { it.wpmGlobal })
-            } else {
-                null
-            }
+            val baselineMedianWpm =
+                if (points.size >= MIN_BASELINE_SESSIONS) {
+                    medianOf(points.take(MIN_BASELINE_SESSIONS).map { it.wpmGlobal })
+                } else {
+                    null
+                }
 
             val modelLabel = groupKey.modelId ?: "sem modelo"
             val modeText = modeLabel(groupKey.mode)
@@ -116,8 +119,7 @@ fun buildEvolutionSeries(items: List<HistoryItemUi>): List<EvolutionSeries> {
                 points = points,
                 baselineMedianWpm = baselineMedianWpm,
             )
-        }
-        .sortedWith(
+        }.sortedWith(
             compareByDescending<EvolutionSeries> { it.points.maxOfOrNull(EvolutionPoint::createdAtUtcMs) ?: 0L }
                 .thenBy { it.label },
         )
@@ -132,16 +134,16 @@ fun filterHistoryItems(
     modeFilter: SessionMode = SessionMode.FREE_SPEECH,
     nowUtcMs: Long = System.currentTimeMillis(),
 ): List<HistoryItemUi> {
-    val minUtcMs = periodFilter.days?.let { days ->
-        nowUtcMs - days * MILLIS_PER_DAY
-    }
+    val minUtcMs =
+        periodFilter.days?.let { days ->
+            nowUtcMs - days * MILLIS_PER_DAY
+        }
 
     return items
         .filter { item ->
             item.session.mode == modeFilter &&
                 (minUtcMs == null || item.session.createdAtUtcMs >= minUtcMs)
-        }
-        .sortedWith(
+        }.sortedWith(
             compareByDescending<HistoryItemUi> { it.session.createdAtUtcMs }
                 .thenByDescending { it.session.id },
         )
@@ -157,9 +159,10 @@ private fun medianOf(values: List<Double>): Double {
     }
 }
 
-internal fun modeLabel(mode: SessionMode): String = when (mode) {
-    SessionMode.FREE_SPEECH -> "Fala livre"
-}
+internal fun modeLabel(mode: SessionMode): String =
+    when (mode) {
+        SessionMode.FREE_SPEECH -> "Fala livre"
+    }
 
 internal fun formatDurationMmSs(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
@@ -172,9 +175,11 @@ internal fun formatHistoryDate(
     utcMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
-    val formatted = Instant.ofEpochMilli(utcMs)
-        .atZone(zoneId)
-        .format(shortDateFormatter)
+    val formatted =
+        Instant
+            .ofEpochMilli(utcMs)
+            .atZone(zoneId)
+            .format(shortDateFormatter)
     return formatted.replace(".", "")
 }
 

@@ -23,7 +23,6 @@ class PcmAudioPlayer(
     private val playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val marginMs: Long = DEFAULT_MARGIN_MS,
 ) : AudioPlayer {
-
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
@@ -35,7 +34,11 @@ class PcmAudioPlayer(
     @Volatile
     private var activeTrack: AudioTrack? = null
 
-    override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
+    override suspend fun playRange(
+        audio: AudioHandle,
+        startMs: Long,
+        endMs: Long,
+    ) {
         stop()
         stopRequested.set(false)
 
@@ -50,40 +53,47 @@ class PcmAudioPlayer(
             val clampedStartMs = (startMs - marginMs).coerceIn(0L, totalDurationMs)
             val clampedEndMs = (endMs + marginMs).coerceIn(clampedStartMs, totalDurationMs)
 
-            val startByte = msToAlignedByteOffset(clampedStartMs, audio.sampleRate, bytesPerFrame)
-                .coerceIn(0, pcmBytes.size)
-            val endByte = msToAlignedByteOffset(clampedEndMs, audio.sampleRate, bytesPerFrame)
-                .coerceIn(startByte, pcmBytes.size)
+            val startByte =
+                msToAlignedByteOffset(clampedStartMs, audio.sampleRate, bytesPerFrame)
+                    .coerceIn(0, pcmBytes.size)
+            val endByte =
+                msToAlignedByteOffset(clampedEndMs, audio.sampleRate, bytesPerFrame)
+                    .coerceIn(startByte, pcmBytes.size)
             if (endByte <= startByte) return@withContext
 
-            val channelMask = if (audio.channels <= 1) {
-                AudioFormat.CHANNEL_OUT_MONO
-            } else {
-                AudioFormat.CHANNEL_OUT_STEREO
-            }
-            val minBufferSize = AudioTrack.getMinBufferSize(
-                audio.sampleRate,
-                channelMask,
-                AudioFormat.ENCODING_PCM_16BIT,
-            ).coerceAtLeast(bytesPerFrame * CHUNK_FRAMES)
+            val channelMask =
+                if (audio.channels <= 1) {
+                    AudioFormat.CHANNEL_OUT_MONO
+                } else {
+                    AudioFormat.CHANNEL_OUT_STEREO
+                }
+            val minBufferSize =
+                AudioTrack
+                    .getMinBufferSize(
+                        audio.sampleRate,
+                        channelMask,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    ).coerceAtLeast(bytesPerFrame * CHUNK_FRAMES)
 
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(audio.sampleRate)
-                        .setChannelMask(channelMask)
-                        .build(),
-                )
-                .setBufferSizeInBytes(minBufferSize)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+            val track =
+                AudioTrack
+                    .Builder()
+                    .setAudioAttributes(
+                        AudioAttributes
+                            .Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build(),
+                    ).setAudioFormat(
+                        AudioFormat
+                            .Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(audio.sampleRate)
+                            .setChannelMask(channelMask)
+                            .build(),
+                    ).setBufferSizeInBytes(minBufferSize)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
 
             activeTrack = track
             _isPlaying.value = true
@@ -156,7 +166,11 @@ class PcmAudioPlayer(
         }
     }
 
-    private fun msToAlignedByteOffset(timeMs: Long, sampleRate: Int, bytesPerFrame: Int): Int {
+    private fun msToAlignedByteOffset(
+        timeMs: Long,
+        sampleRate: Int,
+        bytesPerFrame: Int,
+    ): Int {
         val frameIndex = (timeMs * sampleRate.toLong()) / 1_000L
         return (frameIndex * bytesPerFrame.toLong()).toInt()
     }

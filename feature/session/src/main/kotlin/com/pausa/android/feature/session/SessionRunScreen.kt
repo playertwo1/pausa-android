@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -72,11 +71,12 @@ fun SessionRunScreen(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
     ) {
         val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
@@ -125,9 +125,10 @@ private fun CountdownContent(
 
     if (isLandscape) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
         ) {
@@ -179,9 +180,10 @@ private fun CountdownContent(
         }
     } else {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -197,9 +199,10 @@ private fun CountdownContent(
             )
 
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 if (uiState.metronomeEnabled) {
@@ -240,17 +243,19 @@ private fun RecordingContent(
 
     if (isLandscape) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -274,18 +279,20 @@ private fun RecordingContent(
             }
 
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
             ) {
                 if (uiState.amplitudes.isNotEmpty()) {
                     PausaWaveformBars(
                         amplitudes = uiState.amplitudes,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
                     )
                 }
                 if (uiState.metronomeEnabled) {
@@ -310,16 +317,18 @@ private fun RecordingContent(
         }
     } else {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
             ) {
@@ -351,9 +360,10 @@ private fun RecordingContent(
                 if (uiState.amplitudes.isNotEmpty()) {
                     PausaWaveformBars(
                         amplitudes = uiState.amplitudes,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
                     )
                 }
 
@@ -399,10 +409,11 @@ private fun RecordingStatusHeader(uiState: SessionRunUiState) {
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
         ) {
             Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(PausaColors.CoralError),
+                modifier =
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(PausaColors.CoralError),
             )
             Text(
                 text = "Gravando",
@@ -445,29 +456,33 @@ private fun PausedContent(
 ) {
     val formattedTime = formatTimer(uiState.remainingMs)
     val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
-    val pulseLabel = if (uiState.metronomeEnabled) {
-        "Fala livre · pulso visual ligado"
-    } else {
-        "Fala livre · pulso visual desligado"
-    }
-    val subtitle = if (uiState.isAcousticOnly) {
-        "$pulseLabel · só acústico"
-    } else {
-        pulseLabel
-    }
+    val pulseLabel =
+        if (uiState.metronomeEnabled) {
+            "Fala livre · pulso visual ligado"
+        } else {
+            "Fala livre · pulso visual desligado"
+        }
+    val subtitle =
+        if (uiState.isAcousticOnly) {
+            "$pulseLabel · só acústico"
+        } else {
+            pulseLabel
+        }
 
     if (isLandscape) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
@@ -485,9 +500,10 @@ private fun PausedContent(
                 )
             }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
             ) {
@@ -509,16 +525,18 @@ private fun PausedContent(
         }
     } else {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
             ) {
@@ -648,9 +666,10 @@ private fun SessionTimerBlock(
 ) {
     // Sem liveRegion: leitura acessível sob demanda no TalkBack, sem anúncio a cada segundo (SPEC §7.4).
     Column(
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "Tempo $caption: $formattedTime"
-        },
+        modifier =
+            Modifier.semantics(mergeDescendants = true) {
+                contentDescription = "Tempo $caption: $formattedTime"
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -673,19 +692,21 @@ private fun TransitionalContent(
     onStop: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = when (uiState.state) {
-                SessionState.PREPARING -> "Preparando microfone…"
-                SessionState.FINALIZING -> "Finalizando gravação…"
-                SessionState.ANALYZING -> "Analisando áudio…"
-                else -> "Aguarde…"
-            },
+            text =
+                when (uiState.state) {
+                    SessionState.PREPARING -> "Preparando microfone…"
+                    SessionState.FINALIZING -> "Finalizando gravação…"
+                    SessionState.ANALYZING -> "Analisando áudio…"
+                    else -> "Aguarde…"
+                },
             style = MaterialTheme.typography.titleLarge,
             color = PausaColors.TextPrimary,
         )
@@ -703,15 +724,16 @@ private fun TransitionalContent(
 private fun SessionRunRecordingPreview() {
     PausaTheme {
         SessionRunScreen(
-            uiState = SessionRunUiState(
-                state = SessionState.RECORDING,
-                elapsedActiveMs = 78_000L,
-                durationLimitSec = 180,
-                amplitudes = listOf(0.2f, 0.45f, 0.7f, 0.35f, 0.85f, 0.5f, 0.3f, 0.65f, 0.4f),
-                metronomeEnabled = true,
-                metronomeBpm = 45,
-                microphoneActive = true,
-            ),
+            uiState =
+                SessionRunUiState(
+                    state = SessionState.RECORDING,
+                    elapsedActiveMs = 78_000L,
+                    durationLimitSec = 180,
+                    amplitudes = listOf(0.2f, 0.45f, 0.7f, 0.35f, 0.85f, 0.5f, 0.3f, 0.65f, 0.4f),
+                    metronomeEnabled = true,
+                    metronomeBpm = 45,
+                    microphoneActive = true,
+                ),
             onCancelCountdown = {},
             onPause = {},
             onResume = {},
@@ -725,14 +747,15 @@ private fun SessionRunRecordingPreview() {
 private fun SessionRunPausedPreview() {
     PausaTheme {
         SessionRunScreen(
-            uiState = SessionRunUiState(
-                state = SessionState.USER_PAUSED,
-                elapsedActiveMs = 78_000L,
-                durationLimitSec = 180,
-                metronomeEnabled = true,
-                metronomeBpm = 45,
-                microphoneActive = false,
-            ),
+            uiState =
+                SessionRunUiState(
+                    state = SessionState.USER_PAUSED,
+                    elapsedActiveMs = 78_000L,
+                    durationLimitSec = 180,
+                    metronomeEnabled = true,
+                    metronomeBpm = 45,
+                    microphoneActive = false,
+                ),
             onCancelCountdown = {},
             onPause = {},
             onResume = {},

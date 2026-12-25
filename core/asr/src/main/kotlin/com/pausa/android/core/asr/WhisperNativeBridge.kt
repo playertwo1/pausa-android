@@ -8,14 +8,18 @@ package com.pausa.android.core.asr
 object WhisperNativeBridge {
     const val NATIVE_LIBRARY_NAME: String = "pausa_whisper"
 
-    val isNativeLibraryLoaded: Boolean = try {
-        System.loadLibrary(NATIVE_LIBRARY_NAME)
-        true
-    } catch (_: UnsatisfiedLinkError) {
-        false
-    }
+    val isNativeLibraryLoaded: Boolean =
+        try {
+            System.loadLibrary(NATIVE_LIBRARY_NAME)
+            true
+        } catch (_: UnsatisfiedLinkError) {
+            false
+        }
 
-    external fun nativeInit(modelPath: String, numThreads: Int): Long
+    external fun nativeInit(
+        modelPath: String,
+        numThreads: Int,
+    ): Long
 
     external fun nativeTranscribe(
         handle: Long,

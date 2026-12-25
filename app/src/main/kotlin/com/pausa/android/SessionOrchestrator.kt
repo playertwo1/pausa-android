@@ -48,7 +48,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.Clock
 import java.util.UUID
 
@@ -163,23 +162,24 @@ class SessionOrchestrator(
 
     private fun startDurationTickerIfNeeded() {
         if (activeTickerJob?.isActive == true) return
-        activeTickerJob = scope.launch {
-            while (sessionController.snapshot.value.state == SessionState.RECORDING) {
-                val activeMs = sessionController.refreshActiveDuration()
-                val snap = sessionController.snapshot.value
-                val limitMs = snap.durationLimitSec.toLong() * 1_000L
-                if (limitMs > 0L &&
-                    activeMs >= limitMs &&
-                    snap.sessionId != null &&
-                    autoStopTriggeredForSessionId != snap.sessionId
-                ) {
-                    autoStopTriggeredForSessionId = snap.sessionId
-                    stopAndAnalyze()
-                    break
+        activeTickerJob =
+            scope.launch {
+                while (sessionController.snapshot.value.state == SessionState.RECORDING) {
+                    val activeMs = sessionController.refreshActiveDuration()
+                    val snap = sessionController.snapshot.value
+                    val limitMs = snap.durationLimitSec.toLong() * 1_000L
+                    if (limitMs > 0L &&
+                        activeMs >= limitMs &&
+                        snap.sessionId != null &&
+                        autoStopTriggeredForSessionId != snap.sessionId
+                    ) {
+                        autoStopTriggeredForSessionId = snap.sessionId
+                        stopAndAnalyze()
+                        break
+                    }
+                    delay(DURATION_TICK_MS)
                 }
-                delay(DURATION_TICK_MS)
             }
-        }
     }
 
     private fun stopDurationTicker() {
@@ -260,80 +260,85 @@ class SessionOrchestrator(
 
     fun stopAndAnalyze() {
         if (activeAnalysisJob?.isActive == true) return
-        activeAnalysisJob = scope.launch {
-            try {
-                val state = sessionController.snapshot.value.state
-                if (state != SessionState.RECORDING && state != SessionState.USER_PAUSED) return@launch
-                val result = sessionController.stopAndFinalize()
-                sessionController.markAnalyzing()
-                val sessionId = analyzeCapture(result, forceAcousticOnly = false)
-                sessionController.markReview()
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                _analysisState.update {
-                    it.copy(
-                        isRunning = false,
-                        errorMessage = t.message ?: "Não foi possível analisar esta sessão.",
-                    )
-                }
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise local")
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val state = sessionController.snapshot.value.state
+                    if (state != SessionState.RECORDING && state != SessionState.USER_PAUSED) return@launch
+                    val result = sessionController.stopAndFinalize()
+                    sessionController.markAnalyzing()
+                    val sessionId = analyzeCapture(result, forceAcousticOnly = false)
+                    sessionController.markReview()
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    _analysisState.update {
+                        it.copy(
+                            isRunning = false,
+                            errorMessage = t.message ?: "Não foi possível analisar esta sessão.",
+                        )
+                    }
+                    runCatching {
+                        sessionController.markFailed(t.message ?: "Falha na análise local")
+                    }
                 }
             }
-        }
     }
 
     fun analyzePartialInterrupted() {
         if (activeAnalysisJob?.isActive == true) return
-        activeAnalysisJob = scope.launch {
-            try {
-                val pending = sessionController.getPendingCaptureResult() ?: run {
-                    sessionController.resetToIdle()
-                    return@launch
-                }
-                if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
-                    sessionController.markAnalyzing()
-                }
-                val sessionId = analyzeCapture(
-                    result = pending,
-                    forceAcousticOnly = false,
-                    sessionStatus = SessionStatus.INTERRUPTED,
-                )
-                sessionController.markReview()
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                _analysisState.update {
-                    it.copy(
-                        isRunning = false,
-                        errorMessage = t.message ?: "Não foi possível analisar o trecho.",
-                    )
-                }
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise do trecho")
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val pending =
+                        sessionController.getPendingCaptureResult() ?: run {
+                            sessionController.resetToIdle()
+                            return@launch
+                        }
+                    if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
+                        sessionController.markAnalyzing()
+                    }
+                    val sessionId =
+                        analyzeCapture(
+                            result = pending,
+                            forceAcousticOnly = false,
+                            sessionStatus = SessionStatus.INTERRUPTED,
+                        )
+                    sessionController.markReview()
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    _analysisState.update {
+                        it.copy(
+                            isRunning = false,
+                            errorMessage = t.message ?: "Não foi possível analisar o trecho.",
+                        )
+                    }
+                    runCatching {
+                        sessionController.markFailed(t.message ?: "Falha na análise do trecho")
+                    }
                 }
             }
-        }
     }
 
     fun switchToAcousticOnlyDuringAnalysis() {
         activeRecognizer?.cancel()
         val pending = sessionController.getPendingCaptureResult() ?: return
         activeAnalysisJob?.cancel()
-        activeAnalysisJob = scope.launch {
-            try {
-                val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
-                if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
-                    sessionController.markReview()
+        activeAnalysisJob =
+            scope.launch {
+                try {
+                    val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
+                    if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
+                        sessionController.markReview()
+                    }
+                    onSessionAnalyzed(sessionId)
+                } catch (ce: CancellationException) {
+                    throw ce
                 }
-                onSessionAnalyzed(sessionId)
-            } catch (ce: CancellationException) {
-                throw ce
             }
-        }
     }
 
     fun discardCurrentSession() {
@@ -466,160 +471,172 @@ class SessionOrchestrator(
         result: SessionCaptureResult,
         forceAcousticOnly: Boolean = false,
         sessionStatus: SessionStatus = SessionStatus.SAVED,
-    ): String = withContext(ioDispatcher) {
-        _analysisState.value = AnalysisUiState(
-            isRunning = true,
-            progress = null,
-            activeStage = ProcessingStage.AUDIO_CAPTURED,
-            statusMessage = ProcessingStage.AUDIO_CAPTURED.label,
-        )
+    ): String =
+        withContext(ioDispatcher) {
+            _analysisState.value =
+                AnalysisUiState(
+                    isRunning = true,
+                    progress = null,
+                    activeStage = ProcessingStage.AUDIO_CAPTURED,
+                    statusMessage = ProcessingStage.AUDIO_CAPTURED.label,
+                )
 
-        val prefs = preferencesRepository.observe().first()
-        val manifests = modelRepository.observeManifests().first()
-        val installedActiveModel = prefs.activeModelId?.let { activeId ->
-            manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
-        }
+            val prefs = preferencesRepository.observe().first()
+            val manifests = modelRepository.observeManifests().first()
+            val installedActiveModel =
+                prefs.activeModelId?.let { activeId ->
+                    manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
+                }
 
-        val audioAsset = persistAudioIfAvailable(result)
-        val audioHandle = audioAsset?.let {
-            AudioHandle(
-                assetId = it.id,
-                path = it.privateRelativePath,
-                sampleRate = it.sampleRate,
-                channels = it.channels,
-                numSamples = it.numSamples,
-                encrypted = it.encrypted,
-            )
-        }
+            val audioAsset = persistAudioIfAvailable(result)
+            val audioHandle =
+                audioAsset?.let {
+                    AudioHandle(
+                        assetId = it.id,
+                        path = it.privateRelativePath,
+                        sampleRate = it.sampleRate,
+                        channels = it.channels,
+                        numSamples = it.numSamples,
+                        encrypted = it.encrypted,
+                    )
+                }
 
-        _analysisState.update {
-            it.copy(
-                activeStage = ProcessingStage.PAUSES_DETECTED,
-                statusMessage = ProcessingStage.PAUSES_DETECTED.label,
-            )
-        }
-
-        // Condição 2 da Auditoria (AC06): não chamar ASR em silêncio ou ruído extremo.
-        val shouldSkipAsr = forceAcousticOnly ||
-            result.audioQuality.isSilent ||
-            result.audioQuality.isNoisy ||
-            result.audioQuality.qualityState == QualityState.SILENT ||
-            result.audioQuality.qualityState == QualityState.NOISY
-
-        var transcript: Transcript? = null
-        var usedModelId: String? = null
-
-        if (!shouldSkipAsr && installedActiveModel != null && audioHandle != null) {
             _analysisState.update {
                 it.copy(
-                    activeStage = ProcessingStage.TRANSCRIBING,
-                    statusMessage = ProcessingStage.TRANSCRIBING.label,
-                    progress = 0f,
+                    activeStage = ProcessingStage.PAUSES_DETECTED,
+                    statusMessage = ProcessingStage.PAUSES_DETECTED.label,
                 )
             }
-            val recognizer = speechRecognizerFactory(installedActiveModel.id, result.speechIntervals)
-            activeRecognizer = recognizer
-            try {
-                transcript = recognizer.transcribe(
-                    audio = audioHandle,
-                    language = "pt",
-                    onProgress = { progress ->
-                        _analysisState.update { state -> state.copy(progress = progress) }
-                    },
-                )
-                usedModelId = installedActiveModel.id
-            } catch (_: AsrUnavailableException) {
-                transcript = null
-                usedModelId = null
-            } catch (_: ModelVerificationException) {
-                transcript = null
-                usedModelId = null
-            } finally {
-                activeRecognizer = null
+
+            // Condição 2 da Auditoria (AC06): não chamar ASR em silêncio ou ruído extremo.
+            val shouldSkipAsr =
+                forceAcousticOnly ||
+                    result.audioQuality.isSilent ||
+                    result.audioQuality.isNoisy ||
+                    result.audioQuality.qualityState == QualityState.SILENT ||
+                    result.audioQuality.qualityState == QualityState.NOISY
+
+            var transcript: Transcript? = null
+            var usedModelId: String? = null
+
+            if (!shouldSkipAsr && installedActiveModel != null && audioHandle != null) {
+                _analysisState.update {
+                    it.copy(
+                        activeStage = ProcessingStage.TRANSCRIBING,
+                        statusMessage = ProcessingStage.TRANSCRIBING.label,
+                        progress = 0f,
+                    )
+                }
+                val recognizer = speechRecognizerFactory(installedActiveModel.id, result.speechIntervals)
+                activeRecognizer = recognizer
+                try {
+                    transcript =
+                        recognizer.transcribe(
+                            audio = audioHandle,
+                            language = "pt",
+                            onProgress = { progress ->
+                                _analysisState.update { state -> state.copy(progress = progress) }
+                            },
+                        )
+                    usedModelId = installedActiveModel.id
+                } catch (_: AsrUnavailableException) {
+                    transcript = null
+                    usedModelId = null
+                } catch (_: ModelVerificationException) {
+                    transcript = null
+                    usedModelId = null
+                } finally {
+                    activeRecognizer = null
+                }
             }
-        }
 
-        val isAcousticOnly = transcript == null
-        val report = metricsEngine.analyze(
-            AnalysisInput(
-                sessionId = result.sessionId,
-                durationActiveMs = result.durationActiveMs,
-                speechIntervals = result.speechIntervals,
-                captureSegments = result.segments,
-                transcript = transcript,
-                audioQuality = result.audioQuality,
-            ),
-        )
-        val tip = coach.suggest(report = report, goal = null)
-        val nowMs = clock.millis()
+            val isAcousticOnly = transcript == null
+            val report =
+                metricsEngine.analyze(
+                    AnalysisInput(
+                        sessionId = result.sessionId,
+                        durationActiveMs = result.durationActiveMs,
+                        speechIntervals = result.speechIntervals,
+                        captureSegments = result.segments,
+                        transcript = transcript,
+                        audioQuality = result.audioQuality,
+                    ),
+                )
+            val tip = coach.suggest(report = report, goal = null)
+            val nowMs = clock.millis()
 
-        val shouldPersistTranscript = transcript != null && prefs.saveTranscriptByDefault
-        val transcriptRevision = if (shouldPersistTranscript) {
-            val revisionId = idFactory()
-            TranscriptRevision(
-                id = revisionId,
-                sessionId = result.sessionId,
-                revision = 1,
-                origin = transcript!!.origin,
-                rawText = transcript.rawText,
-                modelId = usedModelId,
-                createdAtUtcMs = nowMs,
-                words = transcript.words,
+            val shouldPersistTranscript = transcript != null && prefs.saveTranscriptByDefault
+            val transcriptRevision =
+                if (shouldPersistTranscript) {
+                    val revisionId = idFactory()
+                    TranscriptRevision(
+                        id = revisionId,
+                        sessionId = result.sessionId,
+                        revision = 1,
+                        origin = transcript!!.origin,
+                        rawText = transcript.rawText,
+                        modelId = usedModelId,
+                        createdAtUtcMs = nowMs,
+                        words = transcript.words,
+                    )
+                } else {
+                    null
+                }
+
+            // Nunca passa fillers órfãos ao commit quando a transcrição não é persistida.
+            val normalizedFillers =
+                if (transcriptRevision != null) {
+                    report.fillers.map { it.copy(transcriptId = transcriptRevision.id) }
+                } else {
+                    emptyList()
+                }
+
+            val finalReport =
+                report.copy(
+                    fillers = normalizedFillers,
+                    tip = tip?.copy(createdAtUtcMs = nowMs),
+                )
+
+            val retentionUntilUtcMs = RetentionCalculator.retentionUntilUtcMs(prefs.retentionPolicy, nowMs)
+            val session =
+                Session(
+                    id = result.sessionId,
+                    createdAtUtcMs = nowMs,
+                    mode = SessionMode.FREE_SPEECH,
+                    topic = result.topic,
+                    goalId = result.goalId,
+                    durationActiveMs = result.durationActiveMs,
+                    speechMs = finalReport.speechMs,
+                    status = sessionStatus,
+                    language = "pt-BR",
+                    modelId = usedModelId,
+                    metricsVersion = finalReport.metricsVersion,
+                    qualityState = finalReport.qualityState,
+                    audioId = audioAsset?.id,
+                    revision = 1,
+                    retentionUntilUtcMs = retentionUntilUtcMs,
+                    isAcousticOnly = isAcousticOnly,
+                )
+
+            sessionRepository.commit(
+                session = session,
+                report = finalReport,
+                transcript = transcriptRevision,
+                segments = result.segments,
+                audioAsset = audioAsset,
             )
-        } else {
-            null
+
+            pcmBuffer.clear()
+            _analysisState.value =
+                AnalysisUiState(
+                    isRunning = false,
+                    progress = 1f,
+                    activeStage = ProcessingStage.TRANSCRIBING,
+                    statusMessage = "Análise concluída",
+                    lastReportSessionId = result.sessionId,
+                )
+            result.sessionId
         }
-
-        // Nunca passa fillers órfãos ao commit quando a transcrição não é persistida.
-        val normalizedFillers = if (transcriptRevision != null) {
-            report.fillers.map { it.copy(transcriptId = transcriptRevision.id) }
-        } else {
-            emptyList()
-        }
-
-        val finalReport = report.copy(
-            fillers = normalizedFillers,
-            tip = tip?.copy(createdAtUtcMs = nowMs),
-        )
-
-        val retentionUntilUtcMs = RetentionCalculator.retentionUntilUtcMs(prefs.retentionPolicy, nowMs)
-        val session = Session(
-            id = result.sessionId,
-            createdAtUtcMs = nowMs,
-            mode = SessionMode.FREE_SPEECH,
-            topic = result.topic,
-            goalId = result.goalId,
-            durationActiveMs = result.durationActiveMs,
-            speechMs = finalReport.speechMs,
-            status = sessionStatus,
-            language = "pt-BR",
-            modelId = usedModelId,
-            metricsVersion = finalReport.metricsVersion,
-            qualityState = finalReport.qualityState,
-            audioId = audioAsset?.id,
-            revision = 1,
-            retentionUntilUtcMs = retentionUntilUtcMs,
-            isAcousticOnly = isAcousticOnly,
-        )
-
-        sessionRepository.commit(
-            session = session,
-            report = finalReport,
-            transcript = transcriptRevision,
-            segments = result.segments,
-            audioAsset = audioAsset,
-        )
-
-        pcmBuffer.clear()
-        _analysisState.value = AnalysisUiState(
-            isRunning = false,
-            progress = 1f,
-            activeStage = ProcessingStage.TRANSCRIBING,
-            statusMessage = "Análise concluída",
-            lastReportSessionId = result.sessionId,
-        )
-        result.sessionId
-    }
 
     /**
      * Salva nova revisão editada pelo usuário e recalcula métricas (AC07).
@@ -631,77 +648,86 @@ class SessionOrchestrator(
         sessionId: String,
         editedText: String,
         updatedFillers: List<FillerEvent>,
-    ): Unit = withContext(ioDispatcher) {
-        val detail = sessionRepository.observe(sessionId).first() ?: return@withContext
-        val rmsMetric = detail.metrics.firstOrNull { it.key == MetricKey.RMS_DBFS }
-        val clippingMetric = detail.metrics.firstOrNull { it.key == MetricKey.CLIPPING_RATIO }
+    ): Unit =
+        withContext(ioDispatcher) {
+            val detail = sessionRepository.observe(sessionId).first() ?: return@withContext
+            val rmsMetric = detail.metrics.firstOrNull { it.key == MetricKey.RMS_DBFS }
+            val clippingMetric = detail.metrics.firstOrNull { it.key == MetricKey.CLIPPING_RATIO }
 
-        val preservedQualityState = detail.session.qualityState
-        val preservedIsNoisy = preservedQualityState == QualityState.NOISY
-        val preservedIsSilent = preservedQualityState == QualityState.SILENT
+            val preservedQualityState = detail.session.qualityState
+            val preservedIsNoisy = preservedQualityState == QualityState.NOISY
+            val preservedIsSilent = preservedQualityState == QualityState.SILENT
 
-        val audioQuality = AudioQualityMetrics(
-            rmsDbfs = rmsMetric?.value,
-            clippingRatio = clippingMetric?.value ?: 0.0,
-            droppedFrames = 0,
-            isSilent = preservedIsSilent,
-            isNoisy = preservedIsNoisy,
-            qualityState = preservedQualityState,
-        )
+            val audioQuality =
+                AudioQualityMetrics(
+                    rmsDbfs = rmsMetric?.value,
+                    clippingRatio = clippingMetric?.value ?: 0.0,
+                    droppedFrames = 0,
+                    isSilent = preservedIsSilent,
+                    isNoisy = preservedIsNoisy,
+                    qualityState = preservedQualityState,
+                )
 
-        val editedTranscript = Transcript(
-            rawText = editedText,
-            words = emptyList(),
-            language = "pt",
-            modelId = detail.session.modelId.orEmpty(),
-            origin = TranscriptOrigin.USER_EDITED,
-        )
+            val editedTranscript =
+                Transcript(
+                    rawText = editedText,
+                    words = emptyList(),
+                    language = "pt",
+                    modelId = detail.session.modelId.orEmpty(),
+                    origin = TranscriptOrigin.USER_EDITED,
+                )
 
-        val recalculated = metricsEngine.analyze(
-            AnalysisInput(
+            val recalculated =
+                metricsEngine.analyze(
+                    AnalysisInput(
+                        sessionId = sessionId,
+                        durationActiveMs = detail.session.durationActiveMs,
+                        speechIntervals = detail.speechIntervals,
+                        captureSegments = detail.segments,
+                        transcript = editedTranscript,
+                        existingFillers = updatedFillers,
+                        audioQuality = audioQuality,
+                    ),
+                )
+            // Sessões NOISY são persistidas com speechIntervals vazio pelo motor; preservar NOISY
+            // impede que o recálculo degrade a sessão para SILENT.
+            val finalRecalculated =
+                if (preservedIsNoisy) {
+                    recalculated.copy(
+                        qualityState = QualityState.NOISY,
+                        speechMs = 0L,
+                    )
+                } else {
+                    recalculated
+                }
+            val tip = coach.suggest(report = finalRecalculated, goal = null)
+            sessionRepository.updateTranscriptRevision(
                 sessionId = sessionId,
-                durationActiveMs = detail.session.durationActiveMs,
-                speechIntervals = detail.speechIntervals,
-                captureSegments = detail.segments,
-                transcript = editedTranscript,
-                existingFillers = updatedFillers,
-                audioQuality = audioQuality,
-            ),
-        )
-        // Sessões NOISY são persistidas com speechIntervals vazio pelo motor; preservar NOISY
-        // impede que o recálculo degrade a sessão para SILENT.
-        val finalRecalculated = if (preservedIsNoisy) {
-            recalculated.copy(
-                qualityState = QualityState.NOISY,
-                speechMs = 0L,
+                editedText = editedText,
+                fillers = updatedFillers,
+                recalculatedReport = finalRecalculated.copy(tip = tip?.copy(createdAtUtcMs = clock.millis())),
             )
-        } else {
-            recalculated
         }
-        val tip = coach.suggest(report = finalRecalculated, goal = null)
-        sessionRepository.updateTranscriptRevision(
-            sessionId = sessionId,
-            editedText = editedText,
-            fillers = updatedFillers,
-            recalculatedReport = finalRecalculated.copy(tip = tip?.copy(createdAtUtcMs = clock.millis())),
-        )
-    }
 
-    fun togglePlayRange(detail: SessionDetail, window: PlaybackWindow) {
+    fun togglePlayRange(
+        detail: SessionDetail,
+        window: PlaybackWindow,
+    ) {
         val player = audioPlayer ?: return
         val asset = detail.audioAsset ?: return
         scope.launch {
             if (player.isPlaying.value) {
                 player.pause()
             } else {
-                val handle = AudioHandle(
-                    assetId = asset.id,
-                    path = asset.privateRelativePath,
-                    sampleRate = asset.sampleRate,
-                    channels = asset.channels,
-                    numSamples = asset.numSamples,
-                    encrypted = asset.encrypted,
-                )
+                val handle =
+                    AudioHandle(
+                        assetId = asset.id,
+                        path = asset.privateRelativePath,
+                        sampleRate = asset.sampleRate,
+                        channels = asset.channels,
+                        numSamples = asset.numSamples,
+                        encrypted = asset.encrypted,
+                    )
                 player.playRange(handle, window.startMs, window.endMs)
             }
         }
@@ -726,34 +752,40 @@ class SessionOrchestrator(
         }
     }
 
-    suspend fun generateExportPreview(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? =
+    suspend fun generateExportPreview(
+        includeTranscript: Boolean = _privacyExportState.value.includeTranscript,
+    ): String? =
         withContext(ioDispatcher) {
             _privacyExportState.update {
                 it.copy(isGeneratingPreview = true, errorMessage = null, statusMessage = null)
             }
             try {
-                val latest = sessionRepository.observeAll().first()
-                    .maxByOrNull { it.createdAtUtcMs }
-                    ?: run {
+                val latest =
+                    sessionRepository
+                        .observeAll()
+                        .first()
+                        .maxByOrNull { it.createdAtUtcMs }
+                        ?: run {
+                            _privacyExportState.update {
+                                it.copy(
+                                    isGeneratingPreview = false,
+                                    exportPreviewJson = null,
+                                    errorMessage = "Nenhuma sessão disponível para exportar.",
+                                )
+                            }
+                            return@withContext null
+                        }
+                val detail =
+                    sessionRepository.observe(latest.id).first() ?: run {
                         _privacyExportState.update {
                             it.copy(
                                 isGeneratingPreview = false,
                                 exportPreviewJson = null,
-                                errorMessage = "Nenhuma sessão disponível para exportar.",
+                                errorMessage = "Não foi possível carregar os dados da sessão.",
                             )
                         }
                         return@withContext null
                     }
-                val detail = sessionRepository.observe(latest.id).first() ?: run {
-                    _privacyExportState.update {
-                        it.copy(
-                            isGeneratingPreview = false,
-                            exportPreviewJson = null,
-                            errorMessage = "Não foi possível carregar os dados da sessão.",
-                        )
-                    }
-                    return@withContext null
-                }
                 val json = sessionExporter.exportSummaryJson(detail, includeTranscript = includeTranscript)
                 _privacyExportState.update {
                     it.copy(
@@ -777,11 +809,12 @@ class SessionOrchestrator(
 
     suspend fun authorizeExport(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? {
         val current = _privacyExportState.value
-        val json = if (current.includeTranscript == includeTranscript && !current.exportPreviewJson.isNullOrBlank()) {
-            current.exportPreviewJson
-        } else {
-            generateExportPreview(includeTranscript)
-        }
+        val json =
+            if (current.includeTranscript == includeTranscript && !current.exportPreviewJson.isNullOrBlank()) {
+                current.exportPreviewJson
+            } else {
+                generateExportPreview(includeTranscript)
+            }
         if (!json.isNullOrBlank()) {
             _privacyExportState.update {
                 it.copy(statusMessage = "Resumo JSON pronto para compartilhamento.")
@@ -833,7 +866,11 @@ class SessionOrchestrator(
         }
     }
 
-    fun updateMetronome(bpm: Int, enabled: Boolean, reduceMotion: Boolean) {
+    fun updateMetronome(
+        bpm: Int,
+        enabled: Boolean,
+        reduceMotion: Boolean,
+    ) {
         scope.launch(ioDispatcher) {
             preferencesRepository.update {
                 it.copy(
@@ -875,13 +912,14 @@ class SessionOrchestrator(
         if (snapshot.totalSamples <= 0L) return null
 
         val relPath = store.newRelativePath()
-        val written = runCatching {
-            store.write(relPath) { sink ->
-                snapshot.chunks.forEach { chunk ->
-                    sink.append(chunk)
+        val written =
+            runCatching {
+                store.write(relPath) { sink ->
+                    snapshot.chunks.forEach { chunk ->
+                        sink.append(chunk)
+                    }
                 }
-            }
-        }.getOrNull() ?: return null
+            }.getOrNull() ?: return null
 
         return AudioAsset(
             id = idFactory(),
@@ -901,41 +939,44 @@ class SessionOrchestrator(
         withContext(ioDispatcher) {
             val prefs = preferencesRepository.observe().first()
             val audioAsset = persistAudioIfAvailable(result)
-            val report = metricsEngine.analyze(
-                AnalysisInput(
-                    sessionId = result.sessionId,
-                    durationActiveMs = result.durationActiveMs,
-                    speechIntervals = result.speechIntervals,
-                    captureSegments = result.segments,
-                    transcript = null,
-                    audioQuality = result.audioQuality,
-                ),
-            )
+            val report =
+                metricsEngine.analyze(
+                    AnalysisInput(
+                        sessionId = result.sessionId,
+                        durationActiveMs = result.durationActiveMs,
+                        speechIntervals = result.speechIntervals,
+                        captureSegments = result.segments,
+                        transcript = null,
+                        audioQuality = result.audioQuality,
+                    ),
+                )
             val nowMs = clock.millis()
             val tip = coach.suggest(report = report, goal = null)
-            val finalReport = report.copy(
-                fillers = emptyList(),
-                tip = tip?.copy(createdAtUtcMs = nowMs),
-            )
+            val finalReport =
+                report.copy(
+                    fillers = emptyList(),
+                    tip = tip?.copy(createdAtUtcMs = nowMs),
+                )
             val retentionUntilUtcMs = RetentionCalculator.retentionUntilUtcMs(prefs.retentionPolicy, nowMs)
-            val session = Session(
-                id = result.sessionId,
-                createdAtUtcMs = nowMs,
-                mode = SessionMode.FREE_SPEECH,
-                topic = result.topic,
-                goalId = result.goalId,
-                durationActiveMs = result.durationActiveMs,
-                speechMs = finalReport.speechMs,
-                status = SessionStatus.INTERRUPTED,
-                language = "pt-BR",
-                modelId = null,
-                metricsVersion = finalReport.metricsVersion,
-                qualityState = finalReport.qualityState,
-                audioId = audioAsset?.id,
-                revision = 1,
-                retentionUntilUtcMs = retentionUntilUtcMs,
-                isAcousticOnly = true,
-            )
+            val session =
+                Session(
+                    id = result.sessionId,
+                    createdAtUtcMs = nowMs,
+                    mode = SessionMode.FREE_SPEECH,
+                    topic = result.topic,
+                    goalId = result.goalId,
+                    durationActiveMs = result.durationActiveMs,
+                    speechMs = finalReport.speechMs,
+                    status = SessionStatus.INTERRUPTED,
+                    language = "pt-BR",
+                    modelId = null,
+                    metricsVersion = finalReport.metricsVersion,
+                    qualityState = finalReport.qualityState,
+                    audioId = audioAsset?.id,
+                    revision = 1,
+                    retentionUntilUtcMs = retentionUntilUtcMs,
+                    isAcousticOnly = true,
+                )
             sessionRepository.commit(
                 session = session,
                 report = finalReport,

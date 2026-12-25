@@ -59,49 +59,58 @@ enum class SessionState {
  * Transições idempotentes devem ser tratadas pelo controller sob mutex.
  */
 object SessionStateMachine {
-    private val allowedTransitions: Map<SessionState, Set<SessionState>> = mapOf(
-        SessionState.IDLE to setOf(SessionState.PREPARING),
-        SessionState.PREPARING to setOf(SessionState.COUNTDOWN, SessionState.IDLE),
-        SessionState.COUNTDOWN to setOf(SessionState.RECORDING, SessionState.IDLE),
-        SessionState.RECORDING to setOf(
-            SessionState.USER_PAUSED,
-            SessionState.FINALIZING,
-            SessionState.INTERRUPTED,
-            SessionState.FAILED,
-        ),
-        SessionState.USER_PAUSED to setOf(
-            SessionState.RECORDING,
-            SessionState.FINALIZING,
-            SessionState.INTERRUPTED,
-            SessionState.FAILED,
-        ),
-        SessionState.FINALIZING to setOf(
-            SessionState.ANALYZING,
-            SessionState.INTERRUPTED,
-            SessionState.FAILED,
-        ),
-        SessionState.ANALYZING to setOf(
-            SessionState.REVIEW,
-            SessionState.INTERRUPTED,
-            SessionState.FAILED,
-        ),
-        SessionState.REVIEW to setOf(
-            SessionState.SAVED,
-            SessionState.DISCARDED,
-        ),
-        SessionState.INTERRUPTED to setOf(SessionState.RECOVER_OR_DISCARD),
-        SessionState.FAILED to setOf(SessionState.RECOVER_OR_DISCARD),
-        SessionState.RECOVER_OR_DISCARD to setOf(
-            SessionState.ANALYZING,
-            SessionState.DISCARDED,
-            SessionState.IDLE,
-        ),
-        SessionState.SAVED to emptySet(),
-        SessionState.DISCARDED to emptySet(),
-    )
+    private val allowedTransitions: Map<SessionState, Set<SessionState>> =
+        mapOf(
+            SessionState.IDLE to setOf(SessionState.PREPARING),
+            SessionState.PREPARING to setOf(SessionState.COUNTDOWN, SessionState.IDLE),
+            SessionState.COUNTDOWN to setOf(SessionState.RECORDING, SessionState.IDLE),
+            SessionState.RECORDING to
+                setOf(
+                    SessionState.USER_PAUSED,
+                    SessionState.FINALIZING,
+                    SessionState.INTERRUPTED,
+                    SessionState.FAILED,
+                ),
+            SessionState.USER_PAUSED to
+                setOf(
+                    SessionState.RECORDING,
+                    SessionState.FINALIZING,
+                    SessionState.INTERRUPTED,
+                    SessionState.FAILED,
+                ),
+            SessionState.FINALIZING to
+                setOf(
+                    SessionState.ANALYZING,
+                    SessionState.INTERRUPTED,
+                    SessionState.FAILED,
+                ),
+            SessionState.ANALYZING to
+                setOf(
+                    SessionState.REVIEW,
+                    SessionState.INTERRUPTED,
+                    SessionState.FAILED,
+                ),
+            SessionState.REVIEW to
+                setOf(
+                    SessionState.SAVED,
+                    SessionState.DISCARDED,
+                ),
+            SessionState.INTERRUPTED to setOf(SessionState.RECOVER_OR_DISCARD),
+            SessionState.FAILED to setOf(SessionState.RECOVER_OR_DISCARD),
+            SessionState.RECOVER_OR_DISCARD to
+                setOf(
+                    SessionState.ANALYZING,
+                    SessionState.DISCARDED,
+                    SessionState.IDLE,
+                ),
+            SessionState.SAVED to emptySet(),
+            SessionState.DISCARDED to emptySet(),
+        )
 
-    fun canTransition(from: SessionState, to: SessionState): Boolean =
-        allowedTransitions[from]?.contains(to) == true
+    fun canTransition(
+        from: SessionState,
+        to: SessionState,
+    ): Boolean = allowedTransitions[from]?.contains(to) == true
 }
 
 /**

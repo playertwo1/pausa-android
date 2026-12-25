@@ -64,15 +64,16 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Lg,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Lg,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         Text(
@@ -162,11 +163,12 @@ private fun VoiceModelSection(
                 Text(
                     text = state.activeModelLabel,
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = if (state.activeModel != null) {
-                        PausaColors.MintAccent
-                    } else {
-                        PausaColors.TextPrimary
-                    },
+                    color =
+                        if (state.activeModel != null) {
+                            PausaColors.MintAccent
+                        } else {
+                            PausaColors.TextPrimary
+                        },
                 )
             }
 
@@ -208,9 +210,10 @@ private fun ModelManifestRow(
     onRemove: () -> Unit,
 ) {
     val actionDownloadLabel = if (allowDownload) "Baixar modelo" else "Importar modelo"
-    val showDownloadOrImport = model.installState == ModelInstallState.NOT_INSTALLED ||
-        model.installState == ModelInstallState.CORRUPT ||
-        model.installState == ModelInstallState.FAILED
+    val showDownloadOrImport =
+        model.installState == ModelInstallState.NOT_INSTALLED ||
+            model.installState == ModelInstallState.CORRUPT ||
+            model.installState == ModelInstallState.FAILED
 
     Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
         Row(
@@ -230,13 +233,14 @@ private fun ModelManifestRow(
                 Text(
                     text = "${formatModelSize(model.sizeBytes)} • ${formatModelStateLabel(model.installState)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = when (model.installState) {
-                        ModelInstallState.INSTALLED -> PausaColors.MintAccent
-                        ModelInstallState.CORRUPT,
-                        ModelInstallState.FAILED,
-                        -> PausaColors.CoralError
-                        else -> PausaColors.TextSecondary
-                    },
+                    color =
+                        when (model.installState) {
+                            ModelInstallState.INSTALLED -> PausaColors.MintAccent
+                            ModelInstallState.CORRUPT,
+                            ModelInstallState.FAILED,
+                            -> PausaColors.CoralError
+                            else -> PausaColors.TextSecondary
+                        },
                 )
                 Text(
                     text = "${model.architecture} • ${model.runtime} • ${model.license}",
@@ -296,10 +300,11 @@ private fun MetronomeSection(
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             SectionHeader(icon = Icons.Outlined.Timer, title = "Metrônomo")
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenMetronome),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PausaSpacing.MinTouchTarget)
+                        .clickable(role = Role.Button, onClick = onOpenMetronome),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -334,20 +339,22 @@ private fun AccessibilitySection(
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             SectionHeader(icon = Icons.Outlined.AccessibilityNew, title = "Acessibilidade")
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(
-                        role = Role.Switch,
-                        onClick = { onToggleReduceMotion(!reduceMotion) },
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PausaSpacing.MinTouchTarget)
+                        .clickable(
+                            role = Role.Switch,
+                            onClick = { onToggleReduceMotion(!reduceMotion) },
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = PausaSpacing.Sm),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(end = PausaSpacing.Sm),
                 ) {
                     Text(
                         text = "Reduzir movimento",
@@ -363,12 +370,13 @@ private fun AccessibilitySection(
                 Switch(
                     checked = reduceMotion,
                     onCheckedChange = onToggleReduceMotion,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = PausaColors.OnMint,
-                        checkedTrackColor = PausaColors.MintAccent,
-                        uncheckedThumbColor = PausaColors.TextSecondary,
-                        uncheckedTrackColor = PausaColors.SurfaceElevated,
-                    ),
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = PausaColors.OnMint,
+                            checkedTrackColor = PausaColors.MintAccent,
+                            uncheckedThumbColor = PausaColors.TextSecondary,
+                            uncheckedTrackColor = PausaColors.SurfaceElevated,
+                        ),
                 )
             }
             Text(
@@ -390,10 +398,11 @@ private fun PrivacySection(
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             SectionHeader(icon = Icons.Outlined.PrivacyTip, title = "Privacidade e dados")
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenPrivacy),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PausaSpacing.MinTouchTarget)
+                        .clickable(role = Role.Button, onClick = onOpenPrivacy),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -404,11 +413,12 @@ private fun PrivacySection(
                         color = PausaColors.TextPrimary,
                     )
                     Text(
-                        text = if (saveTranscriptByDefault) {
-                            "Salvar transcrição por padrão: ligado"
-                        } else {
-                            "Salvar transcrição por padrão: desligado"
-                        },
+                        text =
+                            if (saveTranscriptByDefault) {
+                                "Salvar transcrição por padrão: ligado"
+                            } else {
+                                "Salvar transcrição por padrão: desligado"
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = PausaColors.TextSecondary,
                     )
@@ -489,40 +499,43 @@ private fun AboutSection(
 private fun SettingsScreenPreview() {
     PausaTheme {
         SettingsScreen(
-            state = SettingsUiState(
-                preferences = UserPreferences(
-                    metronomeBpm = 45,
-                    activeModelId = "whisper-tiny-pt",
+            state =
+                SettingsUiState(
+                    preferences =
+                        UserPreferences(
+                            metronomeBpm = 45,
+                            activeModelId = "whisper-tiny-pt",
+                        ),
+                    availableModels =
+                        listOf(
+                            ModelManifest(
+                                id = "whisper-tiny-pt",
+                                version = "1.0.0",
+                                architecture = "Whisper tiny multilingual",
+                                languages = listOf("pt"),
+                                url = "https://example.invalid/whisper-tiny-pt.bin",
+                                sha256 = "0000",
+                                sizeBytes = 75_000_000L,
+                                license = "MIT",
+                                runtime = "whisper.cpp",
+                                installState = ModelInstallState.INSTALLED,
+                            ),
+                            ModelManifest(
+                                id = "whisper-base-pt",
+                                version = "1.0.0",
+                                architecture = "Whisper base multilingual",
+                                languages = listOf("pt"),
+                                url = "https://example.invalid/whisper-base-pt.bin",
+                                sha256 = "1111",
+                                sizeBytes = 148_000_000L,
+                                license = "MIT",
+                                runtime = "whisper.cpp",
+                                installState = ModelInstallState.NOT_INSTALLED,
+                            ),
+                        ),
+                    appVersion = "0.1.0",
+                    flavor = "standard",
                 ),
-                availableModels = listOf(
-                    ModelManifest(
-                        id = "whisper-tiny-pt",
-                        version = "1.0.0",
-                        architecture = "Whisper tiny multilingual",
-                        languages = listOf("pt"),
-                        url = "https://example.invalid/whisper-tiny-pt.bin",
-                        sha256 = "0000",
-                        sizeBytes = 75_000_000L,
-                        license = "MIT",
-                        runtime = "whisper.cpp",
-                        installState = ModelInstallState.INSTALLED,
-                    ),
-                    ModelManifest(
-                        id = "whisper-base-pt",
-                        version = "1.0.0",
-                        architecture = "Whisper base multilingual",
-                        languages = listOf("pt"),
-                        url = "https://example.invalid/whisper-base-pt.bin",
-                        sha256 = "1111",
-                        sizeBytes = 148_000_000L,
-                        license = "MIT",
-                        runtime = "whisper.cpp",
-                        installState = ModelInstallState.NOT_INSTALLED,
-                    ),
-                ),
-                appVersion = "0.1.0",
-                flavor = "standard",
-            ),
             onDownloadOrImportModel = {},
             onRemoveModel = {},
             onOpenMetronome = {},

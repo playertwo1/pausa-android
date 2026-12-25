@@ -12,15 +12,15 @@ import java.security.SecureRandom
 import javax.crypto.spec.SecretKeySpec
 
 class AesGcmChunkEncryptionTest {
-
     private val cipher = InMemoryAesGcmCipher()
     private val random = SecureRandom()
 
     @Test
     fun `roundtrip de multiplos chunks devolve cada plaintext intacto`() {
-        val chunks = listOf(0, 1, 15, 16, 17, 4096, 8192).map { size ->
-            ByteArray(size) { random.nextInt(256).toByte() }
-        }
+        val chunks =
+            listOf(0, 1, 15, 16, 17, 4096, 8192).map { size ->
+                ByteArray(size) { random.nextInt(256).toByte() }
+            }
 
         val sealed = chunks.map { cipher.encrypt(it) }
 
@@ -63,9 +63,10 @@ class AesGcmChunkEncryptionTest {
 
     @Test
     fun `payload truncado abaixo do minimo falha sem decifrar`() {
-        val error = assertThrows(KeyUnavailableException::class.java) {
-            cipher.decrypt(ByteArray(20))
-        }
+        val error =
+            assertThrows(KeyUnavailableException::class.java) {
+                cipher.decrypt(ByteArray(20))
+            }
 
         assertEquals(KeyUnavailableException.Reason.AUTHENTICATION_FAILED, error.reason)
     }

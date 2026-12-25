@@ -44,74 +44,474 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionOrchestratorTest {
+    @Test
+    fun ac01_acousticOnlyFlowSavesSessionWithUnavailableWpmNotZero() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null, saveTranscriptByDefault = false),
+                )
+
+            val capture =
+                SessionCaptureResult(
+                    sessionId = "s-ac01",
+                    durationActiveMs = 30_000L,
+                    totalSamples = 480_000L,
+                    sampleRate = 16_000,
+                    segments = listOf(CaptureSegment("seg-1", "s-ac01", 0L, 30_000L, 0L, "BUILTIN_MIC")),
+                    speechIntervals = listOf(Interval(0L, 10_000L), Interval(12_000L, 25_000L)),
+                    audioQuality =
+                        AudioQualityMetrics(
+                            rmsDbfs = -18.0,
+                            clippingRatio = 0.0,
+                            droppedFrames = 0,
+                            isSilent = false,
+                            isNoisy = false,
+                            qualityState = QualityState.GOOD,
+                            sampleCount = 480_000L,
+                        ),
+                    droppedFrames = 0,
+                    topic = "Teste acústico",
+                    goalId = null,
+                    route = "BUILTIN_MIC",
+                )
+
+            val savedId = harness.orchestrator.analyzeCapture(capture, forceAcousticOnly = false)
+            assertEquals("s-ac01", savedId)
+            assertEquals(0, harness.asrCalls)
+
+            val detail = harness.sessionRepository.observe("s-ac01").first()
+            assertNotNull(detail)
+            assertTrue(detail!!.session.isAcousticOnly)
+            assertNull(detail.latestTranscript)
+
+            val wpm = detail.metrics.first { it.key == MetricKey.WPM_GLOBAL }
+            assertEquals(MetricState.UNAVAILABLE, wpm.state)
+            assertNull("WPM indisponível nunca pode ser zero", wpm.value)
+
+            val speechRatio = detail.metrics.first { it.key == MetricKey.SPEECH_RATIO }
+            assertNotNull(speechRatio.value)
+        }
 
     @Test
-    fun ac01_acousticOnlyFlowSavesSessionWithUnavailableWpmNotZero() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(activeModelId = null, saveTranscriptByDefault = false),
-        )
+    fun ac06_noisySessionSkipsAsrZerosSpeechAndPreservesNoisyOnRevision() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val installedModel =
+                ModelManifest(
+                    id = "whisper-tiny-pt",
+                    version = "1.0.0",
+                    architecture = "whisper.cpp",
+                    languages = listOf("pt"),
+                    url = "https://example.invalid/model.bin",
+                    sha256 = "0000",
+                    sizeBytes = 10_000L,
+                    license = "MIT",
+                    runtime = "whisper.cpp",
+                    installState = ModelInstallState.INSTALLED,
+                    localPath = "/tmp/model.bin",
+                )
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs =
+                        UserPreferences(
+                            activeModelId = installedModel.id,
+                            saveTranscriptByDefault = true,
+                        ),
+                    initialManifests = listOf(installedModel),
+                )
 
-        val capture = SessionCaptureResult(
-            sessionId = "s-ac01",
+            val noisyCapture =
+                SessionCaptureResult(
+                    sessionId = "s-noisy",
+                    durationActiveMs = 30_000L,
+                    totalSamples = 480_000L,
+                    sampleRate = 16_000,
+                    segments = listOf(CaptureSegment("seg-1", "s-noisy", 0L, 30_000L, 0L, "BUILTIN_MIC")),
+                    speechIntervals = listOf(Interval(0L, 20_000L)),
+                    audioQuality =
+                        AudioQualityMetrics(
+                            rmsDbfs = -12.0,
+                            clippingRatio = 0.0,
+                            droppedFrames = 0,
+                            isSilent = false,
+                            isNoisy = true,
+                            qualityState = QualityState.NOISY,
+                            sampleCount = 480_000L,
+                        ),
+                    droppedFrames = 0,
+                    topic = "Ambiente ruidoso",
+                    goalId = null,
+                    route = "BUILTIN_MIC",
+                )
+
+            harness.orchestrator.analyzeCapture(noisyCapture, forceAcousticOnly = false)
+            assertEquals("ASR não deve ser chamado em sessão NOISY", 0, harness.asrCalls)
+
+            val initialDetail = harness.sessionRepository.observe("s-noisy").first()!!
+            assertEquals(QualityState.NOISY, initialDetail.session.qualityState)
+            assertEquals(0L, initialDetail.session.speechMs)
+
+            // Recálculo na revisão deve preservar NOISY e não virar SILENT.
+            harness.orchestrator.saveRevision(
+                sessionId = "s-noisy",
+                editedText = "texto editado manualmente em ambiente com ruído",
+                updatedFillers = emptyList(),
+            )
+
+            val updatedDetail = harness.sessionRepository.observe("s-noisy").first()!!
+            assertEquals(
+                "Recálculo de sessão NOISY não pode degradar para SILENT",
+                QualityState.NOISY,
+                updatedDetail.session.qualityState,
+            )
+            assertEquals(0L, updatedDetail.session.speechMs)
+        }
+
+    @Test
+    fun ac09_exportJsonExcludesTranscriptByDefaultAndClearsPreviewOnToggle() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null, saveTranscriptByDefault = true),
+                )
+
+            val sessionId = "s-export"
+            val now = 1_766_500_000_000L
+            harness.sessionRepository.commit(
+                session =
+                    Session(
+                        id = sessionId,
+                        createdAtUtcMs = now,
+                        mode = com.pausa.android.core.domain.model.SessionMode.FREE_SPEECH,
+                        durationActiveMs = 60_000L,
+                        speechMs = 40_000L,
+                        status = com.pausa.android.core.domain.model.SessionStatus.SAVED,
+                        metricsVersion = "1.0.0",
+                        qualityState = QualityState.GOOD,
+                        isAcousticOnly = false,
+                    ),
+                report =
+                    AnalysisReport(
+                        sessionId = sessionId,
+                        metricsVersion = "1.0.0",
+                        qualityState = QualityState.GOOD,
+                        speechMs = 40_000L,
+                        metrics = emptyList(),
+                        fillers = emptyList(),
+                        speechIntervals = listOf(Interval(0L, 40_000L)),
+                        tip = null,
+                    ),
+                transcript =
+                    TranscriptRevision(
+                        id = "tr-1",
+                        sessionId = sessionId,
+                        revision = 1,
+                        origin = TranscriptOrigin.ASR_AUTO,
+                        rawText = "SEGREDO_DA_TRANSCRICAO_LOCAL",
+                        modelId = "whisper-tiny-pt",
+                        createdAtUtcMs = now,
+                    ),
+            )
+
+            assertFalse(harness.orchestrator.privacyExportState.value.includeTranscript)
+            val defaultPreview = harness.orchestrator.generateExportPreview()
+            assertNotNull(defaultPreview)
+            assertFalse(
+                "Exportação padrão não pode conter transcrição",
+                defaultPreview!!.contains("SEGREDO_DA_TRANSCRICAO_LOCAL"),
+            )
+            assertFalse(defaultPreview.contains("\"transcript\""))
+
+            // Alterar a flag invalida a prévia anterior.
+            harness.orchestrator.toggleIncludeTranscript(true)
+            assertNull(harness.orchestrator.privacyExportState.value.exportPreviewJson)
+
+            val optInPreview = harness.orchestrator.generateExportPreview(includeTranscript = true)
+            assertNotNull(optInPreview)
+            assertTrue(optInPreview!!.contains("SEGREDO_DA_TRANSCRICAO_LOCAL"))
+        }
+
+    @Test
+    fun deleteAfterReview_sets24hCeilingAndDeletesAudioOnFinishReview() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs =
+                        UserPreferences(
+                            activeModelId = null,
+                            saveTranscriptByDefault = false,
+                            retentionPolicy = RetentionPolicy.DELETE_AFTER_REVIEW,
+                        ),
+                )
+
+            val fixedNowMs = Instant.parse("2026-12-24T12:00:00Z").toEpochMilli()
+            val capture = sampleCapture(sessionId = "s-delete-after-review")
+
+            // Coloca controlador em REVIEW para validar transição completa ao concluir revisão.
+            harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+            finishCountdown()
+            harness.controller.stopAndFinalize()
+            harness.controller.markAnalyzing()
+
+            val savedId = harness.orchestrator.analyzeCapture(capture, forceAcousticOnly = false)
+            harness.controller.markReview()
+
+            val detail = harness.sessionRepository.observe(savedId).first()
+            assertNotNull(detail)
+            val expectedCeiling = fixedNowMs + RetentionCalculator.DAY_MS
+            assertEquals(
+                "DELETE_AFTER_REVIEW deve ter teto de 24 h",
+                expectedCeiling,
+                detail!!.session.retentionUntilUtcMs,
+            )
+
+            harness.orchestrator.finishReview(savedId)
+            assertEquals(listOf(savedId), harness.deletedAudioIds)
+            assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        }
+
+    @Test
+    fun startSession_whileRecordingDoesNotClearCaptureBuffer() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null),
+                )
+
+            harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+            finishCountdown()
+            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+
+            harness.pcmBuffer.append(PcmFrame(0L, ShortArray(160) { 1000 }, 16_000))
+            assertTrue(harness.pcmBuffer.hasSamples())
+
+            // Tentar iniciar nova sessão durante RECORDING não pode limpar o buffer.
+            harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
+            testScheduler.runCurrent()
+            assertTrue("Buffer não pode ser limpo durante RECORDING", harness.pcmBuffer.hasSamples())
+            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+
+            // Interrompe para RECOVER_OR_DISCARD e tenta iniciar novamente: buffer continua intacto.
+            harness.controller.interrupt("Interrupção de teste")
+            testScheduler.runCurrent()
+            assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
+
+            harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
+            testScheduler.runCurrent()
+            assertTrue("Buffer não pode ser limpo durante RECOVER_OR_DISCARD", harness.pcmBuffer.hasSamples())
+            assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
+        }
+
+    @Test
+    fun discardDuringAnalysis_cancelsJobAndAllowsNewSession() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val tempDir = Files.createTempDirectory("pausa-test-discard").toFile()
+            try {
+                val asrStarted = CompletableDeferred<Unit>()
+                val asrGate = CompletableDeferred<Unit>()
+                val installedModel = testInstalledModel()
+                val nonSilentFrame = sinePcmFrame(durationMs = 1_000, amplitude = 4_000)
+                val harness =
+                    createHarness(
+                        testScope = this,
+                        ioDispatcher = dispatcher,
+                        initialPrefs =
+                            UserPreferences(
+                                activeModelId = installedModel.id,
+                                saveTranscriptByDefault = true,
+                            ),
+                        initialManifests = listOf(installedModel),
+                        audioStore = EncryptedPcmFileStore(tempDir, TestPassThroughCipher()),
+                        audioFrames = listOf(nonSilentFrame),
+                        asrOnTranscribe = { modelId, language ->
+                            asrStarted.complete(Unit)
+                            asrGate.await()
+                            Transcript(
+                                rawText = "texto lento",
+                                words = emptyList(),
+                                language = language,
+                                modelId = modelId,
+                            )
+                        },
+                    )
+
+                harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+                finishCountdown()
+                harness.pcmBuffer.append(nonSilentFrame)
+
+                harness.orchestrator.stopAndAnalyze()
+                testScheduler.runCurrent()
+                asrStarted.await()
+                assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
+
+                harness.orchestrator.discardCurrentSession()
+                testScheduler.runCurrent()
+
+                assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+                assertFalse(harness.pcmBuffer.hasSamples())
+                assertFalse(harness.orchestrator.analysisState.value.isRunning)
+
+                // Confirma que uma nova sessão pode ser iniciada normalmente.
+                harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
+                finishCountdown()
+                assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun keepIncompleteDuringAnalysis_savesInterruptedStatusAndAllowsNewSession() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val tempDir = Files.createTempDirectory("pausa-test-incomplete").toFile()
+            try {
+                val asrStarted = CompletableDeferred<Unit>()
+                val asrGate = CompletableDeferred<Unit>()
+                val installedModel = testInstalledModel()
+                val nonSilentFrame = sinePcmFrame(durationMs = 1_000, amplitude = 4_000)
+                val harness =
+                    createHarness(
+                        testScope = this,
+                        ioDispatcher = dispatcher,
+                        initialPrefs =
+                            UserPreferences(
+                                activeModelId = installedModel.id,
+                                saveTranscriptByDefault = true,
+                            ),
+                        initialManifests = listOf(installedModel),
+                        audioStore = EncryptedPcmFileStore(tempDir, TestPassThroughCipher()),
+                        audioFrames = listOf(nonSilentFrame),
+                        asrOnTranscribe = { modelId, language ->
+                            asrStarted.complete(Unit)
+                            asrGate.await()
+                            Transcript(
+                                rawText = "texto lento",
+                                words = emptyList(),
+                                language = language,
+                                modelId = modelId,
+                            )
+                        },
+                    )
+
+                harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+                finishCountdown()
+                val expectedSessionId = harness.controller.snapshot.value.sessionId!!
+                harness.pcmBuffer.append(nonSilentFrame)
+
+                harness.orchestrator.stopAndAnalyze()
+                testScheduler.runCurrent()
+                asrStarted.await()
+                assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
+
+                harness.orchestrator.keepIncompleteDuringAnalysis()
+                testScheduler.runCurrent()
+
+                assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+                assertFalse(harness.orchestrator.analysisState.value.isRunning)
+
+                val saved = harness.sessionRepository.observe(expectedSessionId).first()
+                assertNotNull("Sessão incompleta deve ser persistida", saved)
+                assertEquals(SessionStatus.INTERRUPTED, saved!!.session.status)
+                assertTrue(saved.session.isAcousticOnly)
+                assertNull(saved.latestTranscript)
+
+                // Confirma que uma nova sessão pode ser iniciada normalmente.
+                harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
+                finishCountdown()
+                assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun onAppBackgrounded_interruptsRecordingAndPreservesPartialResult() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null),
+                )
+
+            harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+            finishCountdown()
+            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+
+            harness.orchestrator.onAppBackgrounded()
+            testScheduler.runCurrent()
+
+            assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
+            assertNotNull(harness.controller.getPendingCaptureResult())
+            assertEquals(
+                SessionOrchestrator.BACKGROUND_INTERRUPTION_REASON,
+                harness.controller.snapshot.value.interruptionReason,
+            )
+        }
+
+    private fun TestScope.finishCountdown() {
+        testScheduler.advanceTimeBy(10L)
+        testScheduler.runCurrent()
+    }
+
+    private fun sampleCapture(sessionId: String): SessionCaptureResult =
+        SessionCaptureResult(
+            sessionId = sessionId,
             durationActiveMs = 30_000L,
             totalSamples = 480_000L,
             sampleRate = 16_000,
-            segments = listOf(CaptureSegment("seg-1", "s-ac01", 0L, 30_000L, 0L, "BUILTIN_MIC")),
+            segments = listOf(CaptureSegment("seg-1", sessionId, 0L, 30_000L, 0L, "BUILTIN_MIC")),
             speechIntervals = listOf(Interval(0L, 10_000L), Interval(12_000L, 25_000L)),
-            audioQuality = AudioQualityMetrics(
-                rmsDbfs = -18.0,
-                clippingRatio = 0.0,
-                droppedFrames = 0,
-                isSilent = false,
-                isNoisy = false,
-                qualityState = QualityState.GOOD,
-                sampleCount = 480_000L,
-            ),
+            audioQuality =
+                AudioQualityMetrics(
+                    rmsDbfs = -18.0,
+                    clippingRatio = 0.0,
+                    droppedFrames = 0,
+                    isSilent = false,
+                    isNoisy = false,
+                    qualityState = QualityState.GOOD,
+                    sampleCount = 480_000L,
+                ),
             droppedFrames = 0,
-            topic = "Teste acústico",
+            topic = "Teste",
             goalId = null,
             route = "BUILTIN_MIC",
         )
 
-        val savedId = harness.orchestrator.analyzeCapture(capture, forceAcousticOnly = false)
-        assertEquals("s-ac01", savedId)
-        assertEquals(0, harness.asrCalls)
-
-        val detail = harness.sessionRepository.observe("s-ac01").first()
-        assertNotNull(detail)
-        assertTrue(detail!!.session.isAcousticOnly)
-        assertNull(detail.latestTranscript)
-
-        val wpm = detail.metrics.first { it.key == MetricKey.WPM_GLOBAL }
-        assertEquals(MetricState.UNAVAILABLE, wpm.state)
-        assertNull("WPM indisponível nunca pode ser zero", wpm.value)
-
-        val speechRatio = detail.metrics.first { it.key == MetricKey.SPEECH_RATIO }
-        assertNotNull(speechRatio.value)
-    }
-
-    @Test
-    fun ac06_noisySessionSkipsAsrZerosSpeechAndPreservesNoisyOnRevision() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val installedModel = ModelManifest(
+    private fun testInstalledModel(): ModelManifest =
+        ModelManifest(
             id = "whisper-tiny-pt",
             version = "1.0.0",
             architecture = "whisper.cpp",
@@ -124,377 +524,6 @@ class SessionOrchestratorTest {
             installState = ModelInstallState.INSTALLED,
             localPath = "/tmp/model.bin",
         )
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(
-                activeModelId = installedModel.id,
-                saveTranscriptByDefault = true,
-            ),
-            initialManifests = listOf(installedModel),
-        )
-
-        val noisyCapture = SessionCaptureResult(
-            sessionId = "s-noisy",
-            durationActiveMs = 30_000L,
-            totalSamples = 480_000L,
-            sampleRate = 16_000,
-            segments = listOf(CaptureSegment("seg-1", "s-noisy", 0L, 30_000L, 0L, "BUILTIN_MIC")),
-            speechIntervals = listOf(Interval(0L, 20_000L)),
-            audioQuality = AudioQualityMetrics(
-                rmsDbfs = -12.0,
-                clippingRatio = 0.0,
-                droppedFrames = 0,
-                isSilent = false,
-                isNoisy = true,
-                qualityState = QualityState.NOISY,
-                sampleCount = 480_000L,
-            ),
-            droppedFrames = 0,
-            topic = "Ambiente ruidoso",
-            goalId = null,
-            route = "BUILTIN_MIC",
-        )
-
-        harness.orchestrator.analyzeCapture(noisyCapture, forceAcousticOnly = false)
-        assertEquals("ASR não deve ser chamado em sessão NOISY", 0, harness.asrCalls)
-
-        val initialDetail = harness.sessionRepository.observe("s-noisy").first()!!
-        assertEquals(QualityState.NOISY, initialDetail.session.qualityState)
-        assertEquals(0L, initialDetail.session.speechMs)
-
-        // Recálculo na revisão deve preservar NOISY e não virar SILENT.
-        harness.orchestrator.saveRevision(
-            sessionId = "s-noisy",
-            editedText = "texto editado manualmente em ambiente com ruído",
-            updatedFillers = emptyList(),
-        )
-
-        val updatedDetail = harness.sessionRepository.observe("s-noisy").first()!!
-        assertEquals(
-            "Recálculo de sessão NOISY não pode degradar para SILENT",
-            QualityState.NOISY,
-            updatedDetail.session.qualityState,
-        )
-        assertEquals(0L, updatedDetail.session.speechMs)
-    }
-
-    @Test
-    fun ac09_exportJsonExcludesTranscriptByDefaultAndClearsPreviewOnToggle() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(activeModelId = null, saveTranscriptByDefault = true),
-        )
-
-        val sessionId = "s-export"
-        val now = 1_766_500_000_000L
-        harness.sessionRepository.commit(
-            session = Session(
-                id = sessionId,
-                createdAtUtcMs = now,
-                mode = com.pausa.android.core.domain.model.SessionMode.FREE_SPEECH,
-                durationActiveMs = 60_000L,
-                speechMs = 40_000L,
-                status = com.pausa.android.core.domain.model.SessionStatus.SAVED,
-                metricsVersion = "1.0.0",
-                qualityState = QualityState.GOOD,
-                isAcousticOnly = false,
-            ),
-            report = AnalysisReport(
-                sessionId = sessionId,
-                metricsVersion = "1.0.0",
-                qualityState = QualityState.GOOD,
-                speechMs = 40_000L,
-                metrics = emptyList(),
-                fillers = emptyList(),
-                speechIntervals = listOf(Interval(0L, 40_000L)),
-                tip = null,
-            ),
-            transcript = TranscriptRevision(
-                id = "tr-1",
-                sessionId = sessionId,
-                revision = 1,
-                origin = TranscriptOrigin.ASR_AUTO,
-                rawText = "SEGREDO_DA_TRANSCRICAO_LOCAL",
-                modelId = "whisper-tiny-pt",
-                createdAtUtcMs = now,
-            ),
-        )
-
-        assertFalse(harness.orchestrator.privacyExportState.value.includeTranscript)
-        val defaultPreview = harness.orchestrator.generateExportPreview()
-        assertNotNull(defaultPreview)
-        assertFalse(
-            "Exportação padrão não pode conter transcrição",
-            defaultPreview!!.contains("SEGREDO_DA_TRANSCRICAO_LOCAL"),
-        )
-        assertFalse(defaultPreview.contains("\"transcript\""))
-
-        // Alterar a flag invalida a prévia anterior.
-        harness.orchestrator.toggleIncludeTranscript(true)
-        assertNull(harness.orchestrator.privacyExportState.value.exportPreviewJson)
-
-        val optInPreview = harness.orchestrator.generateExportPreview(includeTranscript = true)
-        assertNotNull(optInPreview)
-        assertTrue(optInPreview!!.contains("SEGREDO_DA_TRANSCRICAO_LOCAL"))
-    }
-
-    @Test
-    fun deleteAfterReview_sets24hCeilingAndDeletesAudioOnFinishReview() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(
-                activeModelId = null,
-                saveTranscriptByDefault = false,
-                retentionPolicy = RetentionPolicy.DELETE_AFTER_REVIEW,
-            ),
-        )
-
-        val fixedNowMs = Instant.parse("2026-12-24T12:00:00Z").toEpochMilli()
-        val capture = sampleCapture(sessionId = "s-delete-after-review")
-
-        // Coloca controlador em REVIEW para validar transição completa ao concluir revisão.
-        harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
-        finishCountdown()
-        harness.controller.stopAndFinalize()
-        harness.controller.markAnalyzing()
-
-        val savedId = harness.orchestrator.analyzeCapture(capture, forceAcousticOnly = false)
-        harness.controller.markReview()
-
-        val detail = harness.sessionRepository.observe(savedId).first()
-        assertNotNull(detail)
-        val expectedCeiling = fixedNowMs + RetentionCalculator.DAY_MS
-        assertEquals(
-            "DELETE_AFTER_REVIEW deve ter teto de 24 h",
-            expectedCeiling,
-            detail!!.session.retentionUntilUtcMs,
-        )
-
-        harness.orchestrator.finishReview(savedId)
-        assertEquals(listOf(savedId), harness.deletedAudioIds)
-        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
-    }
-
-    @Test
-    fun startSession_whileRecordingDoesNotClearCaptureBuffer() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(activeModelId = null),
-        )
-
-        harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
-        finishCountdown()
-        assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
-
-        harness.pcmBuffer.append(PcmFrame(0L, ShortArray(160) { 1000 }, 16_000))
-        assertTrue(harness.pcmBuffer.hasSamples())
-
-        // Tentar iniciar nova sessão durante RECORDING não pode limpar o buffer.
-        harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
-        testScheduler.runCurrent()
-        assertTrue("Buffer não pode ser limpo durante RECORDING", harness.pcmBuffer.hasSamples())
-        assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
-
-        // Interrompe para RECOVER_OR_DISCARD e tenta iniciar novamente: buffer continua intacto.
-        harness.controller.interrupt("Interrupção de teste")
-        testScheduler.runCurrent()
-        assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
-
-        harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
-        testScheduler.runCurrent()
-        assertTrue("Buffer não pode ser limpo durante RECOVER_OR_DISCARD", harness.pcmBuffer.hasSamples())
-        assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
-    }
-
-    @Test
-    fun discardDuringAnalysis_cancelsJobAndAllowsNewSession() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val tempDir = Files.createTempDirectory("pausa-test-discard").toFile()
-        try {
-            val asrStarted = CompletableDeferred<Unit>()
-            val asrGate = CompletableDeferred<Unit>()
-            val installedModel = testInstalledModel()
-            val nonSilentFrame = sinePcmFrame(durationMs = 1_000, amplitude = 4_000)
-            val harness = createHarness(
-                testScope = this,
-                ioDispatcher = dispatcher,
-                initialPrefs = UserPreferences(
-                    activeModelId = installedModel.id,
-                    saveTranscriptByDefault = true,
-                ),
-                initialManifests = listOf(installedModel),
-                audioStore = EncryptedPcmFileStore(tempDir, TestPassThroughCipher()),
-                audioFrames = listOf(nonSilentFrame),
-                asrOnTranscribe = { modelId, language ->
-                    asrStarted.complete(Unit)
-                    asrGate.await()
-                    Transcript(
-                        rawText = "texto lento",
-                        words = emptyList(),
-                        language = language,
-                        modelId = modelId,
-                    )
-                },
-            )
-
-            harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
-            finishCountdown()
-            harness.pcmBuffer.append(nonSilentFrame)
-
-            harness.orchestrator.stopAndAnalyze()
-            testScheduler.runCurrent()
-            asrStarted.await()
-            assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
-
-            harness.orchestrator.discardCurrentSession()
-            testScheduler.runCurrent()
-
-            assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
-            assertFalse(harness.pcmBuffer.hasSamples())
-            assertFalse(harness.orchestrator.analysisState.value.isRunning)
-
-            // Confirma que uma nova sessão pode ser iniciada normalmente.
-            harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
-            finishCountdown()
-            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
-        } finally {
-            tempDir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun keepIncompleteDuringAnalysis_savesInterruptedStatusAndAllowsNewSession() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val tempDir = Files.createTempDirectory("pausa-test-incomplete").toFile()
-        try {
-            val asrStarted = CompletableDeferred<Unit>()
-            val asrGate = CompletableDeferred<Unit>()
-            val installedModel = testInstalledModel()
-            val nonSilentFrame = sinePcmFrame(durationMs = 1_000, amplitude = 4_000)
-            val harness = createHarness(
-                testScope = this,
-                ioDispatcher = dispatcher,
-                initialPrefs = UserPreferences(
-                    activeModelId = installedModel.id,
-                    saveTranscriptByDefault = true,
-                ),
-                initialManifests = listOf(installedModel),
-                audioStore = EncryptedPcmFileStore(tempDir, TestPassThroughCipher()),
-                audioFrames = listOf(nonSilentFrame),
-                asrOnTranscribe = { modelId, language ->
-                    asrStarted.complete(Unit)
-                    asrGate.await()
-                    Transcript(
-                        rawText = "texto lento",
-                        words = emptyList(),
-                        language = language,
-                        modelId = modelId,
-                    )
-                },
-            )
-
-            harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
-            finishCountdown()
-            val expectedSessionId = harness.controller.snapshot.value.sessionId!!
-            harness.pcmBuffer.append(nonSilentFrame)
-
-            harness.orchestrator.stopAndAnalyze()
-            testScheduler.runCurrent()
-            asrStarted.await()
-            assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
-
-            harness.orchestrator.keepIncompleteDuringAnalysis()
-            testScheduler.runCurrent()
-
-            assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
-            assertFalse(harness.orchestrator.analysisState.value.isRunning)
-
-            val saved = harness.sessionRepository.observe(expectedSessionId).first()
-            assertNotNull("Sessão incompleta deve ser persistida", saved)
-            assertEquals(SessionStatus.INTERRUPTED, saved!!.session.status)
-            assertTrue(saved.session.isAcousticOnly)
-            assertNull(saved.latestTranscript)
-
-            // Confirma que uma nova sessão pode ser iniciada normalmente.
-            harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
-            finishCountdown()
-            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
-        } finally {
-            tempDir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun onAppBackgrounded_interruptsRecordingAndPreservesPartialResult() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val harness = createHarness(
-            testScope = this,
-            ioDispatcher = dispatcher,
-            initialPrefs = UserPreferences(activeModelId = null),
-        )
-
-        harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
-        finishCountdown()
-        assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
-
-        harness.orchestrator.onAppBackgrounded()
-        testScheduler.runCurrent()
-
-        assertEquals(SessionState.RECOVER_OR_DISCARD, harness.controller.snapshot.value.state)
-        assertNotNull(harness.controller.getPendingCaptureResult())
-        assertEquals(
-            SessionOrchestrator.BACKGROUND_INTERRUPTION_REASON,
-            harness.controller.snapshot.value.interruptionReason,
-        )
-    }
-
-    private fun TestScope.finishCountdown() {
-        testScheduler.advanceTimeBy(10L)
-        testScheduler.runCurrent()
-    }
-
-    private fun sampleCapture(sessionId: String): SessionCaptureResult = SessionCaptureResult(
-        sessionId = sessionId,
-        durationActiveMs = 30_000L,
-        totalSamples = 480_000L,
-        sampleRate = 16_000,
-        segments = listOf(CaptureSegment("seg-1", sessionId, 0L, 30_000L, 0L, "BUILTIN_MIC")),
-        speechIntervals = listOf(Interval(0L, 10_000L), Interval(12_000L, 25_000L)),
-        audioQuality = AudioQualityMetrics(
-            rmsDbfs = -18.0,
-            clippingRatio = 0.0,
-            droppedFrames = 0,
-            isSilent = false,
-            isNoisy = false,
-            qualityState = QualityState.GOOD,
-            sampleCount = 480_000L,
-        ),
-        droppedFrames = 0,
-        topic = "Teste",
-        goalId = null,
-        route = "BUILTIN_MIC",
-    )
-
-    private fun testInstalledModel(): ModelManifest = ModelManifest(
-        id = "whisper-tiny-pt",
-        version = "1.0.0",
-        architecture = "whisper.cpp",
-        languages = listOf("pt"),
-        url = "https://example.invalid/model.bin",
-        sha256 = "0000",
-        sizeBytes = 10_000L,
-        license = "MIT",
-        runtime = "whisper.cpp",
-        installState = ModelInstallState.INSTALLED,
-        localPath = "/tmp/model.bin",
-    )
 
     private class Harness(
         val orchestrator: SessionOrchestrator,
@@ -505,11 +534,16 @@ class SessionOrchestratorTest {
         var asrCalls: Int = 0,
     )
 
-    private fun sinePcmFrame(durationMs: Int, amplitude: Int, sampleRate: Int = 16_000): PcmFrame {
+    private fun sinePcmFrame(
+        durationMs: Int,
+        amplitude: Int,
+        sampleRate: Int = 16_000,
+    ): PcmFrame {
         val count = sampleRate * durationMs / 1_000
-        val samples = ShortArray(count) { i ->
-            (kotlin.math.sin(2.0 * kotlin.math.PI * 440.0 * i / sampleRate) * amplitude).toInt().toShort()
-        }
+        val samples =
+            ShortArray(count) { i ->
+                (kotlin.math.sin(2.0 * kotlin.math.PI * 440.0 * i / sampleRate) * amplitude).toInt().toShort()
+            }
         return PcmFrame(startSample = 0L, samples = samples, rate = sampleRate)
     }
 
@@ -527,96 +561,117 @@ class SessionOrchestratorTest {
         val modelRepo = FakeModelRepository(initialManifests)
         val pcmBuffer = PcmCaptureBuffer()
         val deletedAudioIds = mutableListOf<String>()
-        val controller = SessionController(
-            scope = testScope.backgroundScope,
-            audioSourceFactory = {
-                if (audioFrames.isEmpty()) EmptyAudioSource() else StaticAudioSource(audioFrames)
-            },
-            countdownSeconds = 1,
-            countdownStepDelayMs = 1L,
-        )
+        val controller =
+            SessionController(
+                scope = testScope.backgroundScope,
+                audioSourceFactory = {
+                    if (audioFrames.isEmpty()) EmptyAudioSource() else StaticAudioSource(audioFrames)
+                },
+                countdownSeconds = 1,
+                countdownStepDelayMs = 1L,
+            )
         lateinit var harness: Harness
-        val orchestrator = SessionOrchestrator(
-            scope = testScope.backgroundScope,
-            sessionController = controller,
-            sessionRepository = sessionRepo,
-            preferencesRepository = prefsRepo,
-            modelRepository = modelRepo,
-            metricsEngine = DeterministicMetricsEngine(),
-            coach = RuleBasedCoach(),
-            sessionExporter = JsonSessionExporter(
-                clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
-                eventIdFactory = { "11111111-1111-4111-8111-111111111111" },
-            ),
-            pcmBuffer = pcmBuffer,
-            audioStore = audioStore,
-            speechRecognizerFactory = { modelId, _ ->
-                object : SpeechRecognizer {
-                    override val modelId: String = modelId
-                    override val isReady: Boolean = true
-                    override suspend fun transcribe(
-                        audio: AudioHandle,
-                        language: String,
-                        onProgress: (Float?) -> Unit,
-                    ): Transcript {
-                        harness.asrCalls++
-                        return if (asrOnTranscribe != null) {
-                            asrOnTranscribe(modelId, language)
-                        } else {
-                            Transcript(
-                                rawText = "texto sintético",
-                                words = emptyList(),
-                                language = language,
-                                modelId = modelId,
-                            )
-                        }
-                    }
+        val orchestrator =
+            SessionOrchestrator(
+                scope = testScope.backgroundScope,
+                sessionController = controller,
+                sessionRepository = sessionRepo,
+                preferencesRepository = prefsRepo,
+                modelRepository = modelRepo,
+                metricsEngine = DeterministicMetricsEngine(),
+                coach = RuleBasedCoach(),
+                sessionExporter =
+                    JsonSessionExporter(
+                        clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
+                        eventIdFactory = { "11111111-1111-4111-8111-111111111111" },
+                    ),
+                pcmBuffer = pcmBuffer,
+                audioStore = audioStore,
+                speechRecognizerFactory = { modelId, _ ->
+                    object : SpeechRecognizer {
+                        override val modelId: String = modelId
+                        override val isReady: Boolean = true
 
-                    override fun cancel() = Unit
-                }
-            },
-            clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
-            ioDispatcher = ioDispatcher,
-            deleteAudio = { id -> deletedAudioIds += id },
-        )
-        harness = Harness(
-            orchestrator = orchestrator,
-            sessionRepository = sessionRepo,
-            controller = controller,
-            pcmBuffer = pcmBuffer,
-            deletedAudioIds = deletedAudioIds,
-        )
+                        override suspend fun transcribe(
+                            audio: AudioHandle,
+                            language: String,
+                            onProgress: (Float?) -> Unit,
+                        ): Transcript {
+                            harness.asrCalls++
+                            return if (asrOnTranscribe != null) {
+                                asrOnTranscribe(modelId, language)
+                            } else {
+                                Transcript(
+                                    rawText = "texto sintético",
+                                    words = emptyList(),
+                                    language = language,
+                                    modelId = modelId,
+                                )
+                            }
+                        }
+
+                        override fun cancel() = Unit
+                    }
+                },
+                clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
+                ioDispatcher = ioDispatcher,
+                deleteAudio = { id -> deletedAudioIds += id },
+            )
+        harness =
+            Harness(
+                orchestrator = orchestrator,
+                sessionRepository = sessionRepo,
+                controller = controller,
+                pcmBuffer = pcmBuffer,
+                deletedAudioIds = deletedAudioIds,
+            )
         return harness
     }
 
     private class TestPassThroughCipher : PayloadCipher {
         override fun encrypt(plaintext: ByteArray): ByteArray = ByteArray(12) + plaintext
+
         override fun decrypt(ciphertext: ByteArray): ByteArray = ciphertext.copyOfRange(12, ciphertext.size)
     }
 
     private class EmptyAudioSource : AudioSource {
         override fun frames(): Flow<PcmFrame> = emptyFlow()
+
         override suspend fun stop() = Unit
     }
 
-    private class StaticAudioSource(private val items: List<PcmFrame>) : AudioSource {
+    private class StaticAudioSource(
+        private val items: List<PcmFrame>,
+    ) : AudioSource {
         override fun frames(): Flow<PcmFrame> = kotlinx.coroutines.flow.flowOf(*items.toTypedArray())
+
         override suspend fun stop() = Unit
     }
 
-    private class FakePreferencesRepository(initial: UserPreferences) : PreferencesRepository {
+    private class FakePreferencesRepository(
+        initial: UserPreferences,
+    ) : PreferencesRepository {
         private val state = MutableStateFlow(initial)
+
         override fun observe(): Flow<UserPreferences> = state
+
         override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
             state.value = transform(state.value)
         }
     }
 
-    private class FakeModelRepository(initial: List<ModelManifest>) : ModelRepository {
+    private class FakeModelRepository(
+        initial: List<ModelManifest>,
+    ) : ModelRepository {
         private val state = MutableStateFlow(initial)
+
         override fun observeManifests(): Flow<List<ModelManifest>> = state
-        override suspend fun verifyAndInstall(manifest: ModelManifest, filePath: String): Result<ModelManifest> =
-            Result.success(manifest.copy(installState = ModelInstallState.INSTALLED, localPath = filePath))
+
+        override suspend fun verifyAndInstall(
+            manifest: ModelManifest,
+            filePath: String,
+        ): Result<ModelManifest> = Result.success(manifest.copy(installState = ModelInstallState.INSTALLED, localPath = filePath))
+
         override suspend fun removeModel(id: String) {
             state.value = state.value.filterNot { it.id == id }
         }
@@ -625,11 +680,9 @@ class SessionOrchestratorTest {
     private class FakeSessionRepository : SessionRepository {
         private val details = MutableStateFlow<Map<String, SessionDetail>>(emptyMap())
 
-        override fun observeAll(): Flow<List<Session>> =
-            details.map { map -> map.values.map { it.session } }
+        override fun observeAll(): Flow<List<Session>> = details.map { map -> map.values.map { it.session } }
 
-        override fun observe(id: String): Flow<SessionDetail?> =
-            details.map { it[id] }
+        override fun observe(id: String): Flow<SessionDetail?> = details.map { it[id] }
 
         override suspend fun commit(
             session: Session,
@@ -638,16 +691,17 @@ class SessionOrchestratorTest {
             segments: List<CaptureSegment>,
             audioAsset: AudioAsset?,
         ) {
-            val detail = SessionDetail(
-                session = session,
-                audioAsset = audioAsset,
-                segments = segments,
-                latestTranscript = transcript,
-                speechIntervals = report?.speechIntervals.orEmpty(),
-                metrics = report?.metrics.orEmpty(),
-                fillers = report?.fillers.orEmpty(),
-                tip = report?.tip,
-            )
+            val detail =
+                SessionDetail(
+                    session = session,
+                    audioAsset = audioAsset,
+                    segments = segments,
+                    latestTranscript = transcript,
+                    speechIntervals = report?.speechIntervals.orEmpty(),
+                    metrics = report?.metrics.orEmpty(),
+                    fillers = report?.fillers.orEmpty(),
+                    tip = report?.tip,
+                )
             details.value = details.value + (session.id to detail)
         }
 
@@ -659,26 +713,29 @@ class SessionOrchestratorTest {
         ) {
             val current = details.value[sessionId] ?: return
             val nextRev = current.session.revision + 1
-            val updated = current.copy(
-                session = current.session.copy(
-                    revision = nextRev,
-                    speechMs = recalculatedReport.speechMs,
-                    qualityState = recalculatedReport.qualityState,
-                    metricsVersion = recalculatedReport.metricsVersion,
-                ),
-                latestTranscript = TranscriptRevision(
-                    id = "rev-$nextRev",
-                    sessionId = sessionId,
-                    revision = nextRev,
-                    origin = TranscriptOrigin.USER_EDITED,
-                    rawText = editedText,
-                    modelId = current.session.modelId,
-                    createdAtUtcMs = 0L,
-                ),
-                metrics = recalculatedReport.metrics,
-                fillers = fillers,
-                tip = recalculatedReport.tip,
-            )
+            val updated =
+                current.copy(
+                    session =
+                        current.session.copy(
+                            revision = nextRev,
+                            speechMs = recalculatedReport.speechMs,
+                            qualityState = recalculatedReport.qualityState,
+                            metricsVersion = recalculatedReport.metricsVersion,
+                        ),
+                    latestTranscript =
+                        TranscriptRevision(
+                            id = "rev-$nextRev",
+                            sessionId = sessionId,
+                            revision = nextRev,
+                            origin = TranscriptOrigin.USER_EDITED,
+                            rawText = editedText,
+                            modelId = current.session.modelId,
+                            createdAtUtcMs = 0L,
+                        ),
+                    metrics = recalculatedReport.metrics,
+                    fillers = fillers,
+                    tip = recalculatedReport.tip,
+                )
             details.value = details.value + (sessionId to updated)
         }
 

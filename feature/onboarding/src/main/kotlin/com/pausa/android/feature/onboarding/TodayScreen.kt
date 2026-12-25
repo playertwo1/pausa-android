@@ -47,15 +47,16 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Lg,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Lg,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
@@ -232,11 +233,12 @@ private fun LastSessionCard(
                     Text(
                         text = formatLastSessionMetricLabel(lastSession),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
-                            PausaColors.AmberWarning
-                        } else {
-                            PausaColors.MintAccent
-                        },
+                        color =
+                            if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
+                                PausaColors.AmberWarning
+                            } else {
+                                PausaColors.MintAccent
+                            },
                     )
                 }
 

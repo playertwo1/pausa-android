@@ -10,7 +10,6 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 class AudioLevelMeterTest {
-
     private val meter = AudioLevelMeter()
 
     @Test
@@ -28,9 +27,10 @@ class AudioLevelMeterTest {
     @Test
     fun `calcula senoide 0dBFS corretamente`() {
         // Senoide de amplitude full-scale (~32767) tem RMS ~ -3.01 dBFS
-        val sine = ShortArray(16_000) { i ->
-            (32767.0 * sin(2.0 * PI * 1000.0 * i / 16_000.0)).toInt().toShort()
-        }
+        val sine =
+            ShortArray(16_000) { i ->
+                (32767.0 * sin(2.0 * PI * 1000.0 * i / 16_000.0)).toInt().toShort()
+            }
         val sample = meter.measure(sine)
 
         assertFalse(sample.isSilent)
@@ -43,9 +43,10 @@ class AudioLevelMeterTest {
 
     @Test
     fun `detecta clipping alto acima de 5 por cento`() {
-        val samples = ShortArray(100) { i ->
-            if (i < 10) 32700 else 5000
-        }
+        val samples =
+            ShortArray(100) { i ->
+                if (i < 10) 32700 else 5000
+            }
         val sample = meter.measure(samples)
 
         assertEquals(0.10, sample.clippingRatio, 1e-9)

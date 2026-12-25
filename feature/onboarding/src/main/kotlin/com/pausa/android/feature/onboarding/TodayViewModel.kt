@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.update
 class TodayViewModel(
     initialState: TodayUiState = TodayUiState(),
 ) : ViewModel() {
-
     private val _uiState = MutableStateFlow(initialState)
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
 

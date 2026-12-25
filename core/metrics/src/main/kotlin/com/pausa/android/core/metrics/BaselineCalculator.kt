@@ -1,11 +1,11 @@
 package com.pausa.android.core.metrics
 
+import com.pausa.android.core.domain.model.AnalysisReport
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
-import com.pausa.android.core.domain.model.AnalysisReport
 
 /**
  * Chave de compatibilidade de série histórica (AC10 e ADR-005).
@@ -49,37 +49,39 @@ object BaselineCalculator {
         seriesKey: SeriesKey,
         includeUserEdited: Boolean = false,
     ): BaselineSummary? {
-        val eligible = entries
-            .filter { entry ->
-                entry.session.mode == seriesKey.mode &&
-                    entry.session.modelId == seriesKey.modelId &&
-                    entry.session.metricsVersion == seriesKey.metricsVersion &&
-                    entry.report.metricsVersion == seriesKey.metricsVersion &&
-                    entry.session.qualityState == QualityState.GOOD &&
-                    entry.report.qualityState == QualityState.GOOD
-            }
-            .sortedBy { it.session.createdAtUtcMs }
-            .take(REQUIRED_SESSIONS)
+        val eligible =
+            entries
+                .filter { entry ->
+                    entry.session.mode == seriesKey.mode &&
+                        entry.session.modelId == seriesKey.modelId &&
+                        entry.session.metricsVersion == seriesKey.metricsVersion &&
+                        entry.report.metricsVersion == seriesKey.metricsVersion &&
+                        entry.session.qualityState == QualityState.GOOD &&
+                        entry.report.qualityState == QualityState.GOOD
+                }.sortedBy { it.session.createdAtUtcMs }
+                .take(REQUIRED_SESSIONS)
 
         if (eligible.size < REQUIRED_SESSIONS) return null
 
-        val allKeys = eligible
-            .flatMap { it.report.metrics }
-            .map { it.key }
-            .toSet()
+        val allKeys =
+            eligible
+                .flatMap { it.report.metrics }
+                .map { it.key }
+                .toSet()
 
         val medians = mutableMapOf<MetricKey, Double>()
         for (key in allKeys) {
-            val values = eligible.mapNotNull { entry ->
-                val metric = entry.report.metrics.firstOrNull { it.key == key }
-                if (metric == null || metric.state == MetricState.UNAVAILABLE || metric.value == null) {
-                    null
-                } else if (!includeUserEdited && metric.state == MetricState.USER_EDITED) {
-                    null
-                } else {
-                    metric.value
+            val values =
+                eligible.mapNotNull { entry ->
+                    val metric = entry.report.metrics.firstOrNull { it.key == key }
+                    if (metric == null || metric.state == MetricState.UNAVAILABLE || metric.value == null) {
+                        null
+                    } else if (!includeUserEdited && metric.state == MetricState.USER_EDITED) {
+                        null
+                    } else {
+                        metric.value
+                    }
                 }
-            }
             if (values.size == REQUIRED_SESSIONS) {
                 medians[key] = DeterministicMetricsEngine.percentile(values.sorted(), 0.5)
             }

@@ -24,38 +24,41 @@ class JsonSessionExporter(
     private val clock: Clock = Clock.systemUTC(),
     private val eventIdFactory: () -> String = { UUID.randomUUID().toString() },
 ) : SessionExporter {
-
-    override fun exportSummaryJson(detail: SessionDetail, includeTranscript: Boolean): String {
+    override fun exportSummaryJson(
+        detail: SessionDetail,
+        includeTranscript: Boolean,
+    ): String {
         val eventId = eventIdFactory()
         UUID.fromString(eventId) // lança se o gerador não produzir UUID
 
-        val summary = buildJsonObject {
-            put("schemaVersion", SCHEMA_VERSION)
-            put("eventId", eventId)
-            put("type", EVENT_TYPE)
-            put("occurredAt", OCCURRED_AT_FORMAT.format(clock.instant()))
-            putJsonObject("session") {
-                val session = detail.session
-                put("id", session.id)
-                put("mode", session.mode.name)
-                put("durationActiveMs", session.durationActiveMs)
-                put("language", session.language)
-                put("modelId", session.modelId)
-                put("metricsVersion", session.metricsVersion)
-                putJsonArray("metrics") {
-                    detail.metrics.sortedBy { it.key.ordinal }.forEach { add(metricJson(it)) }
-                }
-                if (includeTranscript) {
-                    detail.latestTranscript?.let { transcript ->
-                        putJsonObject("transcript") {
-                            put("revision", transcript.revision)
-                            put("origin", transcript.origin.name)
-                            put("text", transcript.rawText)
+        val summary =
+            buildJsonObject {
+                put("schemaVersion", SCHEMA_VERSION)
+                put("eventId", eventId)
+                put("type", EVENT_TYPE)
+                put("occurredAt", OCCURRED_AT_FORMAT.format(clock.instant()))
+                putJsonObject("session") {
+                    val session = detail.session
+                    put("id", session.id)
+                    put("mode", session.mode.name)
+                    put("durationActiveMs", session.durationActiveMs)
+                    put("language", session.language)
+                    put("modelId", session.modelId)
+                    put("metricsVersion", session.metricsVersion)
+                    putJsonArray("metrics") {
+                        detail.metrics.sortedBy { it.key.ordinal }.forEach { add(metricJson(it)) }
+                    }
+                    if (includeTranscript) {
+                        detail.latestTranscript?.let { transcript ->
+                            putJsonObject("transcript") {
+                                put("revision", transcript.revision)
+                                put("origin", transcript.origin.name)
+                                put("text", transcript.rawText)
+                            }
                         }
                     }
                 }
             }
-        }
 
         val json = summary.toString()
         val size = json.toByteArray(Charsets.UTF_8).size
@@ -63,13 +66,14 @@ class JsonSessionExporter(
         return json
     }
 
-    private fun metricJson(metric: MetricResult): JsonObject = buildJsonObject {
-        put("key", metric.key.name)
-        put("value", metric.value)
-        put("unit", metric.unit)
-        put("state", metric.state.name)
-        metric.reason?.let { put("reason", it) }
-    }
+    private fun metricJson(metric: MetricResult): JsonObject =
+        buildJsonObject {
+            put("key", metric.key.name)
+            put("value", metric.value)
+            put("unit", metric.unit)
+            put("state", metric.state.name)
+            metric.reason?.let { put("reason", it) }
+        }
 
     companion object {
         const val SCHEMA_VERSION = 1

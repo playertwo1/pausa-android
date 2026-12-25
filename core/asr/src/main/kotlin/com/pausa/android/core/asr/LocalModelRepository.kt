@@ -29,7 +29,6 @@ class LocalModelRepository(
     private val freeSpaceProvider: (File) -> Long = { dir -> dir.usableSpace },
     private val minFreeMarginBytes: Long = DEFAULT_FREE_MARGIN_BYTES,
 ) : ModelRepository {
-
     private val mutex = Mutex()
     private val manifestsState = MutableStateFlow(initialManifests)
 
@@ -52,149 +51,154 @@ class LocalModelRepository(
         return file.takeIf { it.isFile && it.length() == manifest.sizeBytes }
     }
 
-    fun isModelInstalledAndVerified(modelId: String): Boolean =
-        getInstalledModelFile(modelId) != null
+    fun isModelInstalledAndVerified(modelId: String): Boolean = getInstalledModelFile(modelId) != null
 
     override suspend fun verifyAndInstall(
         manifest: ModelManifest,
         filePath: String,
-    ): Result<ModelManifest> = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            try {
-                ModelManifestCatalog.validateManifest(manifest, allowlistValidator)
-            } catch (e: Exception) {
-                return@withLock Result.failure(e)
-            }
-
-            val sourceFile = File(filePath)
-            if (!sourceFile.isFile || !sourceFile.canRead()) {
-                val failure = ModelVerificationException(
-                    manifest.id,
-                    "Arquivo de origem inexistente ou ilegível: '$filePath'.",
-                )
-                return@withLock Result.failure(failure)
-            }
-
-            if (!modelsDir.exists() && !modelsDir.mkdirs()) {
-                return@withLock Result.failure(
-                    ModelVerificationException(
-                        manifest.id,
-                        "Não foi possível criar o diretório de modelos: '${modelsDir.absolutePath}'.",
-                    ),
-                )
-            }
-
-            val requiredBytes = manifest.sizeBytes + minFreeMarginBytes
-            val availableBytes = freeSpaceProvider(modelsDir)
-            if (availableBytes < requiredBytes) {
-                return@withLock Result.failure(
-                    InsufficientStorageException(
-                        requiredBytes = requiredBytes,
-                        availableBytes = availableBytes,
-                    ),
-                )
-            }
-
-            updateManifest(manifest.copy(installState = ModelInstallState.VERIFYING, localPath = null))
-
-            val targetFile = targetFileFor(manifest)
-            val partFile = File(modelsDir, "${targetFile.name}.part")
-
-            try {
-                if (partFile.exists()) {
-                    partFile.delete()
+    ): Result<ModelManifest> =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                try {
+                    ModelManifestCatalog.validateManifest(manifest, allowlistValidator)
+                } catch (e: Exception) {
+                    return@withLock Result.failure(e)
                 }
-                copyStreaming(sourceFile, partFile)
 
-                val actualSize = partFile.length()
-                if (actualSize != manifest.sizeBytes) {
-                    partFile.delete()
-                    updateManifest(
-                        manifest.copy(
-                            installState = ModelInstallState.CORRUPT,
-                            localPath = null,
-                        ),
-                    )
+                val sourceFile = File(filePath)
+                if (!sourceFile.isFile || !sourceFile.canRead()) {
+                    val failure =
+                        ModelVerificationException(
+                            manifest.id,
+                            "Arquivo de origem inexistente ou ilegível: '$filePath'.",
+                        )
+                    return@withLock Result.failure(failure)
+                }
+
+                if (!modelsDir.exists() && !modelsDir.mkdirs()) {
                     return@withLock Result.failure(
                         ModelVerificationException(
                             manifest.id,
-                            "Tamanho divergente: esperado=${manifest.sizeBytes} bytes, obtido=$actualSize bytes.",
+                            "Não foi possível criar o diretório de modelos: '${modelsDir.absolutePath}'.",
                         ),
                     )
                 }
 
-                val actualSha256 = Sha256Verifier.computeSha256(partFile)
-                if (!Sha256Verifier.constantTimeEquals(manifest.sha256, actualSha256)) {
-                    partFile.delete()
-                    updateManifest(
-                        manifest.copy(
-                            installState = ModelInstallState.CORRUPT,
-                            localPath = null,
-                        ),
-                    )
+                val requiredBytes = manifest.sizeBytes + minFreeMarginBytes
+                val availableBytes = freeSpaceProvider(modelsDir)
+                if (availableBytes < requiredBytes) {
                     return@withLock Result.failure(
-                        ModelVerificationException(
-                            manifest.id,
-                            "SHA-256 divergente: esperado=${manifest.sha256.lowercase(Locale.ROOT)}, obtido=$actualSha256.",
+                        InsufficientStorageException(
+                            requiredBytes = requiredBytes,
+                            availableBytes = availableBytes,
                         ),
                     )
                 }
 
-                moveAtomically(partFile, targetFile)
+                updateManifest(manifest.copy(installState = ModelInstallState.VERIFYING, localPath = null))
 
-                val installed = manifest.copy(
-                    installState = ModelInstallState.INSTALLED,
-                    localPath = targetFile.absolutePath,
-                )
-                updateManifest(installed)
-                Result.success(installed)
-            } catch (e: Exception) {
-                if (partFile.exists()) {
-                    partFile.delete()
-                }
-                updateManifest(
-                    manifest.copy(
-                        installState = ModelInstallState.FAILED,
-                        localPath = null,
-                    ),
-                )
-                Result.failure(e)
-            }
-        }
-    }
+                val targetFile = targetFileFor(manifest)
+                val partFile = File(modelsDir, "${targetFile.name}.part")
 
-    override suspend fun removeModel(id: String): Unit = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (activeInUseModelId == id) {
-                throw ModelInUseException(id)
-            }
-
-            val existing = manifestsState.value.firstOrNull { it.id == id }
-            if (existing != null) {
-                existing.localPath?.let { path ->
-                    val installedFile = File(path)
-                    if (installedFile.exists()) {
-                        installedFile.delete()
-                    }
-                    val partFile = File("${installedFile.absolutePath}.part")
+                try {
                     if (partFile.exists()) {
                         partFile.delete()
                     }
-                }
-                val defaultTarget = targetFileFor(existing)
-                if (defaultTarget.exists()) defaultTarget.delete()
-                val defaultPart = File(modelsDir, "${defaultTarget.name}.part")
-                if (defaultPart.exists()) defaultPart.delete()
+                    copyStreaming(sourceFile, partFile)
 
-                updateManifest(
-                    existing.copy(
-                        installState = ModelInstallState.NOT_INSTALLED,
-                        localPath = null,
-                    ),
-                )
+                    val actualSize = partFile.length()
+                    if (actualSize != manifest.sizeBytes) {
+                        partFile.delete()
+                        updateManifest(
+                            manifest.copy(
+                                installState = ModelInstallState.CORRUPT,
+                                localPath = null,
+                            ),
+                        )
+                        return@withLock Result.failure(
+                            ModelVerificationException(
+                                manifest.id,
+                                "Tamanho divergente: esperado=${manifest.sizeBytes} bytes, obtido=$actualSize bytes.",
+                            ),
+                        )
+                    }
+
+                    val actualSha256 = Sha256Verifier.computeSha256(partFile)
+                    if (!Sha256Verifier.constantTimeEquals(manifest.sha256, actualSha256)) {
+                        partFile.delete()
+                        updateManifest(
+                            manifest.copy(
+                                installState = ModelInstallState.CORRUPT,
+                                localPath = null,
+                            ),
+                        )
+                        return@withLock Result.failure(
+                            ModelVerificationException(
+                                manifest.id,
+                                "SHA-256 divergente: esperado=${manifest.sha256.lowercase(
+                                    Locale.ROOT,
+                                )}, obtido=$actualSha256.",
+                            ),
+                        )
+                    }
+
+                    moveAtomically(partFile, targetFile)
+
+                    val installed =
+                        manifest.copy(
+                            installState = ModelInstallState.INSTALLED,
+                            localPath = targetFile.absolutePath,
+                        )
+                    updateManifest(installed)
+                    Result.success(installed)
+                } catch (e: Exception) {
+                    if (partFile.exists()) {
+                        partFile.delete()
+                    }
+                    updateManifest(
+                        manifest.copy(
+                            installState = ModelInstallState.FAILED,
+                            localPath = null,
+                        ),
+                    )
+                    Result.failure(e)
+                }
             }
         }
-    }
+
+    override suspend fun removeModel(id: String): Unit =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                if (activeInUseModelId == id) {
+                    throw ModelInUseException(id)
+                }
+
+                val existing = manifestsState.value.firstOrNull { it.id == id }
+                if (existing != null) {
+                    existing.localPath?.let { path ->
+                        val installedFile = File(path)
+                        if (installedFile.exists()) {
+                            installedFile.delete()
+                        }
+                        val partFile = File("${installedFile.absolutePath}.part")
+                        if (partFile.exists()) {
+                            partFile.delete()
+                        }
+                    }
+                    val defaultTarget = targetFileFor(existing)
+                    if (defaultTarget.exists()) defaultTarget.delete()
+                    val defaultPart = File(modelsDir, "${defaultTarget.name}.part")
+                    if (defaultPart.exists()) defaultPart.delete()
+
+                    updateManifest(
+                        existing.copy(
+                            installState = ModelInstallState.NOT_INSTALLED,
+                            localPath = null,
+                        ),
+                    )
+                }
+            }
+        }
 
     private fun targetFileFor(manifest: ModelManifest): File {
         val safeId = manifest.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -213,7 +217,10 @@ class LocalModelRepository(
         manifestsState.value = current
     }
 
-    private fun copyStreaming(source: File, destination: File) {
+    private fun copyStreaming(
+        source: File,
+        destination: File,
+    ) {
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         FileInputStream(source).use { input ->
             FileOutputStream(destination).use { output ->
@@ -227,7 +234,10 @@ class LocalModelRepository(
         }
     }
 
-    private fun moveAtomically(source: File, destination: File) {
+    private fun moveAtomically(
+        source: File,
+        destination: File,
+    ) {
         try {
             Files.move(
                 source.toPath(),

@@ -6,19 +6,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioWindowSegmenterTest {
-
     @Test
     fun segment_longSpeech_splitsIntoMax30sWindowsWith1sOverlap() {
-        val segmenter = AudioWindowSegmenter(
-            maxWindowMs = 30_000L,
-            overlapMs = 1_000L,
-            marginMs = 0L,
-        )
+        val segmenter =
+            AudioWindowSegmenter(
+                maxWindowMs = 30_000L,
+                overlapMs = 1_000L,
+                marginMs = 0L,
+            )
 
-        val windows = segmenter.segment(
-            speechIntervals = listOf(Interval(0L, 65_000L)),
-            totalDurationMs = 65_000L,
-        )
+        val windows =
+            segmenter.segment(
+                speechIntervals = listOf(Interval(0L, 65_000L)),
+                totalDurationMs = 65_000L,
+            )
 
         assertEquals(3, windows.size)
         windows.forEach { window ->
@@ -40,19 +41,22 @@ class AudioWindowSegmenterTest {
 
     @Test
     fun segment_prolongedSilenceBetweenSpeech_neverDecodesSilence() {
-        val segmenter = AudioWindowSegmenter(
-            maxWindowMs = 30_000L,
-            overlapMs = 1_000L,
-            marginMs = 200L,
-        )
+        val segmenter =
+            AudioWindowSegmenter(
+                maxWindowMs = 30_000L,
+                overlapMs = 1_000L,
+                marginMs = 200L,
+            )
 
-        val windows = segmenter.segment(
-            speechIntervals = listOf(
-                Interval(1_000L, 6_000L),
-                Interval(40_000L, 45_000L),
-            ),
-            totalDurationMs = 50_000L,
-        )
+        val windows =
+            segmenter.segment(
+                speechIntervals =
+                    listOf(
+                        Interval(1_000L, 6_000L),
+                        Interval(40_000L, 45_000L),
+                    ),
+                totalDurationMs = 50_000L,
+            )
 
         assertEquals(2, windows.size)
         assertEquals(800L, windows[0].startMs)
@@ -67,16 +71,18 @@ class AudioWindowSegmenterTest {
 
     @Test
     fun segment_marginClampedToAudioBounds() {
-        val segmenter = AudioWindowSegmenter(
-            maxWindowMs = 30_000L,
-            overlapMs = 1_000L,
-            marginMs = 500L,
-        )
+        val segmenter =
+            AudioWindowSegmenter(
+                maxWindowMs = 30_000L,
+                overlapMs = 1_000L,
+                marginMs = 500L,
+            )
 
-        val windows = segmenter.segment(
-            speechIntervals = listOf(Interval(100L, 9_800L)),
-            totalDurationMs = 10_000L,
-        )
+        val windows =
+            segmenter.segment(
+                speechIntervals = listOf(Interval(100L, 9_800L)),
+                totalDurationMs = 10_000L,
+            )
 
         assertEquals(1, windows.size)
         assertEquals(0L, windows[0].startMs)

@@ -35,27 +35,32 @@ import java.nio.ByteOrder
 /**
  * Contêiner de injeção de dependência manual (ADR-001).
  */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+) {
     private val appContext = context.applicationContext
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database: PausaDatabase = PausaDatabase.create(appContext)
     val cipher: PayloadCipher = AndroidKeystoreAesGcmCipher()
-    val audioStore: EncryptedPcmFileStore = EncryptedPcmFileStore(
-        rootDir = File(appContext.filesDir, "private_audio"),
-        cipher = cipher,
-    )
-    val sessionRepository: RoomSessionRepository = RoomSessionRepository(
-        database = database,
-        audioStore = audioStore,
-        cipher = cipher,
-    )
+    val audioStore: EncryptedPcmFileStore =
+        EncryptedPcmFileStore(
+            rootDir = File(appContext.filesDir, "private_audio"),
+            cipher = cipher,
+        )
+    val sessionRepository: RoomSessionRepository =
+        RoomSessionRepository(
+            database = database,
+            audioStore = audioStore,
+            cipher = cipher,
+        )
     val preferencesRepository: DataStorePreferencesRepository =
         DataStorePreferencesRepository(appContext.pausaPreferencesStore)
-    val modelRepository: LocalModelRepository = LocalModelRepository(
-        modelsDir = File(appContext.filesDir, "models"),
-    )
+    val modelRepository: LocalModelRepository =
+        LocalModelRepository(
+            modelsDir = File(appContext.filesDir, "models"),
+        )
 
     val metricsEngine: MetricsEngine = DeterministicMetricsEngine()
     val coach: Coach = RuleBasedCoach()
@@ -63,25 +68,27 @@ class AppContainer(context: Context) {
 
     val pcmBuffer: PcmCaptureBuffer = PcmCaptureBuffer()
 
-    val sessionController: SessionController = SessionController(
-        scope = appScope,
-        audioSourceFactory = { AudioRecordSource() },
-        voiceDetector = EnergyVoiceDetector(),
-        pcmChunkSink = { frame -> pcmBuffer.append(frame) },
-    )
+    val sessionController: SessionController =
+        SessionController(
+            scope = appScope,
+            audioSourceFactory = { AudioRecordSource() },
+            voiceDetector = EnergyVoiceDetector(),
+            pcmChunkSink = { frame -> pcmBuffer.append(frame) },
+        )
 
     // marginMs = 0L pois S09 (ReviewScreen / computePlaybackWindow) já aplica a margem de 2 s.
-    val audioPlayer: AudioPlayer = PcmAudioPlayer(
-        pcmProvider = { handle ->
-            runCatching {
-                audioStore.read(handle.path) { reader ->
-                    val samples = reader.readSamples(0L, reader.numSamples.toInt())
-                    shortsToLittleEndianBytes(samples)
-                }
-            }.getOrNull()
-        },
-        marginMs = 0L,
-    )
+    val audioPlayer: AudioPlayer =
+        PcmAudioPlayer(
+            pcmProvider = { handle ->
+                runCatching {
+                    audioStore.read(handle.path) { reader ->
+                        val samples = reader.readSamples(0L, reader.numSamples.toInt())
+                        shortsToLittleEndianBytes(samples)
+                    }
+                }.getOrNull()
+            },
+            marginMs = 0L,
+        )
 
     private val speechRecognizerFactory: (String, List<Interval>) -> SpeechRecognizer =
         { modelId, speechIntervals ->
@@ -95,31 +102,33 @@ class AppContainer(context: Context) {
     @Volatile
     private var startupMaintenanceJob: Job? = null
 
-    val sessionOrchestrator: SessionOrchestrator = SessionOrchestrator(
-        scope = appScope,
-        sessionController = sessionController,
-        sessionRepository = sessionRepository,
-        preferencesRepository = preferencesRepository,
-        modelRepository = modelRepository,
-        metricsEngine = metricsEngine,
-        coach = coach,
-        sessionExporter = sessionExporter,
-        pcmBuffer = pcmBuffer,
-        audioStore = audioStore,
-        audioPlayer = audioPlayer,
-        speechRecognizerFactory = speechRecognizerFactory,
-        awaitStartupMaintenance = { startupMaintenanceJob?.join() },
-    )
+    val sessionOrchestrator: SessionOrchestrator =
+        SessionOrchestrator(
+            scope = appScope,
+            sessionController = sessionController,
+            sessionRepository = sessionRepository,
+            preferencesRepository = preferencesRepository,
+            modelRepository = modelRepository,
+            metricsEngine = metricsEngine,
+            coach = coach,
+            sessionExporter = sessionExporter,
+            pcmBuffer = pcmBuffer,
+            audioStore = audioStore,
+            audioPlayer = audioPlayer,
+            speechRecognizerFactory = speechRecognizerFactory,
+            awaitStartupMaintenance = { startupMaintenanceJob?.join() },
+        )
 
     /**
      * Executa limpeza de exclusões pendentes e expurgo de áudios expirados antes de qualquer
      * nova captura (AC08).
      */
     fun runStartupMaintenance() {
-        startupMaintenanceJob = appScope.launch(Dispatchers.IO) {
-            runCatching { sessionRepository.cleanupPendingDeletes() }
-            runCatching { sessionRepository.purgeExpiredAudio(System.currentTimeMillis()) }
-        }
+        startupMaintenanceJob =
+            appScope.launch(Dispatchers.IO) {
+                runCatching { sessionRepository.cleanupPendingDeletes() }
+                runCatching { sessionRepository.purgeExpiredAudio(System.currentTimeMillis()) }
+            }
     }
 
     private fun shortsToLittleEndianBytes(samples: ShortArray): ByteArray {

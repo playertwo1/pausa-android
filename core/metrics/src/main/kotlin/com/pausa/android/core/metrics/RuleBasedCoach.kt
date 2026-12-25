@@ -21,8 +21,10 @@ import com.pausa.android.core.domain.port.Coach
  * Emite exatamente uma ação concreta por sessão, ancorada em evidência e sem linguagem punitiva.
  */
 class RuleBasedCoach : Coach {
-
-    override suspend fun suggest(report: AnalysisReport, goal: TrainingGoal?): CoachTip? {
+    override suspend fun suggest(
+        report: AnalysisReport,
+        goal: TrainingGoal?,
+    ): CoachTip? {
         val metricByKey = report.metrics.associateBy { it.key }
         val clippingRatio = metricByKey[MetricKey.CLIPPING_RATIO]?.value ?: 0.0
 
@@ -64,11 +66,12 @@ class RuleBasedCoach : Coach {
         val wpmGlobal = metricByKey[MetricKey.WPM_GLOBAL]
         if (wpmGlobal == null || wpmGlobal.state == MetricState.UNAVAILABLE || wpmGlobal.value == null) {
             val pauseCount = metricByKey[MetricKey.PAUSE_COUNT]?.value?.toInt()
-            val detail = if (pauseCount != null && pauseCount > 0) {
-                "Foram identificadas $pauseCount pausas internas."
-            } else {
-                "Não há texto disponível para esta sessão."
-            }
+            val detail =
+                if (pauseCount != null && pauseCount > 0) {
+                    "Foram identificadas $pauseCount pausas internas."
+                } else {
+                    "Não há texto disponível para esta sessão."
+                }
             return tip(
                 sessionId = report.sessionId,
                 text = "$detail Ouça a gravação e observe onde uma pausa curta ajuda a organizar a ideia.",
@@ -105,13 +108,14 @@ class RuleBasedCoach : Coach {
                 val label = topGroup.key
                 val count = topGroup.value.size
                 val timed = topGroup.value.filter { it.startMs != null }
-                val locationText = if (timed.isNotEmpty()) {
-                    val startMs = timed.minOf { it.startMs!! }
-                    val endMs = timed.maxOf { it.endMs ?: it.startMs!! }
-                    "Neste trecho aproximado (${formatTime(startMs)}–${formatTime(endMs)}), "
-                } else {
-                    ""
-                }
+                val locationText =
+                    if (timed.isNotEmpty()) {
+                        val startMs = timed.minOf { it.startMs!! }
+                        val endMs = timed.maxOf { it.endMs ?: it.startMs!! }
+                        "Neste trecho aproximado (${formatTime(startMs)}–${formatTime(endMs)}), "
+                    } else {
+                        ""
+                    }
                 val startRef = timed.minOfOrNull { it.startMs!! }
                 val endRef = timed.maxOfOrNull { it.endMs ?: it.startMs!! }
                 val referencedFillers = if (timed.isNotEmpty()) timed else topGroup.value
@@ -158,15 +162,16 @@ class RuleBasedCoach : Coach {
         text: String,
         exercise: String,
         evidence: String,
-    ): CoachTip = CoachTip(
-        id = "$sessionId-tip-1",
-        sessionId = sessionId,
-        ruleVersion = RULE_VERSION,
-        text = text,
-        exercise = exercise,
-        evidenceRefsJson = evidence,
-        createdAtUtcMs = 0L,
-    )
+    ): CoachTip =
+        CoachTip(
+            id = "$sessionId-tip-1",
+            sessionId = sessionId,
+            ruleVersion = RULE_VERSION,
+            text = text,
+            exercise = exercise,
+            evidenceRefsJson = evidence,
+            createdAtUtcMs = 0L,
+        )
 
     private fun formatTime(ms: Long): String {
         val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
@@ -175,8 +180,7 @@ class RuleBasedCoach : Coach {
         return "%02d:%02d".format(minutes, seconds)
     }
 
-    private fun escapeJson(value: String): String =
-        value.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escapeJson(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     companion object {
         const val RULE_VERSION = "1.0.0"

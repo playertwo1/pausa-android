@@ -44,8 +44,9 @@ data class SessionRunUiState(
     val interruptionReason: String? = null,
 ) {
     val remainingMs: Long
-        get() = (durationLimitSec.coerceAtLeast(0).toLong() * 1000L - elapsedActiveMs.coerceAtLeast(0L))
-            .coerceAtLeast(0L)
+        get() =
+            (durationLimitSec.coerceAtLeast(0).toLong() * 1000L - elapsedActiveMs.coerceAtLeast(0L))
+                .coerceAtLeast(0L)
 
     val sanitizedBpm: Int
         get() = clampMetronomeBpm(metronomeBpm)
@@ -85,11 +86,12 @@ fun sanitizeInterruptionReason(reason: String?): String {
     if (trimmed.isEmpty()) {
         return "Sessão interrompida inesperadamente"
     }
-    val looksLikeStacktrace = trimmed.contains("\n") ||
-        trimmed.contains("\tat ") ||
-        trimmed.contains("Exception:") ||
-        trimmed.contains("Error:") ||
-        trimmed.length > 160
+    val looksLikeStacktrace =
+        trimmed.contains("\n") ||
+            trimmed.contains("\tat ") ||
+            trimmed.contains("Exception:") ||
+            trimmed.contains("Error:") ||
+            trimmed.length > 160
     return if (looksLikeStacktrace) {
         "Sessão interrompida inesperadamente"
     } else {

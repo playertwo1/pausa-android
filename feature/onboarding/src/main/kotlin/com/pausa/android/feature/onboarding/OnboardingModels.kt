@@ -45,9 +45,10 @@ data class LastSessionSummary(
     companion object {
         fun fromSessionDetail(detail: SessionDetail): LastSessionSummary {
             val wpmMetric = detail.metrics.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
-            val validWpm = wpmMetric
-                ?.takeIf { it.state != MetricState.UNAVAILABLE }
-                ?.value
+            val validWpm =
+                wpmMetric
+                    ?.takeIf { it.state != MetricState.UNAVAILABLE }
+                    ?.value
 
             return LastSessionSummary(
                 id = detail.session.id,
@@ -106,9 +107,10 @@ fun formatModelSize(sizeBytes: Long): String {
     }
 }
 
-fun formatModeLabel(mode: SessionMode): String = when (mode) {
-    SessionMode.FREE_SPEECH -> "Fala livre"
-}
+fun formatModeLabel(mode: SessionMode): String =
+    when (mode) {
+        SessionMode.FREE_SPEECH -> "Fala livre"
+    }
 
 fun formatLastSessionMetricLabel(summary: LastSessionSummary): String {
     val wpm = summary.wpmGlobal
@@ -119,17 +121,19 @@ fun formatLastSessionMetricLabel(summary: LastSessionSummary): String {
     }
 }
 
-fun formatModelStateLabel(state: ModelInstallState): String = when (state) {
-    ModelInstallState.NOT_INSTALLED -> "Não instalado"
-    ModelInstallState.DOWNLOADING -> "Baixando…"
-    ModelInstallState.VERIFYING -> "Verificando integridade…"
-    ModelInstallState.INSTALLED -> "Instalado"
-    ModelInstallState.CORRUPT -> "Arquivo corrompido"
-    ModelInstallState.FAILED -> "Falha na instalação"
-}
+fun formatModelStateLabel(state: ModelInstallState): String =
+    when (state) {
+        ModelInstallState.NOT_INSTALLED -> "Não instalado"
+        ModelInstallState.DOWNLOADING -> "Baixando…"
+        ModelInstallState.VERIFYING -> "Verificando integridade…"
+        ModelInstallState.INSTALLED -> "Instalado"
+        ModelInstallState.CORRUPT -> "Arquivo corrompido"
+        ModelInstallState.FAILED -> "Falha na instalação"
+    }
 
-fun formatMicPermissionLabel(state: MicPermissionState): String = when (state) {
-    MicPermissionState.GRANTED -> "Permitido"
-    MicPermissionState.DENIED -> "Não permitido"
-    MicPermissionState.PERMANENTLY_DENIED -> "Negado permanentemente"
-}
+fun formatMicPermissionLabel(state: MicPermissionState): String =
+    when (state) {
+        MicPermissionState.GRANTED -> "Permitido"
+        MicPermissionState.DENIED -> "Não permitido"
+        MicPermissionState.PERMANENTLY_DENIED -> "Negado permanentemente"
+    }
