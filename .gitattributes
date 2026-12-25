@@ -1,3 +1,4 @@
 *.png binary
 *.md text eol=lf
 docs/SPEC.md -text
+gradlew text eol=lf

@@ -52,6 +52,7 @@ class SessionResponsiveLayoutTest {
                             config = SessionConfigState(durationSec = selectedDuration),
                             onSelectDuration = { selectedDuration = it },
                             onTopicChange = {},
+                            onOpenGoal = {},
                             onOpenMetronome = {},
                             onStartSession = {},
                             onBack = {},

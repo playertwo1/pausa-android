@@ -4,7 +4,9 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.QualityState
+import com.pausa.android.core.domain.model.SessionMode
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -43,6 +45,39 @@ interface PausaDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertCoachTip(entity: CoachTipEntity)
+
+    // ----- Metas de treino -----
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGoal(entity: TrainingGoalEntity)
+
+    @Query("SELECT * FROM training_goals WHERE mode = :mode AND active = 1 ORDER BY createdAtUtcMs DESC LIMIT 1")
+    fun observeActiveGoal(mode: SessionMode): Flow<TrainingGoalEntity?>
+
+    @Query("SELECT * FROM training_goals WHERE id = :id LIMIT 1")
+    suspend fun getGoal(id: String): TrainingGoalEntity?
+
+    /** `IS` compara também alvos nulos, ao contrário de `=`. */
+    @Query(
+        "SELECT id FROM training_goals WHERE mode = :mode AND metricKey = :metricKey " +
+            "AND targetMin IS :targetMin AND targetMax IS :targetMax AND label = :label LIMIT 1",
+    )
+    suspend fun findEquivalentGoalId(
+        mode: SessionMode,
+        metricKey: MetricKey,
+        targetMin: Double?,
+        targetMax: Double?,
+        label: String,
+    ): String?
+
+    @Query("UPDATE training_goals SET active = 0 WHERE mode = :mode AND active = 1")
+    suspend fun deactivateGoals(mode: SessionMode)
+
+    @Query("UPDATE training_goals SET active = 1 WHERE id = :id")
+    suspend fun markGoalActive(id: String)
+
+    @Query("DELETE FROM training_goals")
+    suspend fun deleteAllGoals()
 
     // ----- Leituras pontuais (dentro de transações) -----
 

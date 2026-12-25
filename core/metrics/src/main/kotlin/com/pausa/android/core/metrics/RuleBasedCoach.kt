@@ -3,10 +3,16 @@ package com.pausa.android.core.metrics
 import com.pausa.android.core.domain.model.AnalysisReport
 import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.GoalEvaluation
+import com.pausa.android.core.domain.model.GoalNotEvaluatedReason
+import com.pausa.android.core.domain.model.GoalStatus
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.TrainingGoal
+import com.pausa.android.core.domain.model.evaluate
+import com.pausa.android.core.domain.model.formatGoalValue
+import com.pausa.android.core.domain.model.targetDescription
 import com.pausa.android.core.domain.port.Coach
 
 /**
@@ -14,8 +20,8 @@ import com.pausa.android.core.domain.port.Coach
  *
  * Prioridade:
  * 1. Qualidade insuficiente / silêncio / clipping / ruído
- * 2. Métricas textuais ausentes (modo acústico)
- * 3. Meta escolhida pelo usuário ([TrainingGoal])
+ * 2. Meta escolhida pelo usuário ([TrainingGoal]) fora do alvo
+ * 3. Métricas textuais ausentes (modo acústico)
  * 4. Maior desvio consistente (muletas ou ritmo/pausas)
  *
  * Emite exatamente uma ação concreta por sessão, ancorada em evidência e sem linguagem punitiva.
@@ -25,6 +31,7 @@ class RuleBasedCoach : Coach {
     override suspend fun suggest(report: AnalysisReport, goal: TrainingGoal?): CoachTip? {
         val metricByKey = report.metrics.associateBy { it.key }
         val clippingRatio = metricByKey[MetricKey.CLIPPING_RATIO]?.value ?: 0.0
+        val goalResult = goal?.evaluate(report.qualityState, report.speechMs, report.metrics)
 
         // 1. Qualidade / silêncio / clipping
         if (report.qualityState == QualityState.SILENT) {
@@ -43,7 +50,9 @@ class RuleBasedCoach : Coach {
                 evidence = "{}",
             )
         }
-        if (report.qualityState == QualityState.INSUFFICIENT) {
+        // Com fala suficiente e só o texto curto, uma meta que não depende de texto ainda foi avaliada
+        val goalEvaluated = goalResult != null && goalResult.status != GoalStatus.NOT_EVALUATED
+        if (report.qualityState == QualityState.INSUFFICIENT && !goalEvaluated) {
             return tip(
                 sessionId = report.sessionId,
                 text = "A amostra ficou curta para comparar ritmo e muletas com segurança.",
@@ -60,14 +69,28 @@ class RuleBasedCoach : Coach {
             )
         }
 
-        // 2. Métricas textuais ausentes (sessão acústica ou falha ASR)
+        // 2. Meta escolhida pelo usuário, antes do modo acústico: metas de pausa não exigem transcrição
+        if (goal != null && goalResult != null &&
+            (goalResult.status == GoalStatus.BELOW || goalResult.status == GoalStatus.ABOVE)
+        ) {
+            return missedGoalTip(report, goal, goalResult)
+        }
+        if (report.qualityState == QualityState.INSUFFICIENT && goal != null && goalResult != null) {
+            return metGoalTip(report, goal, goalResult) // texto curto demais para apontar outro desvio
+        }
+
+        // 3. Métricas textuais ausentes (sessão acústica ou falha ASR)
         val wpmGlobal = metricByKey[MetricKey.WPM_GLOBAL]
         if (wpmGlobal == null || wpmGlobal.state == MetricState.UNAVAILABLE || wpmGlobal.value == null) {
+            if (goal != null && goalResult?.status == GoalStatus.MET) {
+                return metGoalTip(report, goal, goalResult)
+            }
             val pauseCount = metricByKey[MetricKey.PAUSE_COUNT]?.value?.toInt()
-            val detail = if (pauseCount != null && pauseCount > 0) {
-                "Foram identificadas $pauseCount pausas internas."
-            } else {
-                "Não há texto disponível para esta sessão."
+            val detail = when {
+                goal != null && goalResult?.notEvaluatedReason == GoalNotEvaluatedReason.NO_TRANSCRIPT ->
+                    "Sua meta \"${goal.label}\" depende da transcrição e não foi avaliada nesta sessão."
+                pauseCount != null && pauseCount > 0 -> "Foram identificadas $pauseCount pausas internas."
+                else -> "Não há texto disponível para esta sessão."
             }
             return tip(
                 sessionId = report.sessionId,
@@ -77,52 +100,16 @@ class RuleBasedCoach : Coach {
             )
         }
 
-        // 3. Meta escolhida pelo usuário
-        if (goal != null) {
-            val goalMetric = metricByKey[goal.metricKey]
-            val goalValue = goalMetric?.value
-            if (goalMetric != null && goalMetric.state != MetricState.UNAVAILABLE && goalValue != null) {
-                val belowMin = goal.targetMin != null && goalValue < goal.targetMin!!
-                val aboveMax = goal.targetMax != null && goalValue > goal.targetMax!!
-                if (belowMin || aboveMax) {
-                    val direction = if (aboveMax) "acima" else "abaixo"
-                    return tip(
-                        sessionId = report.sessionId,
-                        text = "Sua métrica de treino (${goal.label}) ficou $direction da faixa escolhida. Use este resultado como referência para o próximo ensaio.",
-                        exercise = "Ouça um trecho curto e repita o mesmo tema buscando aproximar-se da sua meta.",
-                        evidence = "{\"goalId\":\"${goal.id}\",\"metric\":\"${goal.metricKey}\",\"value\":$goalValue}",
-                    )
-                }
-            }
-        }
-
         // 4. Maior desvio consistente: muletas primeiro se frequentes
         val activeFillers = report.fillers.filter { it.state != FillerState.REJECTED }
         val fillerPerMin = metricByKey[MetricKey.FILLER_PER_MIN]?.value ?: 0.0
         if (activeFillers.size >= 3 && fillerPerMin >= 1.5) {
-            val topGroup = activeFillers.groupBy { it.label }.maxByOrNull { it.value.size }
-            if (topGroup != null) {
-                val label = topGroup.key
-                val count = topGroup.value.size
-                val timed = topGroup.value.filter { it.startMs != null }
-                val locationText = if (timed.isNotEmpty()) {
-                    val startMs = timed.minOf { it.startMs!! }
-                    val endMs = timed.maxOf { it.endMs ?: it.startMs!! }
-                    "Neste trecho aproximado (${formatTime(startMs)}–${formatTime(endMs)}), "
-                } else {
-                    ""
-                }
-                val startRef = timed.minOfOrNull { it.startMs!! }
-                val endRef = timed.maxOfOrNull { it.endMs ?: it.startMs!! }
-                val referencedFillers = if (timed.isNotEmpty()) timed else topGroup.value
-                val fillerIdsJson = referencedFillers.joinToString(",") { "\"${escapeJson(it.id)}\"" }
-                return tip(
-                    sessionId = report.sessionId,
-                    text = "${locationText}o termo \"$label\" apareceu $count vezes como candidato. Escute o trecho e experimente uma pausa breve antes de retomar.",
-                    exercise = "Repita o trecho substituindo \"$label\" por uma pausa silenciosa de um segundo.",
-                    evidence = "{\"fillerIds\":[$fillerIdsJson],\"label\":\"${escapeJson(label)}\",\"count\":$count,\"startMs\":${startRef ?: "null"},\"endMs\":${endRef ?: "null"}}",
-                )
-            }
+            fillerTip(report)?.let { return it }
+        }
+
+        // Quem cumpriu a própria meta de ritmo não recebe alerta da faixa ilustrativa
+        if (goal != null && goal.metricKey == MetricKey.WPM_GLOBAL && goalResult?.status == GoalStatus.MET) {
+            return metGoalTip(report, goal, goalResult)
         }
 
         // Desvio de ritmo (faixa ilustrativa 120–160 WPM, não normativa)
@@ -144,12 +131,83 @@ class RuleBasedCoach : Coach {
             )
         }
 
+        if (goal != null && goalResult?.status == GoalStatus.MET) {
+            return metGoalTip(report, goal, goalResult)
+        }
+
         // Fallback neutro ancorado no treino realizado
         return tip(
             sessionId = report.sessionId,
             text = "Ritmo próximo da faixa de referência e sem excesso de candidatos. Ouça um trecho para escolher seu próximo foco.",
             exercise = "Repita o ensaio por mais 60 segundos mantendo a mesma clareza na abertura.",
             evidence = "{\"metric\":\"WPM_GLOBAL\",\"value\":$wpmValue}",
+        )
+    }
+
+    private fun missedGoalTip(report: AnalysisReport, goal: TrainingGoal, result: GoalEvaluation): CoachTip {
+        if (goal.metricKey == MetricKey.FILLER_PER_MIN) {
+            // Evidência ancorada na ocorrência vale mais que a taxa (SPEC §5.5)
+            fillerTip(report)?.let { return it }
+        }
+        val value = result.value
+        val direction = if (result.status == GoalStatus.ABOVE) "acima" else "abaixo"
+        val text = if (value == null) {
+            "Não identificamos pausas de 0,3 s ou mais${estimateNote(result)}. Sua meta: ${goal.targetDescription()}."
+        } else {
+            "O resultado (${goal.formatGoalValue(value, result.status)}${if (result.isEstimate) ", estimativa" else ""}) ficou $direction " +
+                "da sua meta. ${goal.targetDescription()}."
+        }
+        val exercise = when {
+            goal.metricKey == MetricKey.PAUSE_MEDIAN_MS ->
+                "Repita o mesmo tema e, ao fim de cada ideia, espere cerca de um segundo antes de seguir."
+            goal.metricKey == MetricKey.WPM_GLOBAL && result.status == GoalStatus.ABOVE ->
+                "Repita o mesmo tema com uma pausa breve ao final de cada ideia principal."
+            goal.metricKey == MetricKey.WPM_GLOBAL ->
+                "Repita o mesmo tema ligando uma ideia à seguinte, sem apressar as palavras."
+            else -> "Ouça um trecho curto e repita o mesmo tema buscando aproximar-se da sua meta."
+        }
+        return tip(report.sessionId, text, exercise, goalEvidence(goal, result))
+    }
+
+    private fun metGoalTip(report: AnalysisReport, goal: TrainingGoal, result: GoalEvaluation): CoachTip {
+        val value = result.value?.let { ": ${goal.formatGoalValue(it, result.status)}${estimateNote(result)}" }.orEmpty()
+        return tip(
+            sessionId = report.sessionId,
+            text = "Você ficou dentro da meta \"${goal.label}\"$value.",
+            exercise = "Repita com outro tema e veja se o resultado se mantém.",
+            evidence = goalEvidence(goal, result),
+        )
+    }
+
+    private fun estimateNote(result: GoalEvaluation): String = if (result.isEstimate) " (estimativa)" else ""
+
+    private fun goalEvidence(goal: TrainingGoal, result: GoalEvaluation): String =
+        "{\"goalId\":\"${escapeJson(goal.id)}\",\"metric\":\"${goal.metricKey}\",\"value\":${result.value ?: "null"}}"
+
+    private fun fillerTip(report: AnalysisReport): CoachTip? {
+        val topGroup = report.fillers
+            .filter { it.state != FillerState.REJECTED }
+            .groupBy { it.label }
+            .maxByOrNull { it.value.size }
+            ?: return null
+        val label = topGroup.key
+        val count = topGroup.value.size
+        val times = if (count == 1) "vez" else "vezes"
+        val timed = topGroup.value.filter { it.startMs != null }
+        val startRef = timed.minOfOrNull { it.startMs!! }
+        val endRef = timed.maxOfOrNull { it.endMs ?: it.startMs!! }
+        val locationText = if (startRef != null && endRef != null) {
+            "Neste trecho aproximado (${formatTime(startRef)}–${formatTime(endRef)}), o"
+        } else {
+            "O"
+        }
+        val referencedFillers = if (timed.isNotEmpty()) timed else topGroup.value
+        val fillerIdsJson = referencedFillers.joinToString(",") { "\"${escapeJson(it.id)}\"" }
+        return tip(
+            sessionId = report.sessionId,
+            text = "$locationText termo \"$label\" apareceu $count $times como candidato. Escute o trecho e experimente uma pausa breve antes de retomar.",
+            exercise = "Repita o trecho substituindo \"$label\" por uma pausa silenciosa de um segundo.",
+            evidence = "{\"fillerIds\":[$fillerIdsJson],\"label\":\"${escapeJson(label)}\",\"count\":$count,\"startMs\":${startRef ?: "null"},\"endMs\":${endRef ?: "null"}}",
         )
     }
 
@@ -179,7 +237,7 @@ class RuleBasedCoach : Coach {
         value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     companion object {
-        const val RULE_VERSION = "1.0.0"
+        const val RULE_VERSION = "1.1.0"
         const val CLIPPING_WARNING_THRESHOLD = 0.01
         const val ILLUSTRATIVE_WPM_MIN = 120
         const val ILLUSTRATIVE_WPM_MAX = 160

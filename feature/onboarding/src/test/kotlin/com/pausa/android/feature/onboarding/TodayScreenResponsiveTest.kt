@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.PausaBottomBar
 import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionMode
 import org.junit.Assert.assertFalse
@@ -42,8 +43,12 @@ class TodayScreenResponsiveTest {
     fun todayScreen_at200PercentFontScale_stacksMetricRowsVerticallyWithoutClipping() {
         val state = TodayUiState(
             defaultDurationSec = 180,
-            currentGoalLabel = "Pausar entre ideias",
-            targetWpmRangeLabel = "120–160 palavras/min",
+            currentGoal = GoalPreset.PAUSE_BETWEEN_IDEAS.toGoal(
+                id = "goal-1",
+                createdAtUtcMs = 1_700_000_000_000L,
+                wpmMin = 120,
+                wpmMax = 160,
+            ),
             lastSession = LastSessionSummary(
                 id = "session-1",
                 mode = SessionMode.FREE_SPEECH,

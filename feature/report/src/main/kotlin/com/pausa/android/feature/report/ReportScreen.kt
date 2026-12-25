@@ -55,6 +55,8 @@ import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.GoalEvaluation
+import com.pausa.android.core.domain.model.GoalStatus
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
@@ -64,6 +66,9 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
+import com.pausa.android.core.domain.model.evaluate
+import com.pausa.android.core.domain.model.targetDescription
 import kotlin.math.roundToInt
 
 /**
@@ -78,6 +83,7 @@ fun ReportScreen(
     onBack: (() -> Unit)? = null,
     onSelectFiller: ((FillerEvent) -> Unit)? = null,
     waveformAmplitudes: List<Float> = emptyList(),
+    goal: TrainingGoal? = null,
 ) {
     val metricsByKey = remember(detail.metrics) { detail.metrics.associateBy { it.key } }
     val acousticOnly = remember(detail.session, detail.metrics) {
@@ -95,10 +101,16 @@ fun ReportScreen(
     val fillerPerMin = metricsByKey[MetricKey.FILLER_PER_MIN]
     val fillerPer100 = metricsByKey[MetricKey.FILLER_PER_100_WORDS]
 
+    val goalResult = remember(goal, detail.session, detail.metrics) {
+        goal?.let {
+            SessionGoalResult(it, it.evaluate(detail.session.qualityState, detail.session.speechMs, detail.metrics))
+        }
+    }
+
     val wpmDisplay = resolveMetricDisplay(
         metric = wpmGlobal,
         acousticOnly = acousticOnly,
-        formatter = ::formatWpm,
+        formatter = { wpmText(it, goalResult) },
         unit = "palavras/min",
         defaultUnavailableReason = "Transcrição local indisponível nesta sessão.",
     )
@@ -109,7 +121,7 @@ fun ReportScreen(
     val pauseMedianDisplay = resolveMetricDisplay(
         metric = pauseMedian,
         acousticOnly = false,
-        formatter = { formatSecondsPtBr(it.toLong()) },
+        formatter = { pauseMedianText(it, goalResult) },
         unit = null,
         defaultUnavailableReason = "Nenhuma pausa interna elegível detectada.",
     )
@@ -209,7 +221,7 @@ fun ReportScreen(
                 unit = wpmDisplay.unit,
                 unavailableReason = wpmDisplay.unavailableReason,
                 onClickInfo = {
-                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken)
+                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken, goalResult)
                 },
             )
         }
@@ -236,6 +248,7 @@ fun ReportScreen(
                     pauseMean = pauseMean,
                     pauseP90 = pauseP90,
                     pauseCount = pauseCount,
+                    goalResult = goalResult,
                 )
             },
         )
@@ -252,6 +265,7 @@ fun ReportScreen(
                         fillerCount = fillerCount,
                         fillerPerMin = fillerPerMin,
                         fillerPer100 = fillerPer100,
+                        goalResult = goalResult,
                     )
                 },
             )
@@ -261,7 +275,7 @@ fun ReportScreen(
                 value = null,
                 unavailableReason = "Indisponível sem transcrição local.",
                 onClickInfo = {
-                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken)
+                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken, goalResult)
                 },
             )
         }
@@ -310,6 +324,10 @@ fun ReportScreen(
             }
         }
 
+        if (goalResult != null) {
+            GoalResultCard(goal = goalResult.goal, evaluation = goalResult.evaluation)
+        }
+
         // Card PRÓXIMO TREINO — ação única (SPEC §5.5)
         NextTrainingCard(
             tip = detail.tip,
@@ -325,7 +343,7 @@ fun ReportScreen(
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
         ) {
             PausaPrimaryButton(
-                text = "Repetir com esta meta",
+                text = if (goal != null) "Repetir com esta meta" else "Repetir treino",
                 onClick = onRepeatWithGoal,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -430,6 +448,38 @@ private fun FillerSummaryRow(
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = badgeColor,
         )
+    }
+}
+
+@Composable
+private fun GoalResultCard(goal: TrainingGoal, evaluation: GoalEvaluation) {
+    PausaCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
+            Text(
+                text = "META DESTA SESSÃO",
+                style = MaterialTheme.typography.labelMedium,
+                color = PausaColors.TextSecondary,
+            )
+            Text(
+                text = goal.label,
+                style = MaterialTheme.typography.titleMedium,
+                color = PausaColors.TextPrimary,
+            )
+            Text(
+                text = goal.targetDescription(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PausaColors.TextSecondary,
+            )
+            Text(
+                text = goalResultText(goal, evaluation),
+                style = MaterialTheme.typography.bodyLarge,
+                color = when (evaluation.status) {
+                    GoalStatus.MET -> PausaColors.MintAccent
+                    GoalStatus.NOT_EVALUATED -> PausaColors.TextSecondary
+                    else -> PausaColors.AmberWarning
+                },
+            )
+        }
     }
 }
 
