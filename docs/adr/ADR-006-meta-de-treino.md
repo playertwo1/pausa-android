@@ -25,7 +25,7 @@ A SPEC pede uma meta em S03 e S04, repetir com a mesma meta (§2.1), uma meta at
 9. **Texto digitado na revisão de uma sessão acústica** passa a valer no relatório daquela sessão. No histórico ela continua como acústica e fora das séries de ritmo, para não misturar texto digitado com transcrição automática (ADR-005).
 10. **Texto editado passa por nova detecção de muletas.** Decisões do usuário acompanham a ocorrência que continua no texto; o que é novo entra como candidato. Lista vazia de candidatos nunca é lida como "zero muletas" em texto que não foi examinado. Limites: se o trecho alterado for muito grande (perto de 2.000 palavras trocadas por outras 2.000) ou se uma muleta de duas palavras for separada na edição, a ocorrência volta a ser candidata.
 11. **Repetir uma sessão sem meta mantém a meta atual.** Retirar em silêncio a escolha mais recente do usuário seria pior; Configurar sessão mostra a meta antes de iniciar.
-12. **Nova dependência só de teste:** Robolectric `4.16.1` (MIT) em `:core:storage`, para testar `RoomGoalRepository` em SQLite real. Não entra no APK.
+12. **Nova dependência só de teste:** Robolectric `4.16.1` (MIT) em `:core:storage`, para testar `RoomGoalRepository` em SQLite real. O Gradle resolve o `android-all-instrumented` do SDK 34 e o teste roda sem rede; a versão dele muda junto com a do Robolectric. Não entra no APK.
 
 ### Metas iniciais (provisórias)
 
