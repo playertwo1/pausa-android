@@ -7,6 +7,7 @@ import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionSummaryMetrics
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
 import com.pausa.android.core.storage.crypto.PayloadCipher
@@ -16,6 +17,7 @@ import com.pausa.android.core.storage.db.CoachTipEntity
 import com.pausa.android.core.storage.db.FillerEventEntity
 import com.pausa.android.core.storage.db.MetricEntity
 import com.pausa.android.core.storage.db.SessionEntity
+import com.pausa.android.core.storage.db.SessionSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
 import com.pausa.android.core.storage.db.WordTokenEntity
@@ -48,6 +50,12 @@ internal fun SessionEntity.toDomain(): Session = Session(
     revision = revision,
     retentionUntilUtcMs = retentionUntilUtcMs,
     isAcousticOnly = isAcousticOnly,
+)
+
+internal fun SessionSummaryRow.toDomain(): SessionSummaryMetrics = SessionSummaryMetrics(
+    session = session.toDomain(),
+    wpmGlobal = wpmGlobal,
+    pauseMedianMs = pauseMedianMs,
 )
 
 internal fun Session.toEntity(): SessionEntity = SessionEntity(

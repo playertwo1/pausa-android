@@ -20,6 +20,7 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.SessionSummaryMetrics
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
@@ -627,6 +628,26 @@ class SessionOrchestratorTest {
 
         override fun observeAll(): Flow<List<Session>> =
             details.map { map -> map.values.map { it.session } }
+
+        override fun observeSummaries(): Flow<List<SessionSummaryMetrics>> =
+            details.map { map ->
+                map.values
+                    .filter { it.session.status != SessionStatus.PENDING_DELETE }
+                    .sortedByDescending { it.session.createdAtUtcMs }
+                    .map { detail ->
+                        val wpm = detail.metrics
+                            .firstOrNull { it.key == MetricKey.WPM_GLOBAL && it.state != MetricState.UNAVAILABLE }
+                            ?.value
+                        val pause = detail.metrics
+                            .firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS && it.state != MetricState.UNAVAILABLE }
+                            ?.value
+                        SessionSummaryMetrics(
+                            session = detail.session,
+                            wpmGlobal = wpm,
+                            pauseMedianMs = pause,
+                        )
+                    }
+            }
 
         override fun observe(id: String): Flow<SessionDetail?> =
             details.map { it[id] }

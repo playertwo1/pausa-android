@@ -10,7 +10,7 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
-import com.pausa.android.core.domain.model.UserPreferences
+import com.pausa.android.core.domain.model.SessionSummaryMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,11 +21,14 @@ class OnboardingStateTest {
 
     @Test
     fun todayInitialState_hasEmptyLastSessionWithoutFabricatedNumbers() {
-        val viewModel = TodayViewModel()
-        val state = viewModel.uiState.value
+        val state = TodayUiState()
 
         assertNull(state.lastSession)
         assertEquals(180, state.defaultDurationSec)
+        assertEquals("Pausar entre ideias", state.currentGoalLabel)
+        assertNull(state.targetWpmRangeLabel)
+        assertFalse(state.isAcousticOnlyMode)
+        assertFalse(state.reduceMotion)
         assertEquals("03:00", formatDurationMmSs(state.defaultDurationSec))
         assertEquals(
             "Nenhuma sessão ainda. Faça seu primeiro ensaio de 3 minutos.",
@@ -126,23 +129,45 @@ class OnboardingStateTest {
     }
 
     @Test
-    fun todayViewModel_updatesAcousticModeAndWpmRangeFromPreferences() {
-        val viewModel = TodayViewModel()
-        viewModel.updatePreferences(
-            UserPreferences(
-                defaultDurationSec = 300,
-                activeModelId = null,
-                targetWpmMin = 120,
-                targetWpmMax = 160,
-                reduceMotion = true,
+    fun lastSessionSummary_fromSessionSummaryMetrics_formatsAcousticOnlyAndTranscribed() {
+        val acousticSession = Session(
+            id = "session-acoustic",
+            createdAtUtcMs = 1_700_000_000_000L,
+            mode = SessionMode.FREE_SPEECH,
+            durationActiveMs = 180_000L,
+            speechMs = 100_000L,
+            status = SessionStatus.SAVED,
+            metricsVersion = "1.0.0",
+            qualityState = QualityState.GOOD,
+            isAcousticOnly = true,
+        )
+        val acousticSummary = LastSessionSummary.fromSessionSummaryMetrics(
+            SessionSummaryMetrics(
+                session = acousticSession,
+                wpmGlobal = null,
+                pauseMedianMs = 480.0,
             ),
         )
+        assertNull(acousticSummary.wpmGlobal)
+        assertTrue(acousticSummary.isAcousticOnly)
+        assertEquals("Só acústico", formatLastSessionMetricLabel(acousticSummary))
 
-        val state = viewModel.uiState.value
-        assertEquals(300, state.defaultDurationSec)
-        assertEquals("05:00", formatDurationMmSs(state.defaultDurationSec))
-        assertTrue(state.isAcousticOnlyMode)
-        assertTrue(state.reduceMotion)
-        assertEquals("Faixa de referência: 120–160 palavras/min", state.targetWpmRangeLabel)
+        val transcribedSession = acousticSession.copy(
+            id = "session-transcribed",
+            durationActiveMs = 300_000L,
+            isAcousticOnly = false,
+            modelId = "whisper-tiny-pt-q8",
+        )
+        val transcribedSummary = LastSessionSummary.fromSessionSummaryMetrics(
+            SessionSummaryMetrics(
+                session = transcribedSession,
+                wpmGlobal = 138.4,
+                pauseMedianMs = 420.0,
+            ),
+        )
+        assertEquals(138.4, transcribedSummary.wpmGlobal)
+        assertFalse(transcribedSummary.isAcousticOnly)
+        assertEquals("138 palavras/min", formatLastSessionMetricLabel(transcribedSummary))
+        assertEquals("05:00", formatDurationMsMmSs(transcribedSummary.durationActiveMs))
     }
 }

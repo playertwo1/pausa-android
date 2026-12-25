@@ -1,6 +1,5 @@
 package com.pausa.android
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,54 +9,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.pausa.android.core.design.components.PausaBottomBar
 import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaColors
-import com.pausa.android.core.domain.model.MetricKey
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.ModelInstallState
-import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.UserPreferences
-import com.pausa.android.feature.history.EvolutionScreen
-import com.pausa.android.feature.history.HistoryItemUi
-import com.pausa.android.feature.history.HistoryPeriodFilter
-import com.pausa.android.feature.history.HistoryScreen
-import com.pausa.android.feature.history.buildEvolutionSeries
-import com.pausa.android.feature.onboarding.LastSessionSummary
 import com.pausa.android.feature.onboarding.MicPermissionState
-import com.pausa.android.feature.onboarding.OnboardingScreen
-import com.pausa.android.feature.onboarding.PreparationScreen
-import com.pausa.android.feature.onboarding.PreparationUiState
-import com.pausa.android.feature.onboarding.TodayScreen
-import com.pausa.android.feature.onboarding.TodayUiState
-import com.pausa.android.feature.report.ReportScreen
-import com.pausa.android.feature.report.ProcessingScreen
-import com.pausa.android.feature.report.ReviewScreen
-import com.pausa.android.feature.session.MetronomeScreen
-import com.pausa.android.feature.session.SessionConfigScreen
-import com.pausa.android.feature.session.SessionConfigState
-import com.pausa.android.feature.session.SessionInterruptedScreen
-import com.pausa.android.feature.session.SessionRunScreen
-import com.pausa.android.feature.session.SessionRunUiState
-import com.pausa.android.feature.settings.PrivacyScreen
-import com.pausa.android.feature.settings.PrivacyUiState
-import com.pausa.android.feature.settings.SettingsScreen
-import com.pausa.android.feature.settings.SettingsUiState
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import com.pausa.android.navigation.historyNavGraph
+import com.pausa.android.navigation.onboardingNavGraph
+import com.pausa.android.navigation.reportNavGraph
+import com.pausa.android.navigation.sessionNavGraph
+import com.pausa.android.navigation.settingsNavGraph
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 object PausaRoutes {
     const val ONBOARDING = "onboarding"
@@ -129,51 +100,24 @@ private fun PausaNavHostLoaded(
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
-    val coroutineScope = rememberCoroutineScope()
     val orchestrator = container.sessionOrchestrator
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
-    val sessions by container.sessionRepository.observeAll().collectAsState(initial = emptyList())
-    val controllerSnapshot by container.sessionController.snapshot.collectAsState()
-    val analysisState by orchestrator.analysisState.collectAsState()
-    val privacyExportState by orchestrator.privacyExportState.collectAsState()
-    val currentTopic by orchestrator.currentTopic.collectAsState()
-    val isPlaying by container.audioPlayer.isPlaying.collectAsState()
-    val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
+    val controllerState by remember(container.sessionController) {
+        container.sessionController.snapshot.map { it.state }.distinctUntilChanged()
+    }.collectAsState(initial = container.sessionController.snapshot.value.state)
+    val lastReportSessionId by remember(orchestrator) {
+        orchestrator.analysisState.map { it.lastReportSessionId }.distinctUntilChanged()
+    }.collectAsState(initial = orchestrator.analysisState.value.lastReportSessionId)
 
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
     }
 
-    var useAcousticOnlyInPrep by remember { mutableStateOf(false) }
-    var selectedHistoryPeriod by remember { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
-    var selectedEvolutionSeriesKey by remember { mutableStateOf<String?>(null) }
-
-    // Mapeamento de detalhes para S03 (última sessão), S10 (histórico) e S11 (evolução).
-    var historyItems by remember { mutableStateOf<List<HistoryItemUi>>(emptyList()) }
-    var latestSessionDetail by remember { mutableStateOf<SessionDetail?>(null) }
-
-    LaunchedEffect(sessions) {
-        val loaded = sessions.map { session ->
-            val detail = container.sessionRepository.observe(session.id).first()
-            val wpmMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
-            val pauseMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
-            HistoryItemUi(
-                session = session,
-                wpmGlobal = wpmMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                pauseMedianMs = pauseMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                isAcousticOnly = session.isAcousticOnly || wpmMetric == null || wpmMetric.state == MetricState.UNAVAILABLE,
-            )
-        }
-        historyItems = loaded
-        val latest = sessions.maxByOrNull { it.createdAtUtcMs }
-        latestSessionDetail = latest?.let { container.sessionRepository.observe(it.id).first() }
-    }
-
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
-    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId) {
+    LaunchedEffect(controllerState, lastReportSessionId) {
         val currentRoute = navController.currentBackStackEntry?.destination?.route
-        when (controllerSnapshot.state) {
+        when (controllerState) {
             SessionState.PREPARING,
             SessionState.COUNTDOWN,
             SessionState.RECORDING,
@@ -204,7 +148,7 @@ private fun PausaNavHostLoaded(
             }
 
             SessionState.REVIEW -> {
-                val reportId = analysisState.lastReportSessionId
+                val reportId = lastReportSessionId
                 if (reportId != null &&
                     currentRoute != PausaRoutes.REPORT &&
                     currentRoute != PausaRoutes.REVIEW
@@ -269,414 +213,39 @@ private fun PausaNavHostLoaded(
                 navController = navController,
                 startDestination = startDestination,
             ) {
-                // S01 — Onboarding local
-                composable(PausaRoutes.ONBOARDING) {
-                    OnboardingScreen(
-                        reduceMotion = prefs.reduceMotion,
-                        onContinue = {
-                            navController.navigate(PausaRoutes.PREPARATION)
-                        },
-                    )
-                }
-
-                // S02 — Preparação / Modelo / Permissão
-                composable(PausaRoutes.PREPARATION) {
-                    val prepModel = manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
-                        ?: manifests.firstOrNull()
-                    PreparationScreen(
-                        state = PreparationUiState(
-                            model = prepModel,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-                            micPermission = micPermissionState,
-                            useAcousticOnly = useAcousticOnlyInPrep,
-                            reduceMotion = prefs.reduceMotion,
-                        ),
-                        onDownloadModel = {
-                            // No build sem downloader remoto/NDK, mantém fallback explícito para acústico.
-                            useAcousticOnlyInPrep = true
-                        },
-                        onImportLocalModel = {
-                            useAcousticOnlyInPrep = true
-                        },
-                        onRetryModel = {
-                            useAcousticOnlyInPrep = true
-                        },
-                        onUseAcousticOnly = {
-                            useAcousticOnlyInPrep = true
-                        },
-                        onRequestMicPermission = onRequestMicPermission,
-                        onOpenSettings = onOpenAppSettings,
-                        onContinue = {
-                            orchestrator.completeOnboarding()
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.ONBOARDING) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        },
-                    )
-                }
-
-                // S03 — Hoje (tab raiz)
-                composable(PausaRoutes.TODAY) {
-                    TodayScreen(
-                        state = TodayUiState(
-                            defaultDurationSec = prefs.defaultDurationSec,
-                            currentGoalLabel = "Pausar entre ideias",
-                            targetWpmRangeLabel = "${prefs.targetWpmMin}–${prefs.targetWpmMax} palavras/min",
-                            lastSession = latestSessionDetail?.let { LastSessionSummary.fromSessionDetail(it) },
-                            isAcousticOnlyMode = isAcousticOnlyMode,
-                            reduceMotion = prefs.reduceMotion,
-                        ),
-                        onStartSession = {
-                            navController.navigate(PausaRoutes.SESSION_CONFIG)
-                        },
-                        onOpenLastSession = { sessionId ->
-                            navController.navigate(PausaRoutes.report(sessionId))
-                        },
-                        onOpenGoalSettings = {
-                            navController.navigate(PausaRoutes.SETTINGS)
-                        },
-                    )
-                }
-
-                // S04 — Configurar sessão
-                composable(PausaRoutes.SESSION_CONFIG) {
-                    SessionConfigScreen(
-                        config = SessionConfigState(
-                            durationSec = prefs.defaultDurationSec,
-                            topic = currentTopic,
-                            goalLabel = "Pausar entre ideias",
-                            metronomeEnabled = prefs.metronomeEnabled,
-                            metronomeBpm = prefs.metronomeBpm,
-                            reduceMotion = prefs.reduceMotion,
-                            isAcousticOnly = isAcousticOnlyMode,
-                        ),
-                        onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
-                        onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
-                        onOpenMetronome = { navController.navigate(PausaRoutes.METRONOME) },
-                        onStartSession = {
-                            if (micPermissionState != MicPermissionState.GRANTED) {
-                                onRequestMicPermission()
-                            } else {
-                                orchestrator.startSession(
-                                    durationSec = prefs.defaultDurationSec,
-                                    bpm = prefs.metronomeBpm,
-                                    metronomeEnabled = prefs.metronomeEnabled,
-                                    topic = currentTopic.takeIf { it.isNotBlank() },
-                                )
-                                navController.navigate(PausaRoutes.SESSION_RUN)
-                            }
-                        },
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
-                composable(PausaRoutes.SESSION_RUN) {
-                    BackHandler {
-                        when (controllerSnapshot.state) {
-                            SessionState.PREPARING, SessionState.COUNTDOWN -> {
-                                orchestrator.cancelCountdown()
-                                navController.popBackStack()
-                            }
-                            SessionState.RECORDING, SessionState.USER_PAUSED -> {
-                                orchestrator.stopAndAnalyze()
-                                navController.navigate(PausaRoutes.PROCESSING) {
-                                    launchSingleTop = true
-                                }
-                            }
-                            else -> {
-                                navController.popBackStack()
-                            }
-                        }
-                    }
-                    SessionRunScreen(
-                        uiState = SessionRunUiState(
-                            state = controllerSnapshot.state,
-                            countdownSec = controllerSnapshot.countdownRemainingSec,
-                            elapsedActiveMs = controllerSnapshot.durationActiveMs,
-                            durationLimitSec = controllerSnapshot.durationLimitSec,
-                            levelNormalized = controllerSnapshot.currentLevelNormalized,
-                            amplitudes = controllerSnapshot.recentAmplitudes,
-                            metronomeEnabled = controllerSnapshot.metronomeEnabled,
-                            metronomeBpm = controllerSnapshot.bpm,
-                            reduceMotion = prefs.reduceMotion,
-                            pulseTick = controllerSnapshot.pulseTick,
-                            microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
-                            isAcousticOnly = isAcousticOnlyMode,
-                            interruptionReason = controllerSnapshot.interruptionReason,
-                        ),
-                        onCancelCountdown = {
-                            orchestrator.cancelCountdown()
-                            navController.popBackStack()
-                        },
-                        onPause = { orchestrator.pauseSession() },
-                        onResume = { orchestrator.resumeSession() },
-                        onStop = {
-                            orchestrator.stopAndAnalyze()
-                            navController.navigate(PausaRoutes.PROCESSING) {
-                                launchSingleTop = true
-                            }
-                        },
-                    )
-                }
-
-                // S06 — Metrônomo silencioso
-                composable(PausaRoutes.METRONOME) {
-                    MetronomeScreen(
-                        initialBpm = prefs.metronomeBpm,
-                        initialEnabled = prefs.metronomeEnabled,
-                        initialReduceMotion = prefs.reduceMotion,
-                        onApply = { bpm, enabled, reduceMotion ->
-                            orchestrator.updateMetronome(bpm, enabled, reduceMotion)
-                            navController.popBackStack()
-                        },
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                // S07 — Processando / Análise local
-                composable(PausaRoutes.PROCESSING) {
-                    BackHandler {
-                        orchestrator.discardCurrentSession()
-                        navController.navigate(PausaRoutes.TODAY) {
-                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                        }
-                    }
-                    ProcessingScreen(
-                        progress = analysisState.progress,
-                        activeStage = analysisState.activeStage,
-                        statusMessage = analysisState.statusMessage,
-                        onUseAcousticOnly = {
-                            orchestrator.switchToAcousticOnlyDuringAnalysis()
-                        },
-                        onKeepIncomplete = {
-                            orchestrator.keepIncompleteDuringAnalysis()
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                            }
-                        },
-                        onDiscardSession = {
-                            orchestrator.discardCurrentSession()
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                            }
-                        },
-                    )
-                }
-
-                // S08 — Resultado
-                composable(
-                    route = PausaRoutes.REPORT,
-                    arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
-                ) { entry ->
-                    val sessionId = entry.arguments?.getString("sessionId").orEmpty()
-                    BackHandler {
-                        coroutineScope.launch {
-                            orchestrator.finishReview(sessionId)
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                            }
-                        }
-                    }
-                    val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
-                    detail?.let { currentDetail ->
-                        ReportScreen(
-                            detail = currentDetail,
-                            onBack = {
-                                coroutineScope.launch {
-                                    orchestrator.finishReview(sessionId)
-                                    navController.navigate(PausaRoutes.TODAY) {
-                                        popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                                    }
-                                }
-                            },
-                            onOpenReview = {
-                                navController.navigate(PausaRoutes.review(sessionId))
-                            },
-                            onSelectFiller = { filler ->
-                                navController.navigate(PausaRoutes.review(sessionId, filler.id))
-                            },
-                            onRepeatWithGoal = {
-                                coroutineScope.launch {
-                                    orchestrator.finishReview(sessionId)
-                                    navController.navigate(PausaRoutes.SESSION_CONFIG) {
-                                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-
-                // S09 — Ouvir trecho / Revisão
-                composable(
-                    route = PausaRoutes.REVIEW,
-                    arguments = listOf(
-                        navArgument("sessionId") { type = NavType.StringType },
-                        navArgument("fillerId") {
-                            type = NavType.StringType
-                            nullable = true
-                            defaultValue = null
-                        },
-                    ),
-                ) { entry ->
-                    val sessionId = entry.arguments?.getString("sessionId").orEmpty()
-                    val fillerId = entry.arguments?.getString("fillerId")
-                    val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
-                    detail?.let { currentDetail ->
-                        ReviewScreen(
-                            detail = currentDetail,
-                            isPlaying = isPlaying,
-                            playbackPositionMs = playbackPositionMs,
-                            initialSelectedFillerId = fillerId,
-                            onTogglePlayRange = { window ->
-                                orchestrator.togglePlayRange(currentDetail, window)
-                            },
-                            onSaveRevision = { editedText, updatedFillers ->
-                                coroutineScope.launch {
-                                    orchestrator.saveRevision(sessionId, editedText, updatedFillers)
-                                    orchestrator.stopPlayback()
-                                    navController.popBackStack()
-                                }
-                            },
-                            onBack = {
-                                orchestrator.stopPlayback()
-                                navController.popBackStack()
-                            },
-                        )
-                    }
-                }
-
-                // S10 — Histórico (tab raiz)
-                composable(PausaRoutes.HISTORY) {
-                    HistoryScreen(
-                        items = historyItems,
-                        selectedPeriod = selectedHistoryPeriod,
-                        onSelectPeriod = { selectedHistoryPeriod = it },
-                        onOpenReport = { sessionId ->
-                            navController.navigate(PausaRoutes.report(sessionId))
-                        },
-                        onDeleteSession = { sessionId ->
-                            orchestrator.deleteSession(sessionId)
-                        },
-                        onOpenEvolution = {
-                            navController.navigate(PausaRoutes.EVOLUTION)
-                        },
-                    )
-                }
-
-                // S11 — Evolução
-                composable(PausaRoutes.EVOLUTION) {
-                    val seriesList = remember(historyItems) { buildEvolutionSeries(historyItems) }
-                    EvolutionScreen(
-                        seriesList = seriesList,
-                        selectedSeriesKey = selectedEvolutionSeriesKey,
-                        onSelectSeries = { selectedEvolutionSeriesKey = it },
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                // S12 — Ajustes (tab raiz)
-                composable(PausaRoutes.SETTINGS) {
-                    SettingsScreen(
-                        state = SettingsUiState(
-                            preferences = prefs,
-                            availableModels = manifests,
-                            appVersion = BuildConfig.VERSION_NAME,
-                            flavor = BuildConfig.FLAVOR,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-                        ),
-                        onDownloadOrImportModel = {
-                            navController.navigate(PausaRoutes.PREPARATION)
-                        },
-                        onRemoveModel = { model ->
-                            orchestrator.removeModel(model.id)
-                        },
-                        onOpenMetronome = {
-                            navController.navigate(PausaRoutes.METRONOME)
-                        },
-                        onToggleReduceMotion = { enabled ->
-                            orchestrator.toggleReduceMotion(enabled)
-                        },
-                        onOpenPrivacy = {
-                            navController.navigate(PausaRoutes.PRIVACY)
-                        },
-                    )
-                }
-
-                // S13 — Privacidade e dados
-                composable(PausaRoutes.PRIVACY) {
-                    PrivacyScreen(
-                        state = PrivacyUiState(
-                            preferences = prefs,
-                            includeTranscript = privacyExportState.includeTranscript,
-                            exportPreviewJson = privacyExportState.exportPreviewJson,
-                            isGeneratingPreview = privacyExportState.isGeneratingPreview,
-                            isDeletingAll = privacyExportState.isDeletingAll,
-                            statusMessage = privacyExportState.statusMessage,
-                            errorMessage = privacyExportState.errorMessage,
-                        ),
-                        onNavigateBack = { navController.popBackStack() },
-                        onSelectRetentionPolicy = { policy ->
-                            orchestrator.updateRetentionPolicy(policy)
-                        },
-                        onToggleSaveTranscriptByDefault = { enabled ->
-                            orchestrator.toggleSaveTranscriptByDefault(enabled)
-                        },
-                        onToggleIncludeTranscript = { include ->
-                            orchestrator.toggleIncludeTranscript(include)
-                        },
-                        onGenerateExportPreview = { include ->
-                            coroutineScope.launch {
-                                orchestrator.generateExportPreview(include)
-                            }
-                        },
-                        onAuthorizeExport = { include ->
-                            coroutineScope.launch {
-                                val json = orchestrator.authorizeExport(include)
-                                if (!json.isNullOrBlank()) {
-                                    onShareJson(json)
-                                }
-                            }
-                        },
-                        onDeleteAllSessions = {
-                            orchestrator.deleteAllSessions()
-                        },
-                    )
-                }
-
-                // S14 — Interrupção técnica
-                composable(PausaRoutes.INTERRUPTED) {
-                    BackHandler {
-                        orchestrator.discardCurrentSession()
-                        navController.navigate(PausaRoutes.TODAY) {
-                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                        }
-                    }
-                    SessionInterruptedScreen(
-                        interruptionReason = controllerSnapshot.interruptionReason,
-                        elapsedActiveMs = controllerSnapshot.durationActiveMs,
-                        onAnalyzePartial = {
-                            orchestrator.analyzePartialInterrupted()
-                            navController.navigate(PausaRoutes.PROCESSING) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onDiscard = {
-                            orchestrator.discardCurrentSession()
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                            }
-                        },
-                        onNewSession = {
-                            orchestrator.discardCurrentSession()
-                            navController.navigate(PausaRoutes.SESSION_CONFIG) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                            }
-                        },
-                    )
-                }
+                onboardingNavGraph(
+                    navController = navController,
+                    container = container,
+                    prefs = prefs,
+                    manifests = manifests,
+                    isAcousticOnlyMode = isAcousticOnlyMode,
+                    micPermissionState = micPermissionState,
+                    onRequestMicPermission = onRequestMicPermission,
+                    onOpenAppSettings = onOpenAppSettings,
+                )
+                sessionNavGraph(
+                    navController = navController,
+                    container = container,
+                    prefs = prefs,
+                    isAcousticOnlyMode = isAcousticOnlyMode,
+                    micPermissionState = micPermissionState,
+                    onRequestMicPermission = onRequestMicPermission,
+                )
+                reportNavGraph(
+                    navController = navController,
+                    container = container,
+                )
+                historyNavGraph(
+                    navController = navController,
+                    container = container,
+                )
+                settingsNavGraph(
+                    navController = navController,
+                    container = container,
+                    prefs = prefs,
+                    manifests = manifests,
+                    onShareJson = onShareJson,
+                )
             }
         }
     }
