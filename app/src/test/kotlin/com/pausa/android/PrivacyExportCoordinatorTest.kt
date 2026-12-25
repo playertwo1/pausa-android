@@ -9,7 +9,9 @@ import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.SessionExporter
 import com.pausa.android.core.domain.port.SessionRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,6 +38,7 @@ class PrivacyExportCoordinatorTest {
         val coordinator = PrivacyExportCoordinator(
             scope = this,
             sessionRepository = repo,
+            goalRepository = InMemoryGoalRepository(),
             sessionExporter = FakeSessionExporter(),
             ioDispatcher = dispatcher,
         )
@@ -57,6 +60,7 @@ class PrivacyExportCoordinatorTest {
         val coordinator = PrivacyExportCoordinator(
             scope = this,
             sessionRepository = repo,
+            goalRepository = InMemoryGoalRepository(),
             sessionExporter = exporter,
             ioDispatcher = dispatcher,
         )
@@ -90,9 +94,11 @@ class PrivacyExportCoordinatorTest {
             seedSession("s-1")
             seedSession("s-2")
         }
+        val goalRepo = InMemoryGoalRepository()
         val coordinator = PrivacyExportCoordinator(
             scope = this,
             sessionRepository = repo,
+            goalRepository = goalRepo,
             sessionExporter = FakeSessionExporter(),
             ioDispatcher = dispatcher,
         )
@@ -107,10 +113,11 @@ class PrivacyExportCoordinatorTest {
         coordinator.deleteAllSessions()
         advanceUntilIdle()
         assertTrue(repo.deleteAllCalled)
+        assertTrue(goalRepo.deleteAllCalled)
         assertNull(coordinator.privacyExportState.value.exportPreviewJson)
         assertFalse(coordinator.privacyExportState.value.isDeletingAll)
         assertEquals(
-            "Todas as sessões locais foram removidas.",
+            "Sessões e metas locais foram removidas.",
             coordinator.privacyExportState.value.statusMessage,
         )
     }
@@ -188,5 +195,21 @@ class PrivacyExportCoordinatorTest {
         }
 
         override suspend fun cleanupPendingDeletes() = Unit
+    }
+
+    private class InMemoryGoalRepository : GoalRepository {
+        var deleteAllCalled = false
+
+        override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> = MutableStateFlow(null)
+
+        override suspend fun get(id: String): TrainingGoal? = null
+
+        override suspend fun activate(goal: TrainingGoal) = Unit
+
+        override suspend fun clearActive(mode: SessionMode) = Unit
+
+        override suspend fun deleteAll() {
+            deleteAllCalled = true
+        }
     }
 }

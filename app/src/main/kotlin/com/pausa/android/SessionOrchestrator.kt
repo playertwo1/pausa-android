@@ -3,13 +3,18 @@ package com.pausa.android
 import com.pausa.android.core.audio.SessionCaptureResult
 import com.pausa.android.core.audio.SessionController
 import com.pausa.android.core.domain.model.FillerEvent
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.RetentionPolicy
+import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.core.domain.port.Coach
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.MetricsEngine
 import com.pausa.android.core.domain.port.ModelRepository
 import com.pausa.android.core.domain.port.PreferencesRepository
@@ -68,6 +73,7 @@ class SessionOrchestrator(
     private val scope: CoroutineScope,
     private val sessionController: SessionController,
     private val sessionRepository: SessionRepository,
+    private val goalRepository: GoalRepository,
     private val preferencesRepository: PreferencesRepository,
     private val modelRepository: ModelRepository,
     private val metricsEngine: MetricsEngine,
@@ -90,6 +96,7 @@ class SessionOrchestrator(
 ) {
     private val analysisPipeline = SessionAnalysisPipeline(
         sessionRepository = sessionRepository,
+        goalRepository = goalRepository,
         preferencesRepository = preferencesRepository,
         modelRepository = modelRepository,
         metricsEngine = metricsEngine,
@@ -110,6 +117,7 @@ class SessionOrchestrator(
     private val privacyExportCoordinator = PrivacyExportCoordinator(
         scope = scope,
         sessionRepository = sessionRepository,
+        goalRepository = goalRepository,
         sessionExporter = sessionExporter,
         ioDispatcher = ioDispatcher,
     )
@@ -130,6 +138,9 @@ class SessionOrchestrator(
 
     @Volatile
     private var autoStopTriggeredForSessionId: String? = null
+
+    /** Última troca de meta enfileirada. Iniciar uma sessão espera por ela. */
+    private var goalChange: Job? = null
 
     @Volatile
     private var activeAnalysisJob: Job? = null
@@ -216,10 +227,12 @@ class SessionOrchestrator(
         bpm: Int,
         metronomeEnabled: Boolean,
         topic: String? = _currentTopic.value.takeIf { it.isNotBlank() },
-        goalId: String? = null,
     ) {
+        val pendingGoalChange = goalChange
         scope.launch {
             awaitStartupMaintenance()
+            pendingGoalChange?.join()
+            val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
             val currentState = sessionController.snapshot.value.state
             if (currentState != SessionState.IDLE &&
                 currentState != SessionState.SAVED &&
@@ -485,6 +498,47 @@ class SessionOrchestrator(
 
     fun deleteAllSessions() =
         privacyExportCoordinator.deleteAllSessions()
+
+    // ---- Meta de treino (ADR-006) ----
+
+    /** Ativa a meta escolhida em S03/S04. `null` treina sem meta. */
+    fun selectGoal(preset: GoalPreset?) {
+        enqueueGoalChange {
+            if (preset == null) {
+                goalRepository.clearActive(SessionMode.FREE_SPEECH)
+            } else {
+                val prefs = preferencesRepository.observe().first()
+                goalRepository.activate(
+                    preset.toGoal(
+                        id = idFactory(),
+                        createdAtUtcMs = clock.millis(),
+                        wpmMin = prefs.targetWpmMin,
+                        wpmMax = prefs.targetWpmMax,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Prepara S04 para repetir [session] com o mesmo tema e a mesma meta (SPEC §2.1, passo 6).
+     * Se a sessão não tinha meta, a escolha atual do usuário é mantida (ADR-006).
+     */
+    suspend fun prepareRepeat(session: Session) {
+        setCurrentTopic(session.topic.orEmpty())
+        enqueueGoalChange { findGoal(session.goalId)?.let { goalRepository.activate(it) } }.join()
+    }
+
+    /** Aplica as trocas de meta na ordem dos toques. Chamado somente na thread principal. */
+    private fun enqueueGoalChange(change: suspend () -> Unit): Job {
+        val previous = goalChange
+        return scope.launch(ioDispatcher) {
+            previous?.join()
+            change()
+        }.also { goalChange = it }
+    }
+
+    private suspend fun findGoal(goalId: String?): TrainingGoal? = goalId?.let { goalRepository.get(it) }
 
     // ---- Preferências e modelos ----
 

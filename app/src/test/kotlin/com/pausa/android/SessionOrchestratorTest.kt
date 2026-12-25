@@ -8,6 +8,11 @@ import com.pausa.android.core.domain.model.AudioHandle
 import com.pausa.android.core.domain.model.AudioQualityMetrics
 import com.pausa.android.core.domain.model.CaptureSegment
 import com.pausa.android.core.domain.model.FillerEvent
+import com.pausa.android.core.domain.model.FillerSource
+import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.GoalPreset
+import com.pausa.android.core.domain.model.GoalStatus
+import com.pausa.android.core.domain.model.evaluate
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
@@ -18,13 +23,16 @@ import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.RetentionPolicy
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.core.domain.port.AudioSource
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.ModelRepository
 import com.pausa.android.core.domain.port.PreferencesRepository
 import com.pausa.android.core.domain.port.SessionRepository
@@ -475,6 +483,7 @@ class SessionOrchestratorTest {
             scope = backgroundScope,
             sessionController = controller,
             sessionRepository = sessionRepo,
+            goalRepository = FakeGoalRepository(),
             preferencesRepository = prefsRepo,
             modelRepository = FakeModelRepository(emptyList()),
             metricsEngine = DeterministicMetricsEngine(),
@@ -485,6 +494,194 @@ class SessionOrchestratorTest {
 
         orchestrator.finishReview("s-default-delete")
         assertEquals(listOf("s-default-delete"), sessionRepo.deletedAudioIds)
+    }
+
+    @Test
+    fun selectedGoal_reachesSessionCoachAndSurvivesGoalChange() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = dispatcher,
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+
+        harness.orchestrator.selectGoal(GoalPreset.PAUSE_BETWEEN_IDEAS)
+        testScheduler.runCurrent()
+        val pauseGoal = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!
+
+        harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false, topic = "Proposta")
+        finishCountdown()
+        assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+        assertEquals(pauseGoal.id, harness.controller.snapshot.value.goalId)
+
+        // Trocar a meta durante a gravação não muda o alvo da sessão em andamento.
+        val sessionId = harness.controller.snapshot.value.sessionId!!
+        harness.orchestrator.selectGoal(GoalPreset.FEWER_FILLERS)
+        testScheduler.runCurrent()
+        assertFalse(harness.goalRepository.get(pauseGoal.id)!!.active)
+        assertEquals(pauseGoal.id, harness.controller.snapshot.value.goalId)
+        harness.orchestrator.stopAndAnalyze()
+        testScheduler.runCurrent()
+        assertEquals(pauseGoal.id, harness.sessionRepository.observe(sessionId).first()!!.session.goalId)
+
+        harness.orchestrator.analyzeCapture(sampleCapture("s-goal").copy(goalId = pauseGoal.id, topic = "Proposta"))
+        val saved = harness.sessionRepository.observe("s-goal").first()!!
+        assertEquals(pauseGoal.id, saved.session.goalId)
+        assertTrue(saved.tip!!.text, saved.tip!!.text.contains("Pausar entre ideias"))
+
+        // Repetir restaura o tema e a meta daquela sessão, não a escolhida depois.
+        harness.orchestrator.setCurrentTopic("Outro tema")
+        harness.orchestrator.prepareRepeat(saved.session)
+        assertEquals("Proposta", harness.orchestrator.currentTopic.value)
+        assertEquals(pauseGoal.id, harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!.id)
+
+        harness.orchestrator.selectGoal(null)
+        testScheduler.runCurrent()
+        assertNull(harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first())
+    }
+
+    @Test
+    fun deleteAllSessions_alsoRemovesGoals() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.orchestrator.selectGoal(GoalPreset.PAUSE_BETWEEN_IDEAS)
+        testScheduler.runCurrent()
+        val goal = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!
+
+        harness.orchestrator.deleteAllSessions()
+        testScheduler.runCurrent()
+
+        assertNull(harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first())
+        assertNull(harness.goalRepository.get(goal.id))
+    }
+
+    @Test
+    fun saveRevision_keepsSessionGoalInCoachTip() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.orchestrator.selectGoal(GoalPreset.PACE_IN_RANGE)
+        testScheduler.runCurrent()
+        val goalId = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!.id
+        harness.orchestrator.analyzeCapture(sampleCapture("s-rev").copy(goalId = goalId))
+
+        harness.orchestrator.saveRevision("s-rev", List(150) { "teste" }.joinToString(" "), emptyList())
+
+        val tip = harness.sessionRepository.observe("s-rev").first()!!.tip!!
+        assertTrue(tip.text, tip.text.contains("ficou acima da sua meta"))
+        assertTrue(tip.evidenceRefsJson.contains(goalId))
+    }
+
+    @Test
+    fun startSession_waitsForGoalChosenJustBefore() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.goalRepository.activateDelayMs = 5L
+        harness.orchestrator.selectGoal(GoalPreset.PACE_IN_RANGE)
+        harness.orchestrator.selectGoal(GoalPreset.PAUSE_BETWEEN_IDEAS)
+        harness.orchestrator.startSession(durationSec = 60, bpm = 60, metronomeEnabled = false)
+        testScheduler.advanceTimeBy(30L)
+        testScheduler.runCurrent()
+
+        val goalId = harness.controller.snapshot.value.goalId!!
+        assertEquals(GoalPreset.PAUSE_BETWEEN_IDEAS, GoalPreset.of(harness.goalRepository.get(goalId)))
+    }
+
+    @Test
+    fun prepareRepeat_withoutSessionGoalKeepsCurrentChoice() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.orchestrator.analyzeCapture(sampleCapture("s-sem-meta"))
+        harness.orchestrator.selectGoal(GoalPreset.PAUSE_BETWEEN_IDEAS)
+        testScheduler.runCurrent()
+        val chosen = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!
+
+        harness.orchestrator.prepareRepeat(harness.sessionRepository.observe("s-sem-meta").first()!!.session)
+        assertEquals(chosen.id, harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!.id)
+    }
+
+    @Test
+    fun saveRevision_onAcousticSessionDoesNotInvalidatePauseGoal() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.orchestrator.selectGoal(GoalPreset.PAUSE_BETWEEN_IDEAS)
+        testScheduler.runCurrent()
+        val goal = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!
+        harness.orchestrator.analyzeCapture(sampleCapture("s-ac").copy(goalId = goal.id))
+        val before = harness.sessionRepository.observe("s-ac").first()!!
+
+        harness.orchestrator.saveRevision("s-ac", "  ", emptyList())
+        assertEquals(before, harness.sessionRepository.observe("s-ac").first())
+
+        harness.orchestrator.saveRevision("s-ac", "só cinco palavras digitadas aqui", emptyList())
+        val after = harness.sessionRepository.observe("s-ac").first()!!
+        assertNotNull(after.latestTranscript)
+        val result = goal.evaluate(after.session.qualityState, after.session.speechMs, after.metrics)
+        assertEquals(GoalStatus.MET, result.status)
+        assertTrue(after.tip!!.text, after.tip!!.text.contains("dentro da meta"))
+    }
+
+    @Test
+    fun saveRevision_detectsFillersInTypedTextInsteadOfReportingZero() = runTest {
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+        harness.orchestrator.selectGoal(GoalPreset.FEWER_FILLERS)
+        testScheduler.runCurrent()
+        val goal = harness.goalRepository.observeActive(SessionMode.FREE_SPEECH).first()!!
+        harness.orchestrator.analyzeCapture(sampleCapture("s-mul").copy(goalId = goal.id))
+        suspend fun saved() = harness.sessionRepository.observe("s-mul").first()!!
+        suspend fun evaluation() = saved().let { goal.evaluate(it.session.qualityState, it.session.speechMs, it.metrics) }
+
+        // Sessão acústica: a tela não tem candidatos e envia lista vazia.
+        val filler = List(30) { "palavra" }.joinToString(" ")
+        harness.orchestrator.saveRevision("s-mul", "né $filler hum", emptyList())
+        assertEquals(listOf("né", "hum"), saved().fillers.map { it.label })
+        assertEquals(GoalStatus.ABOVE, evaluation().status)
+        assertEquals(4.0, evaluation().value!!, 0.0)
+        assertTrue(evaluation().isEstimate)
+        assertTrue(saved().tip!!.text, saved().tip!!.text.contains("apareceu 1 vez como candidato"))
+
+        // Salvar de novo com a lista antiga e vazia não zera as muletas nem o rótulo de estimativa.
+        harness.orchestrator.saveRevision("s-mul", "né $filler hum", emptyList())
+        assertEquals(4.0, evaluation().value!!, 0.0)
+        assertTrue(evaluation().isEstimate)
+
+        // Nova edição: a rejeição do usuário continua e a muleta acrescentada é contada.
+        val rejected = saved().fillers.map {
+            if (it.label == "né") it.copy(state = FillerState.REJECTED, source = FillerSource.USER) else it
+        }
+        harness.orchestrator.saveRevision("s-mul", "né $filler hum tipo", rejected)
+        assertEquals(
+            listOf("né" to FillerState.REJECTED, "hum" to FillerState.CANDIDATE, "tipo" to FillerState.CANDIDATE),
+            saved().fillers.map { it.label to it.state },
+        )
+        assertEquals(4.0, evaluation().value!!, 0.0)
+
+        // Só a classificação muda: vale exatamente o que o usuário decidiu.
+        harness.orchestrator.saveRevision(
+            "s-mul",
+            "né $filler hum tipo",
+            saved().fillers.map { it.copy(state = FillerState.REJECTED, source = FillerSource.USER) },
+        )
+        assertEquals(GoalStatus.MET, evaluation().status)
+        assertEquals(0.0, evaluation().value!!, 0.0)
     }
 
     private fun TestScope.finishCountdown() {
@@ -531,6 +728,7 @@ class SessionOrchestratorTest {
     private class Harness(
         val orchestrator: SessionOrchestrator,
         val sessionRepository: FakeSessionRepository,
+        val goalRepository: FakeGoalRepository,
         val controller: SessionController,
         val pcmBuffer: PcmCaptureBuffer,
         val deletedAudioIds: MutableList<String> = mutableListOf(),
@@ -555,6 +753,7 @@ class SessionOrchestratorTest {
         asrOnTranscribe: (suspend (modelId: String, language: String) -> Transcript)? = null,
     ): Harness {
         val sessionRepo = FakeSessionRepository()
+        val goalRepo = FakeGoalRepository()
         val prefsRepo = FakePreferencesRepository(initialPrefs)
         val modelRepo = FakeModelRepository(initialManifests)
         val pcmBuffer = PcmCaptureBuffer()
@@ -572,6 +771,7 @@ class SessionOrchestratorTest {
             scope = testScope.backgroundScope,
             sessionController = controller,
             sessionRepository = sessionRepo,
+            goalRepository = goalRepo,
             preferencesRepository = prefsRepo,
             modelRepository = modelRepo,
             metricsEngine = DeterministicMetricsEngine(),
@@ -614,6 +814,7 @@ class SessionOrchestratorTest {
         harness = Harness(
             orchestrator = orchestrator,
             sessionRepository = sessionRepo,
+            goalRepository = goalRepo,
             controller = controller,
             pcmBuffer = pcmBuffer,
             deletedAudioIds = deletedAudioIds,
@@ -651,6 +852,31 @@ class SessionOrchestratorTest {
             Result.success(manifest.copy(installState = ModelInstallState.INSTALLED, localPath = filePath))
         override suspend fun removeModel(id: String) {
             state.value = state.value.filterNot { it.id == id }
+        }
+    }
+
+    private class FakeGoalRepository : GoalRepository {
+        private val goals = MutableStateFlow<Map<String, TrainingGoal>>(emptyMap())
+
+        override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> =
+            goals.map { all -> all.values.firstOrNull { it.mode == mode && it.active } }
+
+        override suspend fun get(id: String): TrainingGoal? = goals.value[id]
+
+        var activateDelayMs = 0L
+
+        override suspend fun activate(goal: TrainingGoal) {
+            kotlinx.coroutines.delay(activateDelayMs)
+            clearActive(goal.mode)
+            goals.value = goals.value + (goal.id to goal.copy(active = true))
+        }
+
+        override suspend fun clearActive(mode: SessionMode) {
+            goals.value = goals.value.mapValues { (_, g) -> if (g.mode == mode) g.copy(active = false) else g }
+        }
+
+        override suspend fun deleteAll() {
+            goals.value = emptyMap()
         }
     }
 

@@ -16,11 +16,14 @@ import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.RetentionPolicy
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.UserPreferences
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.ModelRepository
 import com.pausa.android.core.domain.port.PreferencesRepository
 import com.pausa.android.core.domain.port.SessionRepository
@@ -68,6 +71,7 @@ class SessionAnalysisPipelineTest {
             val model = installedModel()
             val pipeline = SessionAnalysisPipeline(
                 sessionRepository = sessionRepo,
+                goalRepository = InMemoryGoalRepository(),
                 preferencesRepository = InMemoryPreferencesRepository(
                     UserPreferences(activeModelId = model.id, saveTranscriptByDefault = true),
                 ),
@@ -123,6 +127,7 @@ class SessionAnalysisPipelineTest {
             val model = installedModel()
             val pipeline = SessionAnalysisPipeline(
                 sessionRepository = sessionRepo,
+                goalRepository = InMemoryGoalRepository(),
                 preferencesRepository = InMemoryPreferencesRepository(
                     UserPreferences(activeModelId = model.id, saveTranscriptByDefault = false),
                 ),
@@ -174,6 +179,7 @@ class SessionAnalysisPipelineTest {
         val sessionRepo = InMemorySessionRepository()
         val pipeline = SessionAnalysisPipeline(
             sessionRepository = sessionRepo,
+            goalRepository = InMemoryGoalRepository(),
             preferencesRepository = InMemoryPreferencesRepository(
                 UserPreferences(retentionPolicy = RetentionPolicy.DELETE_AFTER_REVIEW),
             ),
@@ -217,6 +223,7 @@ class SessionAnalysisPipelineTest {
             }
             val pipeline = SessionAnalysisPipeline(
                 sessionRepository = InMemorySessionRepository(),
+                goalRepository = InMemoryGoalRepository(),
                 preferencesRepository = InMemoryPreferencesRepository(
                     UserPreferences(activeModelId = model.id, saveTranscriptByDefault = true),
                 ),
@@ -395,5 +402,27 @@ class SessionAnalysisPipelineTest {
         }
 
         override suspend fun cleanupPendingDeletes() = Unit
+    }
+
+    private class InMemoryGoalRepository : GoalRepository {
+        private val goals = MutableStateFlow<Map<String, TrainingGoal>>(emptyMap())
+
+        override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> =
+            goals.map { all -> all.values.firstOrNull { it.mode == mode && it.active } }
+
+        override suspend fun get(id: String): TrainingGoal? = goals.value[id]
+
+        override suspend fun activate(goal: TrainingGoal) {
+            clearActive(goal.mode)
+            goals.value = goals.value + (goal.id to goal.copy(active = true))
+        }
+
+        override suspend fun clearActive(mode: SessionMode) {
+            goals.value = goals.value.mapValues { (_, g) -> if (g.mode == mode) g.copy(active = false) else g }
+        }
+
+        override suspend fun deleteAll() {
+            goals.value = emptyMap()
+        }
     }
 }

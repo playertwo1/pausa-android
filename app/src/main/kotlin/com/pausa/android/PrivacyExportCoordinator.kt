@@ -1,5 +1,6 @@
 package com.pausa.android
 
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.SessionExporter
 import com.pausa.android.core.domain.port.SessionRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withContext
 internal class PrivacyExportCoordinator(
     private val scope: CoroutineScope,
     private val sessionRepository: SessionRepository,
+    private val goalRepository: GoalRepository,
     private val sessionExporter: SessionExporter,
     private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -107,11 +109,12 @@ internal class PrivacyExportCoordinator(
             _privacyExportState.update { it.copy(isDeletingAll = true, errorMessage = null, statusMessage = null) }
             try {
                 sessionRepository.deleteAll()
+                goalRepository.deleteAll()
                 _privacyExportState.update {
                     it.copy(
                         isDeletingAll = false,
                         exportPreviewJson = null,
-                        statusMessage = "Todas as sessões locais foram removidas.",
+                        statusMessage = "Sessões e metas locais foram removidas.",
                     )
                 }
             } catch (t: Throwable) {

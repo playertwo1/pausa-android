@@ -15,16 +15,20 @@ import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.core.domain.port.Coach
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.MetricsEngine
 import com.pausa.android.core.domain.port.ModelRepository
 import com.pausa.android.core.domain.port.PreferencesRepository
 import com.pausa.android.core.domain.port.SessionRepository
 import com.pausa.android.core.domain.port.SpeechRecognizer
+import com.pausa.android.core.metrics.FillerReconciler
+import com.pausa.android.core.metrics.isUserDecision
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import com.pausa.android.core.storage.repository.RetentionCalculator
 import com.pausa.android.feature.report.ProcessingStage
@@ -39,6 +43,7 @@ import java.time.Clock
 
 internal class SessionAnalysisPipeline(
     private val sessionRepository: SessionRepository,
+    private val goalRepository: GoalRepository,
     private val preferencesRepository: PreferencesRepository,
     private val modelRepository: ModelRepository,
     private val metricsEngine: MetricsEngine,
@@ -200,6 +205,8 @@ internal class SessionAnalysisPipeline(
         updatedFillers: List<FillerEvent>,
     ): Unit = withContext(ioDispatcher) {
         val detail = sessionRepository.observe(sessionId).first() ?: return@withContext
+        // Uma revisão vazia viraria "transcrição com 0 palavra" em sessão que nunca teve texto
+        if (editedText.isBlank() && detail.latestTranscript == null) return@withContext
         val rmsMetric = detail.metrics.firstOrNull { it.key == MetricKey.RMS_DBFS }
         val clippingMetric = detail.metrics.firstOrNull { it.key == MetricKey.CLIPPING_RATIO }
 
@@ -224,17 +231,23 @@ internal class SessionAnalysisPipeline(
             origin = TranscriptOrigin.USER_EDITED,
         )
 
-        val recalculated = metricsEngine.analyze(
+        fun analyzeWith(fillers: List<FillerEvent>?) = metricsEngine.analyze(
             AnalysisInput(
                 sessionId = sessionId,
                 durationActiveMs = detail.session.durationActiveMs,
                 speechIntervals = detail.speechIntervals,
                 captureSegments = detail.segments,
                 transcript = editedTranscript,
-                existingFillers = updatedFillers,
+                existingFillers = fillers,
                 audioQuality = audioQuality,
             ),
         )
+        // Sempre detecta de novo: a lista da tela só cobre o texto anterior, e uma lista vazia
+        // seria lida pelo motor como "revisado, nenhuma muleta".
+        val detected = analyzeWith(null)
+        val merged = FillerReconciler.reconcile(detail.latestTranscript, editedText, updatedFillers, detected.fillers)
+        val recalculated =
+            if (merged.any { it.isUserDecision }) analyzeWith(merged) else detected.copy(fillers = merged)
         // Sessões NOISY são persistidas com speechIntervals vazio pelo motor; preservar NOISY
         // impede que o recálculo degrade a sessão para SILENT.
         val finalRecalculated = if (preservedIsNoisy) {
@@ -245,11 +258,11 @@ internal class SessionAnalysisPipeline(
         } else {
             recalculated
         }
-        val tip = coach.suggest(report = finalRecalculated, goal = null)
+        val tip = coach.suggest(report = finalRecalculated, goal = findGoal(detail.session.goalId))
         sessionRepository.updateTranscriptRevision(
             sessionId = sessionId,
             editedText = editedText,
-            fillers = updatedFillers,
+            fillers = finalRecalculated.fillers,
             recalculatedReport = finalRecalculated.copy(tip = tip?.copy(createdAtUtcMs = clock.millis())),
         )
     }
@@ -288,7 +301,7 @@ internal class SessionAnalysisPipeline(
                 audioQuality = result.audioQuality,
             ),
         )
-        val tip = coach.suggest(report = report, goal = null)
+        val tip = coach.suggest(report = report, goal = findGoal(result.goalId))
         val nowMs = clock.millis()
 
         val shouldPersistTranscript = transcript != null && prefs.saveTranscriptByDefault
@@ -348,6 +361,8 @@ internal class SessionAnalysisPipeline(
             audioAsset = audioAsset,
         )
     }
+
+    private suspend fun findGoal(goalId: String?): TrainingGoal? = goalId?.let { goalRepository.get(it) }
 
     private fun persistAudioIfAvailable(result: SessionCaptureResult): AudioAsset? {
         val store = audioStore ?: return null

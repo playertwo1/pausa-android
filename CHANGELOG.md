@@ -1,5 +1,17 @@
 # Histórico
 
+## Não lançado
+
+### B11 — Meta de verdade
+- Escolher, trocar ou retirar a meta em Hoje e em Configurar sessão: pausar entre ideias, manter o ritmo na faixa ou usar menos muletas. Nenhuma vem ativa.
+- O relatório mostra a meta daquela sessão e o resultado, ou o motivo de não ter sido avaliada. "Repetir com esta meta" restaura tema e meta.
+- O treinador passa a usar a meta escolhida, inclusive no modo só acústico (`ruleVersion` `1.1.0`).
+- "Apagar todas as sessões" também apaga as metas.
+- Revisar uma sessão sem transcrição não cria mais texto vazio, e texto curto não invalida a meta de pausa.
+- Editar a transcrição refaz a detecção de muletas e mantém o que você já confirmou ou rejeitou.
+- Sem migração: a tabela já existia no esquema v1. Decisões e alvos provisórios no [ADR-006](docs/adr/ADR-006-meta-de-treino.md).
+- Roadmap com as faixas B11–B16.
+
 ## 0.1.0-alpha.1 · 24/12/2026
 
 Primeiro build local debug do **Pausa Android** cobrindo as entregas **B01–B10** (validação física e assinatura de release ainda pendentes).
