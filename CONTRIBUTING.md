@@ -29,8 +29,8 @@ git status -sb
 # Android Lint (flavors standard e offline)
 .\gradlew.bat :app:lintStandardDebug :app:lintOfflineDebug
 
-# Testes unitários (todos os 12 alvos do CI)
-.\gradlew.bat :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
+# Testes unitários (todos os 13 alvos do CI)
+.\gradlew.bat :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :core:design:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
 # Build APK debug (flavors standard e offline)
 .\gradlew.bat :app:assembleDebug
@@ -49,8 +49,8 @@ git status -sb
 # Android Lint (flavors standard e offline)
 ./gradlew :app:lintStandardDebug :app:lintOfflineDebug
 
-# Testes unitários (todos os 12 alvos do CI)
-./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
+# Testes unitários (todos os 13 alvos do CI)
+./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :core:design:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
 # Build APK debug (flavors standard e offline)
 ./gradlew :app:assembleDebug
