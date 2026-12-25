@@ -1,0 +1,742 @@
+package com.pausa.android.feature.session
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pausa.android.core.design.components.PausaPrimaryButton
+import com.pausa.android.core.design.components.PausaPulseRings
+import com.pausa.android.core.design.components.PausaSecondaryButton
+import com.pausa.android.core.design.components.PausaWaveformBars
+import com.pausa.android.core.design.theme.PausaColors
+import com.pausa.android.core.design.theme.PausaSpacing
+import com.pausa.android.core.design.theme.PausaTextStyles
+import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.model.SessionState
+
+/**
+ * S05 — Tela imersiva de contagem regressiva, ensaio e pausa voluntária.
+ * SEM barra inferior de navegação (SPEC §7.1, §7.4).
+ *
+ * - Durante `COUNTDOWN`: contagem 3, 2, 1 e botão `Cancelar`.
+ * - Durante `RECORDING`: indicador `● Gravando`, `Microfone ativo`, timer tabular
+ *   com leitura acessível sob demanda (sem liveRegion automático a cada segundo),
+ *   [PausaPulseRings] quando habilitado, [PausaWaveformBars] apenas com amostras reais,
+ *   e NUNCA exibe WPM falso durante a gravação.
+ * - Durante `USER_PAUSED`: `II Ensaio pausado`, timer e anéis congelados,
+ *   `Microfone inativo` somente quando `!microphoneActive`, e botões `Retomar` e `Encerrar`.
+ */
+@Composable
+fun SessionRunScreen(
+    uiState: SessionRunUiState,
+    onCancelCountdown: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PausaColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
+
+        when (uiState.state) {
+            SessionState.COUNTDOWN -> {
+                CountdownContent(
+                    uiState = uiState,
+                    isLandscape = isLandscape,
+                    onCancel = onCancelCountdown,
+                )
+            }
+            SessionState.USER_PAUSED -> {
+                PausedContent(
+                    uiState = uiState,
+                    isLandscape = isLandscape,
+                    onResume = onResume,
+                    onStop = onStop,
+                )
+            }
+            SessionState.RECORDING -> {
+                RecordingContent(
+                    uiState = uiState,
+                    isLandscape = isLandscape,
+                    onPause = onPause,
+                    onStop = onStop,
+                )
+            }
+            else -> {
+                TransitionalContent(
+                    uiState = uiState,
+                    onStop = onStop,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownContent(
+    uiState: SessionRunUiState,
+    isLandscape: Boolean,
+    onCancel: () -> Unit,
+) {
+    val count = uiState.countdownSec.coerceAtLeast(1)
+    val ringSize: Dp = if (isLandscape) 140.dp else 200.dp
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (uiState.metronomeEnabled) {
+                        PausaPulseRings(
+                            bpm = uiState.sanitizedBpm,
+                            active = true,
+                            paused = false,
+                            reduceMotion = uiState.reduceMotion,
+                            pulseTick = uiState.pulseTick,
+                            modifier = Modifier.size(ringSize),
+                        )
+                    }
+                    Text(
+                        text = count.toString(),
+                        style = PausaTextStyles.TimerStyle.copy(fontSize = 72.sp, lineHeight = 80.sp),
+                        color = PausaColors.TextPrimary,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+            ) {
+                Text(
+                    text = "Prepare-se",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = PausaColors.TextPrimary,
+                )
+                Text(
+                    text = "A gravação começará em $count ${if (count == 1) "segundo" else "segundos"}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PausaColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                PausaSecondaryButton(
+                    text = "Cancelar",
+                    onClick = onCancel,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Prepare-se",
+                style = MaterialTheme.typography.headlineMedium,
+                color = PausaColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+            Text(
+                text = "Iniciando fala livre",
+                style = MaterialTheme.typography.bodyMedium,
+                color = PausaColors.TextSecondary,
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (uiState.metronomeEnabled) {
+                    PausaPulseRings(
+                        bpm = uiState.sanitizedBpm,
+                        active = true,
+                        paused = false,
+                        reduceMotion = uiState.reduceMotion,
+                        pulseTick = uiState.pulseTick,
+                        modifier = Modifier.size(ringSize),
+                    )
+                }
+                Text(
+                    text = count.toString(),
+                    style = PausaTextStyles.TimerStyle.copy(fontSize = 84.sp, lineHeight = 92.sp),
+                    color = PausaColors.TextPrimary,
+                )
+            }
+
+            PausaSecondaryButton(
+                text = "Cancelar",
+                onClick = onCancel,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecordingContent(
+    uiState: SessionRunUiState,
+    isLandscape: Boolean,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val formattedTime = formatTimer(uiState.remainingMs)
+    val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                RecordingStatusHeader(uiState = uiState)
+                Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+                SessionTimerBlock(
+                    formattedTime = formattedTime,
+                    caption = "restantes",
+                )
+                if (uiState.metronomeEnabled) {
+                    Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+                    PausaPulseRings(
+                        bpm = uiState.sanitizedBpm,
+                        active = true,
+                        paused = false,
+                        reduceMotion = uiState.reduceMotion,
+                        pulseTick = uiState.pulseTick,
+                        modifier = Modifier.size(ringSize),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+            ) {
+                if (uiState.amplitudes.isNotEmpty()) {
+                    PausaWaveformBars(
+                        amplitudes = uiState.amplitudes,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                    )
+                }
+                if (uiState.metronomeEnabled) {
+                    Text(
+                        text = "Pulso ${uiState.sanitizedBpm} BPM",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PausaColors.TextSecondary,
+                    )
+                }
+                PausaSecondaryButton(
+                    text = "Pausar",
+                    onClick = onPause,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PausaPrimaryButton(
+                    text = "Encerrar",
+                    onClick = onStop,
+                    icon = Icons.Outlined.Stop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+            ) {
+                RecordingStatusHeader(uiState = uiState)
+
+                Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+
+                SessionTimerBlock(
+                    formattedTime = formattedTime,
+                    caption = "restantes",
+                )
+
+                if (uiState.metronomeEnabled) {
+                    Box(
+                        modifier = Modifier.padding(vertical = PausaSpacing.Sm),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PausaPulseRings(
+                            bpm = uiState.sanitizedBpm,
+                            active = true,
+                            paused = false,
+                            reduceMotion = uiState.reduceMotion,
+                            pulseTick = uiState.pulseTick,
+                            modifier = Modifier.size(ringSize),
+                        )
+                    }
+                }
+
+                if (uiState.amplitudes.isNotEmpty()) {
+                    PausaWaveformBars(
+                        amplitudes = uiState.amplitudes,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    )
+                }
+
+                if (uiState.metronomeEnabled) {
+                    Text(
+                        text = "Pulso ${uiState.sanitizedBpm} BPM · sem som",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PausaColors.TextSecondary,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(PausaSpacing.Md))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+            ) {
+                PausaSecondaryButton(
+                    text = "Pausar",
+                    onClick = onPause,
+                    modifier = Modifier.weight(1f),
+                )
+                PausaPrimaryButton(
+                    text = "Encerrar",
+                    onClick = onStop,
+                    icon = Icons.Outlined.Stop,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordingStatusHeader(uiState: SessionRunUiState) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(PausaColors.CoralError),
+            )
+            Text(
+                text = "Gravando",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = PausaColors.TextPrimary,
+            )
+            if (uiState.isAcousticOnly) {
+                Text(
+                    text = "· Só acústico",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PausaColors.AmberWarning,
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = if (uiState.microphoneActive) Icons.Outlined.Mic else Icons.Outlined.MicOff,
+                contentDescription = null,
+                tint = if (uiState.microphoneActive) PausaColors.MintAccent else PausaColors.TextSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (uiState.microphoneActive) "Microfone ativo" else "Microfone inativo",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (uiState.microphoneActive) PausaColors.MintAccent else PausaColors.TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PausedContent(
+    uiState: SessionRunUiState,
+    isLandscape: Boolean,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val formattedTime = formatTimer(uiState.remainingMs)
+    val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
+    val pulseLabel = if (uiState.metronomeEnabled) {
+        "Fala livre · pulso visual ligado"
+    } else {
+        "Fala livre · pulso visual desligado"
+    }
+    val subtitle = if (uiState.isAcousticOnly) {
+        "$pulseLabel · só acústico"
+    } else {
+        pulseLabel
+    }
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                PausedHeader(subtitle = subtitle)
+                SessionTimerBlock(
+                    formattedTime = formattedTime,
+                    caption = "restantes",
+                )
+                PausedRings(
+                    bpm = uiState.sanitizedBpm,
+                    metronomeEnabled = uiState.metronomeEnabled,
+                    reduceMotion = uiState.reduceMotion,
+                    pulseTick = uiState.pulseTick,
+                    ringSize = ringSize,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+            ) {
+                if (!uiState.microphoneActive) {
+                    MicInactiveIndicator()
+                }
+                PausaPrimaryButton(
+                    text = "Retomar",
+                    onClick = onResume,
+                    icon = Icons.Outlined.PlayArrow,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PausaSecondaryButton(
+                    text = "Encerrar",
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+            ) {
+                PausedHeader(subtitle = subtitle)
+
+                SessionTimerBlock(
+                    formattedTime = formattedTime,
+                    caption = "restantes",
+                )
+
+                PausedRings(
+                    bpm = uiState.sanitizedBpm,
+                    metronomeEnabled = uiState.metronomeEnabled,
+                    reduceMotion = uiState.reduceMotion,
+                    pulseTick = uiState.pulseTick,
+                    ringSize = ringSize,
+                )
+
+                if (!uiState.microphoneActive) {
+                    MicInactiveIndicator()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(PausaSpacing.Md))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                PausaPrimaryButton(
+                    text = "Retomar",
+                    onClick = onResume,
+                    icon = Icons.Outlined.PlayArrow,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PausaSecondaryButton(
+                    text = "Encerrar",
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PausedHeader(subtitle: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Pause,
+                contentDescription = null,
+                tint = PausaColors.TextPrimary,
+                modifier = Modifier.size(28.dp),
+            )
+            Text(
+                text = "Ensaio pausado",
+                style = MaterialTheme.typography.headlineMedium,
+                color = PausaColors.TextPrimary,
+            )
+        }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = PausaColors.TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun PausedRings(
+    bpm: Int,
+    metronomeEnabled: Boolean,
+    reduceMotion: Boolean,
+    pulseTick: Long,
+    ringSize: Dp,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        PausaPulseRings(
+            bpm = bpm,
+            active = metronomeEnabled,
+            paused = true,
+            reduceMotion = reduceMotion,
+            pulseTick = pulseTick,
+            modifier = Modifier.size(ringSize),
+        )
+        Icon(
+            imageVector = Icons.Outlined.Pause,
+            contentDescription = null,
+            tint = PausaColors.MintAccent,
+            modifier = Modifier.size(36.dp),
+        )
+    }
+}
+
+@Composable
+private fun MicInactiveIndicator() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.MicOff,
+            contentDescription = null,
+            tint = PausaColors.MintAccent,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = "Microfone inativo",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = PausaColors.MintAccent,
+        )
+    }
+}
+
+@Composable
+private fun SessionTimerBlock(
+    formattedTime: String,
+    caption: String,
+) {
+    // Sem liveRegion: leitura acessível sob demanda no TalkBack, sem anúncio a cada segundo (SPEC §7.4).
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Tempo $caption: $formattedTime"
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = formattedTime,
+            style = PausaTextStyles.TimerStyle,
+            color = PausaColors.TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(PausaSpacing.Xs))
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodyMedium,
+            color = PausaColors.TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun TransitionalContent(
+    uiState: SessionRunUiState,
+    onStop: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = when (uiState.state) {
+                SessionState.PREPARING -> "Preparando microfone…"
+                SessionState.FINALIZING -> "Finalizando gravação…"
+                SessionState.ANALYZING -> "Analisando áudio…"
+                else -> "Aguarde…"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = PausaColors.TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(PausaSpacing.Lg))
+        PausaSecondaryButton(
+            text = "Cancelar",
+            onClick = onStop,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF080909)
+@Composable
+private fun SessionRunRecordingPreview() {
+    PausaTheme {
+        SessionRunScreen(
+            uiState = SessionRunUiState(
+                state = SessionState.RECORDING,
+                elapsedActiveMs = 78_000L,
+                durationLimitSec = 180,
+                amplitudes = listOf(0.2f, 0.45f, 0.7f, 0.35f, 0.85f, 0.5f, 0.3f, 0.65f, 0.4f),
+                metronomeEnabled = true,
+                metronomeBpm = 45,
+                microphoneActive = true,
+            ),
+            onCancelCountdown = {},
+            onPause = {},
+            onResume = {},
+            onStop = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF080909)
+@Composable
+private fun SessionRunPausedPreview() {
+    PausaTheme {
+        SessionRunScreen(
+            uiState = SessionRunUiState(
+                state = SessionState.USER_PAUSED,
+                elapsedActiveMs = 78_000L,
+                durationLimitSec = 180,
+                metronomeEnabled = true,
+                metronomeBpm = 45,
+                microphoneActive = false,
+            ),
+            onCancelCountdown = {},
+            onPause = {},
+            onResume = {},
+            onStop = {},
+        )
+    }
+}
