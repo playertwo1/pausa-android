@@ -10,6 +10,7 @@ import com.pausa.android.core.audio.SessionController
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.core.domain.port.Coach
+import com.pausa.android.core.domain.port.GoalRepository
 import com.pausa.android.core.domain.port.MetricsEngine
 import com.pausa.android.core.domain.port.SessionExporter
 import com.pausa.android.core.domain.port.SpeechRecognizer
@@ -22,6 +23,7 @@ import com.pausa.android.core.storage.export.JsonSessionExporter
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import com.pausa.android.core.storage.preferences.DataStorePreferencesRepository
 import com.pausa.android.core.storage.preferences.pausaPreferencesStore
+import com.pausa.android.core.storage.repository.RoomGoalRepository
 import com.pausa.android.core.storage.repository.RoomSessionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +57,7 @@ class AppContainer(
             audioStore = audioStore,
             cipher = cipher,
         )
+    val goalRepository: GoalRepository = RoomGoalRepository(database)
     val preferencesRepository: DataStorePreferencesRepository =
         DataStorePreferencesRepository(appContext.pausaPreferencesStore)
     val modelRepository: LocalModelRepository =
@@ -107,6 +110,7 @@ class AppContainer(
             scope = appScope,
             sessionController = sessionController,
             sessionRepository = sessionRepository,
+            goalRepository = goalRepository,
             preferencesRepository = preferencesRepository,
             modelRepository = modelRepository,
             metricsEngine = metricsEngine,

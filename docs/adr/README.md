@@ -1,6 +1,6 @@
 # Registro de decisões arquiteturais (ADRs)
 
-Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026** sobre a base `main` em `24c6b3d`. [Fonte normativa: SPEC §§3–6, 12.1 e 13](../SPEC.md).
+Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026** sobre a base `main` em `24c6b3d`. O ADR-006 foi acrescentado em 25/12/2026 pela B11. [Fonte normativa: SPEC §§3–6, 12.1 e 13](../SPEC.md).
 
 ## Ambiente inventariado em 24/12/2026
 
@@ -20,7 +20,8 @@ Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026
 | [ADR-003](ADR-003-captura-lifecycle.md) | Pipeline de captura, fila limitada e ciclo de vida | **Proposto** | `SessionController` único com `Mutex`, `AudioRecord` PCM16 mono 16 kHz (fallback 48 kHz + resampler antialias), comparação `MIC` vs `UNPROCESSED`, fila limitada priorizando writer, pausa fecha `CaptureSegment` e reseta VAD, relógio monotônico/amostras/UTC, sem gravação em background no MVP | **G1** pendente de teste em aparelho físico; confirmar duração padrão (180 s) e BPM padrão (45) |
 | [ADR-004](ADR-004-retencao-criptografia.md) | Retenção mínima, criptografia e exclusão coordenada | **Proposto** | Exclusão após revisão/24 h por padrão (opt-in 7/30/90 dias), AES-GCM por chunk com Android Keystore (chave não exportável), `allowBackup=false` e `dataExtractionRules`, `PENDING_DELETE` + varredura na inicialização, player local via streaming descriptografado em memória/chunk | Aprovação do dono para retenção/backup e revisão jurídica/LGPD antes de distribuição pública |
 | [ADR-005](ADR-005-metricas-qualidade.md) | Motor de métricas determinísticas, versionamento e qualidade | **Proposto** | `M01`–`M06` versionadas (`1.0.0`), limiar 15 s fala e 20 palavras, fixture §5.2, valores `null` com motivo (nunca zero), revisões `USER_EDITED` sem sobrescrever original, separação de séries por modo/modelo/versão | **G4/G5** bloqueados sem corpus/ASR físico; confirmar heurística 120–160 WPM e lista inicial de muletas |
-| [ADR-006](ADR-006-formatacao-spotless-ktlint.md) | Formatação Kotlin com Spotless + ktlint e hook `.githooks/pre-commit` | **Proposto** | Spotless `7.0.4` + ktlint `1.5.0` pinados no Version Catalog, `.editorconfig` na raiz, `spotlessCheck` no CI `lint`, hook `.githooks/pre-commit` sem Python e paridade em `AGENTS.md`/`CONTRIBUTING.md` | Aguarda revisão humana do workflow `.github/workflows/ci.yml` antes de merge |
+| [ADR-006](ADR-006-meta-de-treino.md) | Meta de treino escolhida, persistida e avaliada | **Proposto** | Porta `GoalRepository` sobre a tabela já existente (sem migração), alvo gravado não muda, nenhuma meta ativa por padrão, avaliação única para treinador e relatório, exclusão total inclui metas | Confirmar alvos 0,70 s, 1,5/min e 120–160 WPM; rever após G2/G4/G5 e piloto |
+| [ADR-007](ADR-007-formatacao-spotless-ktlint.md) | Formatação Kotlin com Spotless + ktlint e hook `.githooks/pre-commit` | **Proposto** | Spotless `7.0.4` + ktlint `1.5.0` pinados no Version Catalog, `.editorconfig` na raiz, `spotlessCheck` no CI `lint`, hook `.githooks/pre-commit` sem Python e paridade em `AGENTS.md`/`CONTRIBUTING.md` | Aguarda revisão humana do workflow `.github/workflows/ci.yml` antes de merge |
 
 ## Contrato entre equipes
 

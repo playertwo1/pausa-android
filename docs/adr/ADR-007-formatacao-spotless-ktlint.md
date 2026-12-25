@@ -1,4 +1,4 @@
-# ADR-006: Formatação Kotlin com Spotless + ktlint e hook `.githooks/pre-commit`
+# ADR-007: Formatação Kotlin com Spotless + ktlint e hook `.githooks/pre-commit`
 
 | Campo | Valor |
 |---|---|

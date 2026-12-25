@@ -49,14 +49,16 @@ import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaPrimaryButton
+import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.model.targetDescription
 
 /**
  * S04 — Configurar sessão (Fala livre).
- * Permite escolher duração (60/180/300 s), tema opcional, visualizar meta atual,
+ * Permite escolher duração (60/180/300 s), tema opcional e meta de treino,
  * ajustar o pulso visual (abre S06) e iniciar a sessão.
  */
 @Composable
@@ -64,6 +66,7 @@ fun SessionConfigScreen(
     config: SessionConfigState,
     onSelectDuration: (Int) -> Unit,
     onTopicChange: (String) -> Unit,
+    onOpenGoal: () -> Unit,
     onOpenMetronome: () -> Unit,
     onStartSession: () -> Unit,
     onBack: () -> Unit,
@@ -169,7 +172,7 @@ fun SessionConfigScreen(
                 )
             }
 
-            // Meta atual visível
+            // Meta atual, com troca em diálogo
             PausaCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -189,9 +192,29 @@ fun SessionConfigScreen(
                 }
                 Spacer(modifier = Modifier.height(PausaSpacing.Xs))
                 Text(
-                    text = config.goalLabel,
+                    text = config.goal?.label ?: NO_GOAL_LABEL,
                     style = MaterialTheme.typography.titleMedium,
                     color = PausaColors.TextPrimary,
+                )
+                config.goal?.let { goal ->
+                    Text(
+                        text = goal.targetDescription(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PausaColors.TextSecondary,
+                    )
+                }
+                goalRequiresTranscriptWarning(config.goal, config.isAcousticOnly)?.let { warning ->
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PausaColors.AmberWarning,
+                    )
+                }
+                Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+                PausaSecondaryButton(
+                    text = if (config.goal == null) "Escolher meta" else "Trocar meta",
+                    onClick = onOpenGoal,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -347,6 +370,7 @@ private fun SessionConfigPreview() {
             config = SessionConfigState(isAcousticOnly = true),
             onSelectDuration = {},
             onTopicChange = {},
+            onOpenGoal = {},
             onOpenMetronome = {},
             onStartSession = {},
             onBack = {},

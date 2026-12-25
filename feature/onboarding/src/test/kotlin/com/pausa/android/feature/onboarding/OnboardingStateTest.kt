@@ -131,7 +131,7 @@ class OnboardingStateTest {
     }
 
     @Test
-    fun todayViewModel_updatesAcousticModeAndWpmRangeFromPreferences() {
+    fun todayViewModel_updatesAcousticModeFromPreferencesWithoutInventingGoal() {
         val viewModel = TodayViewModel()
         viewModel.updatePreferences(
             UserPreferences(
@@ -148,6 +148,6 @@ class OnboardingStateTest {
         assertEquals("05:00", formatDurationMmSs(state.defaultDurationSec))
         assertTrue(state.isAcousticOnlyMode)
         assertTrue(state.reduceMotion)
-        assertEquals("Faixa de referência: 120–160 palavras/min", state.targetWpmRangeLabel)
+        assertNull("Meta só existe quando o usuário escolhe", state.currentGoal)
     }
 }

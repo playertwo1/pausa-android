@@ -16,6 +16,7 @@ import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.port.MetricsEngine
 import kotlin.math.ceil
 import kotlin.math.floor
+import com.pausa.android.core.domain.model.MIN_COMPARABLE_SPEECH_MS as COMPARABLE_SPEECH_MS
 
 /**
  * Motor determinístico de métricas M01–M06 (SPEC §§5, 5.1, 5.2 e ADR-005).
@@ -444,7 +445,7 @@ class DeterministicMetricsEngine(
     companion object {
         const val ALGORITHM_VERSION = "1.0.0"
         const val DEFAULT_PAUSE_THRESHOLD_MS = 300L
-        const val MIN_COMPARABLE_SPEECH_MS = 15_000L
+        const val MIN_COMPARABLE_SPEECH_MS = COMPARABLE_SPEECH_MS
         const val MIN_COMPARABLE_WORDS = 20
 
         const val REASON_NO_SPEECH = "NO_SPEECH_DETECTED"

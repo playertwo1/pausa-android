@@ -337,6 +337,7 @@ fun ReviewScreen(
         PausaPrimaryButton(
             text = "Salvar revisão",
             onClick = { onSaveRevision(editedText, localFillers) },
+            enabled = canSaveRevision(editedText, detail.latestTranscript),
             modifier = Modifier.fillMaxWidth(),
         )
     }

@@ -1,6 +1,9 @@
 package com.pausa.android.feature.session
 
+import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.SessionState
+import com.pausa.android.core.domain.model.TrainingGoal
+import com.pausa.android.core.domain.model.targetDescription
 
 const val MIN_METRONOME_BPM: Int = 30
 const val MAX_METRONOME_BPM: Int = 90
@@ -15,7 +18,7 @@ val SESSION_DURATION_OPTIONS_SEC: List<Int> = listOf(60, 180, 300)
 data class SessionConfigState(
     val durationSec: Int = DEFAULT_SESSION_DURATION_SEC,
     val topic: String = "",
-    val goalLabel: String = "Pausar entre ideias",
+    val goal: TrainingGoal? = null,
     val metronomeEnabled: Boolean = true,
     val metronomeBpm: Int = DEFAULT_METRONOME_BPM,
     val reduceMotion: Boolean = false,
@@ -97,4 +100,25 @@ fun sanitizeInterruptionReason(reason: String?): String {
     } else {
         trimmed
     }
+}
+
+const val NO_GOAL_LABEL: String = "Nenhuma meta escolhida"
+
+/** Aviso de S04 quando a meta não poderá ser avaliada sem transcrição. */
+fun goalRequiresTranscriptWarning(
+    goal: TrainingGoal?,
+    isAcousticOnly: Boolean,
+): String? =
+    "Precisa de transcrição: não será avaliada no modo só acústico."
+        .takeIf { isAcousticOnly && GoalPreset.of(goal)?.requiresTranscript == true }
+
+fun goalOptionDescription(
+    preset: GoalPreset,
+    targetWpmMin: Int,
+    targetWpmMax: Int,
+    isAcousticOnly: Boolean,
+): String {
+    val goal = preset.toGoal(id = "", createdAtUtcMs = 0L, wpmMin = targetWpmMin, wpmMax = targetWpmMax)
+    return listOfNotNull("${goal.targetDescription()}.", goalRequiresTranscriptWarning(goal, isAcousticOnly))
+        .joinToString(" ")
 }
