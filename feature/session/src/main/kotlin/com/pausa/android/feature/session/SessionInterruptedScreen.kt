@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
@@ -36,6 +35,7 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 
 /**
  * S14 — Erros e interrupção.
@@ -53,7 +53,7 @@ fun SessionInterruptedScreen(
     modifier: Modifier = Modifier,
 ) {
     val safeReason = sanitizeInterruptionReason(interruptionReason)
-    val capturedTimeFormatted = formatTimer(elapsedActiveMs)
+    val capturedTimeFormatted = formatDurationMsMmSs(elapsedActiveMs)
     val hasRecoverableAudio = elapsedActiveMs > 0L
 
     Column(
