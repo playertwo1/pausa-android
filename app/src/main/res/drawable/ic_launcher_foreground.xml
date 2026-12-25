@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Anel externo sutil menta -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="2.5"
+        android:strokeAlpha="0.38"
+        android:strokeColor="#63D8AC" />
+    <!-- Anel intermediário menta -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,34 A20,20 0 1,1 53.99,34 Z"
+        android:strokeWidth="3.5"
+        android:strokeAlpha="0.72"
+        android:strokeColor="#63D8AC" />
+    <!-- Núcleo concêntrico menta -->
+    <path
+        android:fillColor="#63D8AC"
+        android:pathData="M54,44 A10,10 0 1,1 53.99,44 Z" />
+</vector>

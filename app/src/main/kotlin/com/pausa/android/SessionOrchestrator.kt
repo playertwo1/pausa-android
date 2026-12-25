@@ -1,0 +1,807 @@
+package com.pausa.android
+
+import com.pausa.android.core.asr.AsrUnavailableException
+import com.pausa.android.core.asr.ModelVerificationException
+import com.pausa.android.core.audio.SessionCaptureResult
+import com.pausa.android.core.audio.SessionController
+import com.pausa.android.core.domain.model.AnalysisInput
+import com.pausa.android.core.domain.model.AudioAsset
+import com.pausa.android.core.domain.model.AudioHandle
+import com.pausa.android.core.domain.model.AudioQualityMetrics
+import com.pausa.android.core.domain.model.FillerEvent
+import com.pausa.android.core.domain.model.Interval
+import com.pausa.android.core.domain.model.MetricKey
+import com.pausa.android.core.domain.model.ModelInstallState
+import com.pausa.android.core.domain.model.QualityState
+import com.pausa.android.core.domain.model.RetentionPolicy
+import com.pausa.android.core.domain.model.Session
+import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.SessionState
+import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.Transcript
+import com.pausa.android.core.domain.model.TranscriptOrigin
+import com.pausa.android.core.domain.model.TranscriptRevision
+import com.pausa.android.core.domain.port.AudioPlayer
+import com.pausa.android.core.domain.port.Coach
+import com.pausa.android.core.domain.port.MetricsEngine
+import com.pausa.android.core.domain.port.ModelRepository
+import com.pausa.android.core.domain.port.PreferencesRepository
+import com.pausa.android.core.domain.port.SessionExporter
+import com.pausa.android.core.domain.port.SessionRepository
+import com.pausa.android.core.domain.port.SpeechRecognizer
+import com.pausa.android.core.storage.file.EncryptedPcmFileStore
+import com.pausa.android.feature.report.PlaybackWindow
+import com.pausa.android.feature.report.ProcessingStage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.Clock
+import java.util.UUID
+
+data class AnalysisUiState(
+    val isRunning: Boolean = false,
+    val progress: Float? = null,
+    val activeStage: ProcessingStage = ProcessingStage.AUDIO_CAPTURED,
+    val statusMessage: String = ProcessingStage.AUDIO_CAPTURED.label,
+    val lastReportSessionId: String? = null,
+    val errorMessage: String? = null,
+)
+
+data class PrivacyExportState(
+    val includeTranscript: Boolean = false,
+    val exportPreviewJson: String? = null,
+    val isGeneratingPreview: Boolean = false,
+    val isDeletingAll: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+)
+
+/**
+ * Orquestrador único do fluxo S01→S14 (SPEC §3.1, §3.3, AC01–AC12).
+ *
+ * Responsabilidades:
+ * - Limite automático de duração durante `RECORDING`.
+ * - Interrupção imediata ao ir para background (`ON_STOP`) — nunca grava em segundo plano (AC04).
+ * - Pulo explícito do ASR em sessões `SILENT` ou `NOISY` (Condição 2 da auditoria, AC06).
+ * - Fallback transparente para análise acústica se ASR estiver indisponível (AC01/AC12).
+ * - Preservação de `isNoisy` e `qualityState` no recálculo de revisão (Condição 1 da auditoria, AC07).
+ * - Respeito a `saveTranscriptByDefault` (sem fillers órfãos no `commit`).
+ * - Prévia e exportação JSON v1 com `includeTranscript = false` por padrão (AC09).
+ */
+class SessionOrchestrator(
+    private val scope: CoroutineScope,
+    private val sessionController: SessionController,
+    private val sessionRepository: SessionRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val modelRepository: ModelRepository,
+    private val metricsEngine: MetricsEngine,
+    private val coach: Coach,
+    private val sessionExporter: SessionExporter,
+    private val pcmBuffer: PcmCaptureBuffer = PcmCaptureBuffer(),
+    private val audioStore: EncryptedPcmFileStore? = null,
+    private val audioPlayer: AudioPlayer? = null,
+    private val speechRecognizerFactory: (modelId: String, speechIntervals: List<Interval>) -> SpeechRecognizer =
+        { _, _ -> error("SpeechRecognizer factory não configurada") },
+    private val clock: Clock = Clock.systemUTC(),
+    private val idFactory: () -> String = { UUID.randomUUID().toString() },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onSessionAnalyzed: (String) -> Unit = {},
+    private val onSessionInterrupted: () -> Unit = {},
+) {
+    private val _analysisState = MutableStateFlow(AnalysisUiState())
+    val analysisState: StateFlow<AnalysisUiState> = _analysisState.asStateFlow()
+
+    private val _privacyExportState = MutableStateFlow(PrivacyExportState())
+    val privacyExportState: StateFlow<PrivacyExportState> = _privacyExportState.asStateFlow()
+
+    private val _currentTopic = MutableStateFlow("")
+    val currentTopic: StateFlow<String> = _currentTopic.asStateFlow()
+
+    @Volatile
+    private var autoStopTriggeredForSessionId: String? = null
+
+    @Volatile
+    private var activeAnalysisJob: Job? = null
+
+    @Volatile
+    private var activeRecognizer: SpeechRecognizer? = null
+
+    @Volatile
+    private var activeTickerJob: Job? = null
+
+    init {
+        observeControllerForLifecycle()
+    }
+
+    private fun observeControllerForLifecycle() {
+        scope.launch {
+            sessionController.snapshot.collect { snap ->
+                when (snap.state) {
+                    SessionState.RECORDING -> {
+                        startDurationTickerIfNeeded()
+                        val limitMs = snap.durationLimitSec.toLong() * 1_000L
+                        if (limitMs > 0L &&
+                            snap.durationActiveMs >= limitMs &&
+                            snap.sessionId != null &&
+                            autoStopTriggeredForSessionId != snap.sessionId
+                        ) {
+                            autoStopTriggeredForSessionId = snap.sessionId
+                            stopAndAnalyze()
+                        }
+                    }
+
+                    SessionState.RECOVER_OR_DISCARD -> {
+                        stopDurationTicker()
+                        onSessionInterrupted()
+                    }
+
+                    else -> stopDurationTicker()
+                }
+            }
+        }
+    }
+
+    private fun startDurationTickerIfNeeded() {
+        if (activeTickerJob?.isActive == true) return
+        activeTickerJob = scope.launch {
+            while (sessionController.snapshot.value.state == SessionState.RECORDING) {
+                val activeMs = sessionController.refreshActiveDuration()
+                val snap = sessionController.snapshot.value
+                val limitMs = snap.durationLimitSec.toLong() * 1_000L
+                if (limitMs > 0L &&
+                    activeMs >= limitMs &&
+                    snap.sessionId != null &&
+                    autoStopTriggeredForSessionId != snap.sessionId
+                ) {
+                    autoStopTriggeredForSessionId = snap.sessionId
+                    stopAndAnalyze()
+                    break
+                }
+                delay(DURATION_TICK_MS)
+            }
+        }
+    }
+
+    private fun stopDurationTicker() {
+        activeTickerJob?.cancel()
+        activeTickerJob = null
+    }
+
+    fun setCurrentTopic(topic: String) {
+        _currentTopic.value = topic
+    }
+
+    fun startSession(
+        durationSec: Int,
+        bpm: Int,
+        metronomeEnabled: Boolean,
+        topic: String? = _currentTopic.value.takeIf { it.isNotBlank() },
+        goalId: String? = null,
+    ) {
+        scope.launch {
+            pcmBuffer.clear()
+            autoStopTriggeredForSessionId = null
+            _analysisState.value = AnalysisUiState()
+            sessionController.startCountdown(
+                durationLimitSec = durationSec,
+                bpm = bpm,
+                metronomeEnabled = metronomeEnabled,
+                topic = topic,
+                goalId = goalId,
+            )
+        }
+    }
+
+    fun cancelCountdown() {
+        scope.launch {
+            sessionController.cancelCountdown()
+            pcmBuffer.clear()
+        }
+    }
+
+    fun pauseSession() {
+        scope.launch {
+            sessionController.pauseManual()
+        }
+    }
+
+    fun resumeSession() {
+        scope.launch {
+            sessionController.resume()
+        }
+    }
+
+    /**
+     * Chamado no `ON_STOP` da `MainActivity`. Nunca mantém microfone aberto em background (AC04).
+     */
+    fun onAppBackgrounded() {
+        val state = sessionController.snapshot.value.state
+        if (state == SessionState.PREPARING ||
+            state == SessionState.COUNTDOWN ||
+            state == SessionState.RECORDING ||
+            state == SessionState.USER_PAUSED
+        ) {
+            scope.launch {
+                sessionController.interrupt(BACKGROUND_INTERRUPTION_REASON)
+            }
+        }
+        scope.launch {
+            audioPlayer?.stop()
+        }
+    }
+
+    fun stopAndAnalyze() {
+        if (activeAnalysisJob?.isActive == true) return
+        activeAnalysisJob = scope.launch {
+            try {
+                val state = sessionController.snapshot.value.state
+                if (state != SessionState.RECORDING && state != SessionState.USER_PAUSED) return@launch
+                val result = sessionController.stopAndFinalize()
+                sessionController.markAnalyzing()
+                val sessionId = analyzeCapture(result, forceAcousticOnly = false)
+                sessionController.markReview()
+                onSessionAnalyzed(sessionId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _analysisState.update {
+                    it.copy(
+                        isRunning = false,
+                        errorMessage = t.message ?: "Não foi possível analisar esta sessão.",
+                    )
+                }
+                runCatching {
+                    sessionController.markFailed(t.message ?: "Falha na análise local")
+                }
+            }
+        }
+    }
+
+    fun analyzePartialInterrupted() {
+        if (activeAnalysisJob?.isActive == true) return
+        activeAnalysisJob = scope.launch {
+            try {
+                val pending = sessionController.getPendingCaptureResult() ?: run {
+                    sessionController.resetToIdle()
+                    return@launch
+                }
+                if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
+                    sessionController.markAnalyzing()
+                }
+                val sessionId = analyzeCapture(pending, forceAcousticOnly = false)
+                sessionController.markReview()
+                onSessionAnalyzed(sessionId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _analysisState.update {
+                    it.copy(
+                        isRunning = false,
+                        errorMessage = t.message ?: "Não foi possível analisar o trecho.",
+                    )
+                }
+                runCatching {
+                    sessionController.markFailed(t.message ?: "Falha na análise do trecho")
+                }
+            }
+        }
+    }
+
+    fun switchToAcousticOnlyDuringAnalysis() {
+        activeRecognizer?.cancel()
+        val pending = sessionController.getPendingCaptureResult() ?: return
+        activeAnalysisJob?.cancel()
+        activeAnalysisJob = scope.launch {
+            try {
+                val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
+                if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
+                    sessionController.markReview()
+                }
+                onSessionAnalyzed(sessionId)
+            } catch (ce: CancellationException) {
+                throw ce
+            }
+        }
+    }
+
+    fun discardCurrentSession() {
+        activeRecognizer?.cancel()
+        activeAnalysisJob?.cancel()
+        pcmBuffer.clear()
+        scope.launch {
+            val state = sessionController.snapshot.value.state
+            when (state) {
+                SessionState.REVIEW, SessionState.RECOVER_OR_DISCARD -> {
+                    sessionController.markDiscarded()
+                    sessionController.resetToIdle()
+                }
+                SessionState.PREPARING, SessionState.COUNTDOWN -> sessionController.cancelCountdown()
+                SessionState.RECORDING, SessionState.USER_PAUSED -> {
+                    sessionController.interrupt("Sessão descartada pelo usuário")
+                    if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
+                        sessionController.markDiscarded()
+                        sessionController.resetToIdle()
+                    }
+                }
+                else -> runCatching { sessionController.resetToIdle() }
+            }
+        }
+    }
+
+    fun resetSessionStateToIdle() {
+        scope.launch {
+            val state = sessionController.snapshot.value.state
+            if (state == SessionState.REVIEW) {
+                sessionController.markSaved()
+            }
+            if (sessionController.snapshot.value.state != SessionState.IDLE) {
+                runCatching { sessionController.resetToIdle() }
+            }
+        }
+    }
+
+    /**
+     * Executa a análise completa (acústica + ASR opcional) e persiste a sessão atomicamente.
+     *
+     * Regras da auditoria:
+     * - AC06: quando `isSilent`, `isNoisy`, `SILENT` ou `NOISY`, NÃO chama o ASR.
+     * - AC01/AC12: se ASR indisponível ou sem modelo instalado, fallback transparente para acústico.
+     * - Privacidade: se `saveTranscriptByDefault == false`, não persiste transcrição nem fillers órfãos.
+     */
+    suspend fun analyzeCapture(
+        result: SessionCaptureResult,
+        forceAcousticOnly: Boolean = false,
+    ): String = withContext(ioDispatcher) {
+        _analysisState.value = AnalysisUiState(
+            isRunning = true,
+            progress = null,
+            activeStage = ProcessingStage.AUDIO_CAPTURED,
+            statusMessage = ProcessingStage.AUDIO_CAPTURED.label,
+        )
+
+        val prefs = preferencesRepository.observe().first()
+        val manifests = modelRepository.observeManifests().first()
+        val installedActiveModel = prefs.activeModelId?.let { activeId ->
+            manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
+        }
+
+        val audioAsset = persistAudioIfAvailable(result)
+        val audioHandle = audioAsset?.let {
+            AudioHandle(
+                assetId = it.id,
+                path = it.privateRelativePath,
+                sampleRate = it.sampleRate,
+                channels = it.channels,
+                numSamples = it.numSamples,
+                encrypted = it.encrypted,
+            )
+        }
+
+        _analysisState.update {
+            it.copy(
+                activeStage = ProcessingStage.PAUSES_DETECTED,
+                statusMessage = ProcessingStage.PAUSES_DETECTED.label,
+            )
+        }
+
+        // Condição 2 da Auditoria (AC06): não chamar ASR em silêncio ou ruído extremo.
+        val shouldSkipAsr = forceAcousticOnly ||
+            result.audioQuality.isSilent ||
+            result.audioQuality.isNoisy ||
+            result.audioQuality.qualityState == QualityState.SILENT ||
+            result.audioQuality.qualityState == QualityState.NOISY
+
+        var transcript: Transcript? = null
+        var usedModelId: String? = null
+
+        if (!shouldSkipAsr && installedActiveModel != null && audioHandle != null) {
+            _analysisState.update {
+                it.copy(
+                    activeStage = ProcessingStage.TRANSCRIBING,
+                    statusMessage = ProcessingStage.TRANSCRIBING.label,
+                    progress = 0f,
+                )
+            }
+            val recognizer = speechRecognizerFactory(installedActiveModel.id, result.speechIntervals)
+            activeRecognizer = recognizer
+            try {
+                transcript = recognizer.transcribe(
+                    audio = audioHandle,
+                    language = "pt",
+                    onProgress = { progress ->
+                        _analysisState.update { state -> state.copy(progress = progress) }
+                    },
+                )
+                usedModelId = installedActiveModel.id
+            } catch (_: AsrUnavailableException) {
+                transcript = null
+                usedModelId = null
+            } catch (_: ModelVerificationException) {
+                transcript = null
+                usedModelId = null
+            } finally {
+                activeRecognizer = null
+            }
+        }
+
+        val isAcousticOnly = transcript == null
+        val report = metricsEngine.analyze(
+            AnalysisInput(
+                sessionId = result.sessionId,
+                durationActiveMs = result.durationActiveMs,
+                speechIntervals = result.speechIntervals,
+                captureSegments = result.segments,
+                transcript = transcript,
+                audioQuality = result.audioQuality,
+            ),
+        )
+        val tip = coach.suggest(report = report, goal = null)
+        val nowMs = clock.millis()
+
+        val shouldPersistTranscript = transcript != null && prefs.saveTranscriptByDefault
+        val transcriptRevision = if (shouldPersistTranscript) {
+            val revisionId = idFactory()
+            TranscriptRevision(
+                id = revisionId,
+                sessionId = result.sessionId,
+                revision = 1,
+                origin = transcript!!.origin,
+                rawText = transcript.rawText,
+                modelId = usedModelId,
+                createdAtUtcMs = nowMs,
+                words = transcript.words,
+            )
+        } else {
+            null
+        }
+
+        // Nunca passa fillers órfãos ao commit quando a transcrição não é persistida.
+        val normalizedFillers = if (transcriptRevision != null) {
+            report.fillers.map { it.copy(transcriptId = transcriptRevision.id) }
+        } else {
+            emptyList()
+        }
+
+        val finalReport = report.copy(
+            fillers = normalizedFillers,
+            tip = tip?.copy(createdAtUtcMs = nowMs),
+        )
+
+        val retentionUntilUtcMs = computeRetentionUntilMs(prefs.retentionPolicy, nowMs)
+        val session = Session(
+            id = result.sessionId,
+            createdAtUtcMs = nowMs,
+            mode = SessionMode.FREE_SPEECH,
+            topic = result.topic,
+            goalId = result.goalId,
+            durationActiveMs = result.durationActiveMs,
+            speechMs = finalReport.speechMs,
+            status = SessionStatus.SAVED,
+            language = "pt-BR",
+            modelId = usedModelId,
+            metricsVersion = finalReport.metricsVersion,
+            qualityState = finalReport.qualityState,
+            audioId = audioAsset?.id,
+            revision = 1,
+            retentionUntilUtcMs = retentionUntilUtcMs,
+            isAcousticOnly = isAcousticOnly,
+        )
+
+        sessionRepository.commit(
+            session = session,
+            report = finalReport,
+            transcript = transcriptRevision,
+            segments = result.segments,
+            audioAsset = audioAsset,
+        )
+
+        pcmBuffer.clear()
+        _analysisState.value = AnalysisUiState(
+            isRunning = false,
+            progress = 1f,
+            activeStage = ProcessingStage.TRANSCRIBING,
+            statusMessage = "Análise concluída",
+            lastReportSessionId = result.sessionId,
+        )
+        result.sessionId
+    }
+
+    /**
+     * Salva nova revisão editada pelo usuário e recalcula métricas (AC07).
+     *
+     * Condição 1 da Auditoria: preserva `isNoisy` e `qualityState` da sessão original
+     * para que uma sessão `NOISY` nunca vire `SILENT` ao recalcular!
+     */
+    suspend fun saveRevision(
+        sessionId: String,
+        editedText: String,
+        updatedFillers: List<FillerEvent>,
+    ): Unit = withContext(ioDispatcher) {
+        val detail = sessionRepository.observe(sessionId).first() ?: return@withContext
+        val rmsMetric = detail.metrics.firstOrNull { it.key == MetricKey.RMS_DBFS }
+        val clippingMetric = detail.metrics.firstOrNull { it.key == MetricKey.CLIPPING_RATIO }
+
+        val preservedQualityState = detail.session.qualityState
+        val preservedIsNoisy = preservedQualityState == QualityState.NOISY
+        val preservedIsSilent = preservedQualityState == QualityState.SILENT
+
+        val audioQuality = AudioQualityMetrics(
+            rmsDbfs = rmsMetric?.value,
+            clippingRatio = clippingMetric?.value ?: 0.0,
+            droppedFrames = 0,
+            isSilent = preservedIsSilent,
+            isNoisy = preservedIsNoisy,
+            qualityState = preservedQualityState,
+        )
+
+        val editedTranscript = Transcript(
+            rawText = editedText,
+            words = emptyList(),
+            language = "pt",
+            modelId = detail.session.modelId.orEmpty(),
+            origin = TranscriptOrigin.USER_EDITED,
+        )
+
+        val recalculated = metricsEngine.analyze(
+            AnalysisInput(
+                sessionId = sessionId,
+                durationActiveMs = detail.session.durationActiveMs,
+                speechIntervals = detail.speechIntervals,
+                captureSegments = detail.segments,
+                transcript = editedTranscript,
+                existingFillers = updatedFillers,
+                audioQuality = audioQuality,
+            ),
+        )
+        // Sessões NOISY são persistidas com speechIntervals vazio pelo motor; preservar NOISY
+        // impede que o recálculo degrade a sessão para SILENT.
+        val finalRecalculated = if (preservedIsNoisy) {
+            recalculated.copy(
+                qualityState = QualityState.NOISY,
+                speechMs = 0L,
+            )
+        } else {
+            recalculated
+        }
+        val tip = coach.suggest(report = finalRecalculated, goal = null)
+        sessionRepository.updateTranscriptRevision(
+            sessionId = sessionId,
+            editedText = editedText,
+            fillers = updatedFillers,
+            recalculatedReport = finalRecalculated.copy(tip = tip?.copy(createdAtUtcMs = clock.millis())),
+        )
+    }
+
+    fun togglePlayRange(detail: SessionDetail, window: PlaybackWindow) {
+        val player = audioPlayer ?: return
+        val asset = detail.audioAsset ?: return
+        scope.launch {
+            if (player.isPlaying.value) {
+                player.pause()
+            } else {
+                val handle = AudioHandle(
+                    assetId = asset.id,
+                    path = asset.privateRelativePath,
+                    sampleRate = asset.sampleRate,
+                    channels = asset.channels,
+                    numSamples = asset.numSamples,
+                    encrypted = asset.encrypted,
+                )
+                player.playRange(handle, window.startMs, window.endMs)
+            }
+        }
+    }
+
+    fun stopPlayback() {
+        scope.launch {
+            audioPlayer?.stop()
+        }
+    }
+
+    // ---- Privacidade e Exportação JSON v1 (AC08, AC09) ----
+
+    fun toggleIncludeTranscript(include: Boolean) {
+        _privacyExportState.update {
+            it.copy(
+                includeTranscript = include,
+                exportPreviewJson = null, // invalida prévia anterior quando a flag muda
+                statusMessage = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    suspend fun generateExportPreview(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? =
+        withContext(ioDispatcher) {
+            _privacyExportState.update {
+                it.copy(isGeneratingPreview = true, errorMessage = null, statusMessage = null)
+            }
+            try {
+                val latest = sessionRepository.observeAll().first()
+                    .maxByOrNull { it.createdAtUtcMs }
+                    ?: run {
+                        _privacyExportState.update {
+                            it.copy(
+                                isGeneratingPreview = false,
+                                exportPreviewJson = null,
+                                errorMessage = "Nenhuma sessão disponível para exportar.",
+                            )
+                        }
+                        return@withContext null
+                    }
+                val detail = sessionRepository.observe(latest.id).first() ?: run {
+                    _privacyExportState.update {
+                        it.copy(
+                            isGeneratingPreview = false,
+                            exportPreviewJson = null,
+                            errorMessage = "Não foi possível carregar os dados da sessão.",
+                        )
+                    }
+                    return@withContext null
+                }
+                val json = sessionExporter.exportSummaryJson(detail, includeTranscript = includeTranscript)
+                _privacyExportState.update {
+                    it.copy(
+                        includeTranscript = includeTranscript,
+                        exportPreviewJson = json,
+                        isGeneratingPreview = false,
+                        errorMessage = null,
+                    )
+                }
+                json
+            } catch (t: Throwable) {
+                _privacyExportState.update {
+                    it.copy(
+                        isGeneratingPreview = false,
+                        errorMessage = t.message ?: "Não foi possível gerar a prévia JSON.",
+                    )
+                }
+                null
+            }
+        }
+
+    suspend fun authorizeExport(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? {
+        val current = _privacyExportState.value
+        val json = if (current.includeTranscript == includeTranscript && !current.exportPreviewJson.isNullOrBlank()) {
+            current.exportPreviewJson
+        } else {
+            generateExportPreview(includeTranscript)
+        }
+        if (!json.isNullOrBlank()) {
+            _privacyExportState.update {
+                it.copy(statusMessage = "Resumo JSON pronto para compartilhamento.")
+            }
+        }
+        return json
+    }
+
+    fun deleteSession(sessionId: String) {
+        scope.launch(ioDispatcher) {
+            runCatching { sessionRepository.delete(sessionId) }
+        }
+    }
+
+    fun deleteAllSessions() {
+        scope.launch(ioDispatcher) {
+            _privacyExportState.update { it.copy(isDeletingAll = true, errorMessage = null, statusMessage = null) }
+            try {
+                sessionRepository.deleteAll()
+                _privacyExportState.update {
+                    it.copy(
+                        isDeletingAll = false,
+                        exportPreviewJson = null,
+                        statusMessage = "Todas as sessões locais foram removidas.",
+                    )
+                }
+            } catch (t: Throwable) {
+                _privacyExportState.update {
+                    it.copy(
+                        isDeletingAll = false,
+                        errorMessage = t.message ?: "Não foi possível concluir a exclusão agora.",
+                    )
+                }
+            }
+        }
+    }
+
+    // ---- Preferências e modelos ----
+
+    fun completeOnboarding() {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update { it.copy(onboardingCompleted = true) }
+        }
+    }
+
+    fun updateDuration(durationSec: Int) {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update { it.copy(defaultDurationSec = durationSec) }
+        }
+    }
+
+    fun updateMetronome(bpm: Int, enabled: Boolean, reduceMotion: Boolean) {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update {
+                it.copy(
+                    metronomeBpm = bpm,
+                    metronomeEnabled = enabled,
+                    reduceMotion = reduceMotion,
+                )
+            }
+        }
+    }
+
+    fun toggleReduceMotion(enabled: Boolean) {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update { it.copy(reduceMotion = enabled) }
+        }
+    }
+
+    fun updateRetentionPolicy(policy: RetentionPolicy) {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update { it.copy(retentionPolicy = policy) }
+        }
+    }
+
+    fun toggleSaveTranscriptByDefault(enabled: Boolean) {
+        scope.launch(ioDispatcher) {
+            preferencesRepository.update { it.copy(saveTranscriptByDefault = enabled) }
+        }
+    }
+
+    fun removeModel(modelId: String) {
+        scope.launch(ioDispatcher) {
+            runCatching { modelRepository.removeModel(modelId) }
+        }
+    }
+
+    private fun persistAudioIfAvailable(result: SessionCaptureResult): AudioAsset? {
+        val store = audioStore ?: return null
+        val snapshot = pcmBuffer.snapshot()
+        if (snapshot.totalSamples <= 0L) return null
+
+        val relPath = store.newRelativePath()
+        val written = runCatching {
+            store.write(relPath) { sink ->
+                snapshot.chunks.forEach { chunk ->
+                    sink.append(chunk)
+                }
+            }
+        }.getOrNull() ?: return null
+
+        return AudioAsset(
+            id = idFactory(),
+            privateRelativePath = relPath,
+            codec = "PCM_S16LE",
+            sampleRate = snapshot.sampleRate,
+            channels = 1,
+            numSamples = written.numSamples,
+            encrypted = true,
+            sizeBytes = written.sizeBytes,
+            sha256 = null,
+            status = "READY",
+        )
+    }
+
+    private fun computeRetentionUntilMs(policy: RetentionPolicy, nowUtcMs: Long): Long? {
+        val days = policy.days ?: return null
+        return nowUtcMs + days.toLong() * MILLIS_PER_DAY
+    }
+
+    companion object {
+        const val BACKGROUND_INTERRUPTION_REASON = "Sessão interrompida ao sair do aplicativo"
+        private const val DURATION_TICK_MS = 250L
+        private const val MILLIS_PER_DAY = 86_400_000L
+    }
+}
