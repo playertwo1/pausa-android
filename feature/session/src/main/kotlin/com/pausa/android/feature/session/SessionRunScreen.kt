@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +58,7 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.model.SessionState
 
 /**
@@ -310,7 +310,7 @@ private fun RecordingContent(
     onStop: () -> Unit,
     onRequestDiscard: () -> Unit,
 ) {
-    val formattedTime = formatTimer(uiState.remainingMs)
+    val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
 
     if (isLandscape) {
@@ -542,7 +542,7 @@ private fun PausedContent(
     onStop: () -> Unit,
     onRequestDiscard: () -> Unit,
 ) {
-    val formattedTime = formatTimer(uiState.remainingMs)
+    val formattedTime = formatDurationMsMmSs(uiState.remainingMs)
     val ringSize: Dp = if (isLandscape) 128.dp else 196.dp
     val pulseLabel = if (uiState.metronomeEnabled) {
         "Fala livre · pulso visual ligado"

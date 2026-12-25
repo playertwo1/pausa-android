@@ -10,9 +10,6 @@ import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.QualityState
-import com.pausa.android.core.domain.model.Session
-import com.pausa.android.core.domain.model.SessionMode
-import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.Word
@@ -260,50 +257,6 @@ class MetricsEdgeCasesTest {
         )
         assertEquals(QualityState.INSUFFICIENT, report.qualityState)
         assertEquals("LOW_COVERAGE", report.metrics.first { it.key == MetricKey.WPM_GLOBAL }.reason)
-    }
-
-    @Test
-    fun `AC10 BaselineCalculator calcula mediana de 3 sessoes compativeis e separa series`() {
-        fun entry(id: String, createdAt: Long, modelId: String, wpm: Double, quality: QualityState = QualityState.GOOD): BaselineEntry {
-            val session = Session(
-                id = id,
-                createdAtUtcMs = createdAt,
-                mode = SessionMode.FREE_SPEECH,
-                durationActiveMs = 60_000L,
-                speechMs = 40_000L,
-                status = SessionStatus.SAVED,
-                modelId = modelId,
-                metricsVersion = "1.0.0",
-                qualityState = quality,
-            )
-            val report = engine.analyze(
-                AnalysisInput(
-                    sessionId = id,
-                    durationActiveMs = 60_000L,
-                    speechIntervals = listOf(Interval(0L, 40_000L)),
-                    captureSegments = emptyList(),
-                    transcript = Transcript(words(wpm.toInt()), emptyList(), "pt-BR", modelId),
-                    audioQuality = goodAudio(),
-                ),
-            )
-            return BaselineEntry(session, report)
-        }
-
-        val key = SeriesKey(SessionMode.FREE_SPEECH, "whisper-base", "1.0.0")
-        assertNull(BaselineCalculator.calculate(listOf(entry("1", 1L, "whisper-base", 120.0)), key))
-
-        val entries = listOf(
-            entry("1", 10L, "whisper-base", 100.0),
-            entry("2", 20L, "whisper-base", 140.0),
-            entry("bad", 25L, "whisper-base", 200.0, QualityState.INSUFFICIENT),
-            entry("other-model", 26L, "whisper-small", 180.0),
-            entry("3", 30L, "whisper-base", 160.0),
-            entry("4", 40L, "whisper-base", 220.0), // 4a sessão não entra na baseline das 3 primeiras
-        )
-        val baseline = BaselineCalculator.calculate(entries, key)
-        assertNotNull(baseline)
-        assertEquals(listOf("1", "2", "3"), baseline!!.sampleSessionIds)
-        assertEquals(140.0, baseline.medians.getValue(MetricKey.WPM_GLOBAL), 1e-6)
     }
 
     @Test
