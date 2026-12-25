@@ -39,10 +39,7 @@ import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.domain.model.GoalPreset
-import com.pausa.android.core.domain.model.MetricKey
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.ModelInstallState
-import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.TrainingGoal
@@ -75,7 +72,6 @@ import com.pausa.android.feature.settings.SettingsScreen
 import com.pausa.android.feature.settings.SettingsUiState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -190,7 +186,7 @@ private fun PausaNavHostLoaded(
     val orchestrator = container.sessionOrchestrator
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
-    val sessions by container.sessionRepository.observeAll().collectAsState(initial = emptyList())
+    val sessionSummaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
     val analysisState by orchestrator.analysisState.collectAsState()
     val privacyExportState by orchestrator.privacyExportState.collectAsState()
     val currentTopic by orchestrator.currentTopic.collectAsState()
@@ -207,25 +203,13 @@ private fun PausaNavHostLoaded(
     var selectedHistoryPeriod by remember { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
     var selectedEvolutionSeriesKey by remember { mutableStateOf<String?>(null) }
 
-    // Mapeamento de detalhes para S03 (última sessão), S10 (histórico) e S11 (evolução).
-    var historyItems by remember { mutableStateOf<List<HistoryItemUi>>(emptyList()) }
-    var latestSessionDetail by remember { mutableStateOf<SessionDetail?>(null) }
-
-    LaunchedEffect(sessions) {
-        val loaded = sessions.map { session ->
-            val detail = container.sessionRepository.observe(session.id).first()
-            val wpmMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
-            val pauseMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
-            HistoryItemUi(
-                session = session,
-                wpmGlobal = wpmMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                pauseMedianMs = pauseMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                isAcousticOnly = session.isAcousticOnly || wpmMetric == null || wpmMetric.state == MetricState.UNAVAILABLE,
-            )
-        }
-        historyItems = loaded
-        val latest = sessions.maxByOrNull { it.createdAtUtcMs }
-        latestSessionDetail = latest?.let { container.sessionRepository.observe(it.id).first() }
+    // Mapeamento de resumos para S03 (última sessão), S10 (histórico) e S11 (evolução).
+    val historyItems = remember(sessionSummaries) {
+        sessionSummaries.map { HistoryItemUi.fromSessionSummary(it) }
+    }
+    val lastSession = remember(sessionSummaries) {
+        sessionSummaries.maxByOrNull { it.session.createdAtUtcMs }
+            ?.let { LastSessionSummary.fromSessionSummary(it) }
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -423,7 +407,7 @@ private fun PausaNavHostLoaded(
                         state = TodayUiState(
                             defaultDurationSec = prefs.defaultDurationSec,
                             currentGoal = activeGoal,
-                            lastSession = latestSessionDetail?.let { LastSessionSummary.fromSessionDetail(it) },
+                            lastSession = lastSession,
                             isAcousticOnlyMode = isAcousticOnlyMode,
                             reduceMotion = prefs.reduceMotion,
                         ),
