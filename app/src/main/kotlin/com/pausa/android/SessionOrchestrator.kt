@@ -52,13 +52,25 @@ import java.io.File
 import java.time.Clock
 import java.util.UUID
 
+sealed interface AnalysisPhase {
+    data object Idle : AnalysisPhase
+    data object Running : AnalysisPhase
+    data class Completed(val sessionId: String) : AnalysisPhase
+    data class Failed(
+        val failedStage: ProcessingStage,
+        val errorMessage: String,
+        val isAcousticFallbackFailure: Boolean = false,
+    ) : AnalysisPhase
+}
+
 data class AnalysisUiState(
-    val isRunning: Boolean = false,
+    val phase: AnalysisPhase = AnalysisPhase.Idle,
+    val isRunning: Boolean = phase is AnalysisPhase.Running,
     val progress: Float? = null,
     val activeStage: ProcessingStage = ProcessingStage.AUDIO_CAPTURED,
     val statusMessage: String = ProcessingStage.AUDIO_CAPTURED.label,
-    val lastReportSessionId: String? = null,
-    val errorMessage: String? = null,
+    val lastReportSessionId: String? = (phase as? AnalysisPhase.Completed)?.sessionId,
+    val errorMessage: String? = (phase as? AnalysisPhase.Failed)?.errorMessage,
 )
 
 data class PrivacyExportState(
@@ -129,6 +141,9 @@ class SessionOrchestrator(
     @Volatile
     private var activeTickerJob: Job? = null
 
+    @Volatile
+    private var lastAttemptSessionStatus: SessionStatus = SessionStatus.SAVED
+
     init {
         observeControllerForLifecycle()
     }
@@ -152,7 +167,9 @@ class SessionOrchestrator(
 
                     SessionState.RECOVER_OR_DISCARD -> {
                         stopDurationTicker()
-                        onSessionInterrupted()
+                        if (_analysisState.value.phase !is AnalysisPhase.Failed) {
+                            onSessionInterrupted()
+                        }
                     }
 
                     else -> stopDurationTicker()
@@ -260,6 +277,7 @@ class SessionOrchestrator(
 
     fun stopAndAnalyze() {
         if (activeAnalysisJob?.isActive == true) return
+        lastAttemptSessionStatus = SessionStatus.SAVED
         activeAnalysisJob = scope.launch {
             try {
                 val state = sessionController.snapshot.value.state
@@ -271,25 +289,22 @@ class SessionOrchestrator(
                 onSessionAnalyzed(sessionId)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
-                _analysisState.update {
-                    it.copy(
-                        isRunning = false,
-                        errorMessage = t.message ?: "Não foi possível analisar esta sessão.",
-                    )
-                }
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise local")
-                }
+            } catch (_: Throwable) {
+                markAnalysisFailed(
+                    isAcousticFallback = false,
+                    isPartial = false,
+                )
             }
         }
     }
 
     fun analyzePartialInterrupted() {
         if (activeAnalysisJob?.isActive == true) return
+        lastAttemptSessionStatus = SessionStatus.INTERRUPTED
         activeAnalysisJob = scope.launch {
             try {
                 val pending = sessionController.getPendingCaptureResult() ?: run {
+                    _analysisState.value = AnalysisUiState()
                     sessionController.resetToIdle()
                     return@launch
                 }
@@ -305,34 +320,113 @@ class SessionOrchestrator(
                 onSessionAnalyzed(sessionId)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
-                _analysisState.update {
-                    it.copy(
-                        isRunning = false,
-                        errorMessage = t.message ?: "Não foi possível analisar o trecho.",
-                    )
-                }
-                runCatching {
-                    sessionController.markFailed(t.message ?: "Falha na análise do trecho")
-                }
+            } catch (_: Throwable) {
+                markAnalysisFailed(
+                    isAcousticFallback = false,
+                    isPartial = true,
+                )
             }
         }
     }
 
-    fun switchToAcousticOnlyDuringAnalysis() {
-        activeRecognizer?.cancel()
-        val pending = sessionController.getPendingCaptureResult() ?: return
-        activeAnalysisJob?.cancel()
+    fun retryAnalysis() {
+        if (activeAnalysisJob?.isActive == true) return
         activeAnalysisJob = scope.launch {
             try {
-                val sessionId = analyzeCapture(pending, forceAcousticOnly = true)
+                val pending = sessionController.getPendingCaptureResult() ?: run {
+                    _analysisState.value = AnalysisUiState()
+                    runCatching { sessionController.resetToIdle() }
+                    return@launch
+                }
+                val state = sessionController.snapshot.value.state
+                if (state == SessionState.RECOVER_OR_DISCARD || state == SessionState.FINALIZING) {
+                    sessionController.markAnalyzing()
+                }
+                val sessionId = analyzeCapture(
+                    result = pending,
+                    forceAcousticOnly = false,
+                    sessionStatus = lastAttemptSessionStatus,
+                )
                 if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
                     sessionController.markReview()
                 }
                 onSessionAnalyzed(sessionId)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (_: Throwable) {
+                markAnalysisFailed(
+                    isAcousticFallback = false,
+                    isPartial = lastAttemptSessionStatus == SessionStatus.INTERRUPTED,
+                )
             }
+        }
+    }
+
+    fun switchToAcousticOnlyDuringAnalysis() {
+        activeRecognizer?.cancel()
+        val pending = sessionController.getPendingCaptureResult() ?: run {
+            scope.launch {
+                _analysisState.value = AnalysisUiState()
+                runCatching { sessionController.resetToIdle() }
+            }
+            return
+        }
+        val previousJob = activeAnalysisJob
+        previousJob?.cancel()
+        activeAnalysisJob = scope.launch {
+            try {
+                previousJob?.join()
+                val state = sessionController.snapshot.value.state
+                if (state == SessionState.RECOVER_OR_DISCARD || state == SessionState.FINALIZING) {
+                    sessionController.markAnalyzing()
+                }
+                val sessionId = analyzeCapture(
+                    result = pending,
+                    forceAcousticOnly = true,
+                    sessionStatus = lastAttemptSessionStatus,
+                )
+                if (sessionController.snapshot.value.state == SessionState.ANALYZING) {
+                    sessionController.markReview()
+                }
+                onSessionAnalyzed(sessionId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                markAnalysisFailed(
+                    isAcousticFallback = true,
+                    isPartial = lastAttemptSessionStatus == SessionStatus.INTERRUPTED,
+                )
+            }
+        }
+    }
+
+    private suspend fun markAnalysisFailed(
+        isAcousticFallback: Boolean,
+        isPartial: Boolean,
+    ) {
+        val failedStage = _analysisState.value.activeStage
+        val safeMessage = when {
+            isAcousticFallback ->
+                "Não foi possível concluir a análise acústica local. Tente novamente ou mantenha a sessão incompleta."
+            isPartial ->
+                "Não foi possível analisar o trecho gravado. Você pode tentar novamente ou usar somente métricas acústicas."
+            else ->
+                "O modelo local encontrou uma falha. Você pode tentar novamente ou gerar o relatório apenas com métricas acústicas."
+        }
+        _analysisState.update {
+            it.copy(
+                phase = AnalysisPhase.Failed(
+                    failedStage = failedStage,
+                    errorMessage = safeMessage,
+                    isAcousticFallbackFailure = isAcousticFallback,
+                ),
+                isRunning = false,
+                progress = null,
+                errorMessage = safeMessage,
+            )
+        }
+        runCatching {
+            sessionController.markFailed(safeMessage)
         }
     }
 
@@ -367,13 +461,14 @@ class SessionOrchestrator(
                 else -> runCatching { sessionController.resetToIdle() }
             }
             pcmBuffer.clear()
-            _analysisState.update {
-                it.copy(
-                    isRunning = false,
-                    progress = null,
-                    statusMessage = "Sessão descartada",
-                )
-            }
+            _analysisState.value = AnalysisUiState(
+                phase = AnalysisPhase.Idle,
+                isRunning = false,
+                progress = null,
+                statusMessage = "Sessão descartada",
+                lastReportSessionId = null,
+                errorMessage = null,
+            )
         }
     }
 
@@ -411,13 +506,14 @@ class SessionOrchestrator(
                 else -> runCatching { sessionController.resetToIdle() }
             }
             pcmBuffer.clear()
-            _analysisState.update {
-                it.copy(
-                    isRunning = false,
-                    progress = null,
-                    statusMessage = "Sessão salva como incompleta",
-                )
-            }
+            _analysisState.value = AnalysisUiState(
+                phase = AnalysisPhase.Idle,
+                isRunning = false,
+                progress = null,
+                statusMessage = "Sessão salva como incompleta",
+                lastReportSessionId = null,
+                errorMessage = null,
+            )
         }
     }
 
@@ -468,10 +564,13 @@ class SessionOrchestrator(
         sessionStatus: SessionStatus = SessionStatus.SAVED,
     ): String = withContext(ioDispatcher) {
         _analysisState.value = AnalysisUiState(
+            phase = AnalysisPhase.Running,
             isRunning = true,
             progress = null,
             activeStage = ProcessingStage.AUDIO_CAPTURED,
             statusMessage = ProcessingStage.AUDIO_CAPTURED.label,
+            lastReportSessionId = null,
+            errorMessage = null,
         )
 
         val prefs = preferencesRepository.observe().first()
@@ -612,11 +711,13 @@ class SessionOrchestrator(
 
         pcmBuffer.clear()
         _analysisState.value = AnalysisUiState(
+            phase = AnalysisPhase.Completed(result.sessionId),
             isRunning = false,
             progress = 1f,
             activeStage = ProcessingStage.TRANSCRIBING,
             statusMessage = "Análise concluída",
             lastReportSessionId = result.sessionId,
+            errorMessage = null,
         )
         result.sessionId
     }

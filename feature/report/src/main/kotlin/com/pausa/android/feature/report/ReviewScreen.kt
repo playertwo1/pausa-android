@@ -75,8 +75,10 @@ fun ReviewScreen(
     modifier: Modifier = Modifier,
     isPlaying: Boolean = false,
     playbackPositionMs: Long = 0L,
+    playbackErrorMessage: String? = null,
     initialSelectedFillerId: String? = null,
     onTogglePlayRange: (PlaybackWindow) -> Unit = {},
+    onRetryPlayback: ((PlaybackWindow) -> Unit)? = null,
 ) {
     var localFillers by remember(detail.fillers) { mutableStateOf(detail.fillers) }
     var selectedFillerId by rememberSaveable(detail.session.id, initialSelectedFillerId) {
@@ -212,6 +214,20 @@ fun ReviewScreen(
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                         strokeCap = StrokeCap.Round,
+                    )
+                }
+
+                if (!playbackErrorMessage.isNullOrBlank()) {
+                    PausaStatusBanner(
+                        title = "Não foi possível reproduzir o trecho",
+                        message = playbackErrorMessage,
+                        severity = BannerSeverity.ERROR,
+                    )
+                    PausaSecondaryButton(
+                        text = "Tentar novamente",
+                        onClick = { (onRetryPlayback ?: onTogglePlayRange)(window) },
+                        enabled = hasAudio,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

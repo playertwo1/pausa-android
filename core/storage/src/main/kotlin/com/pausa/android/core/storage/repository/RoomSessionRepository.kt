@@ -7,11 +7,14 @@ import com.pausa.android.core.domain.model.CaptureSegment
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionDetailUiState
+import com.pausa.android.core.domain.model.SessionKeyUnavailableReason
 import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
 import com.pausa.android.core.domain.port.SessionRepository
+import com.pausa.android.core.storage.crypto.KeyUnavailableException
 import com.pausa.android.core.storage.crypto.PayloadCipher
 import com.pausa.android.core.storage.db.AudioAssetEntity
 import com.pausa.android.core.storage.db.CoachTipEntity
@@ -26,10 +29,12 @@ import com.pausa.android.core.storage.db.WordTokenEntity
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import java.time.Clock
 import java.util.UUID
 
@@ -62,6 +67,9 @@ class RoomSessionRepository(
         dao.observeSession(id).flatMapLatest { row ->
             if (row == null || row.status == SessionStatus.PENDING_DELETE) flowOf(null) else observeDetail(row)
         }
+
+    override fun observeDetailState(id: String): Flow<SessionDetailUiState> =
+        observeDetailStateFromDao(dao = dao, codec = codec, id = id)
 
     override suspend fun commit(
         session: Session,
@@ -295,3 +303,89 @@ class RoomSessionRepository(
         val tip: CoachTipEntity?,
     )
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeDetailStateFromDao(
+    dao: PausaDao,
+    codec: SensitiveTextCodec,
+    id: String,
+): Flow<SessionDetailUiState> =
+    dao.observeSession(id).flatMapLatest { row ->
+        if (row == null || row.status == SessionStatus.PENDING_DELETE) {
+            flowOf<SessionDetailUiState>(SessionDetailUiState.NotFound(id))
+        } else {
+            observeDetailFromDao(dao = dao, codec = codec, session = row)
+                .map<SessionDetail, SessionDetailUiState> { SessionDetailUiState.Ready(it) }
+                .catch { throwable ->
+                    val keyError = throwable as? KeyUnavailableException
+                    if (keyError != null) {
+                        emit(
+                            SessionDetailUiState.KeyUnavailable(
+                                sessionId = id,
+                                reason = keyError.reason.toDomainReason(),
+                            ),
+                        )
+                    } else {
+                        throw throwable
+                    }
+                }
+        }
+    }.onStart { emit(SessionDetailUiState.Loading) }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun observeDetailFromDao(
+    dao: PausaDao,
+    codec: SensitiveTextCodec,
+    session: SessionEntity,
+): Flow<SessionDetail> =
+    dao.observeLatestTranscript(session.id).flatMapLatest { transcript ->
+        val transcriptId = transcript?.id
+        val audioFlow = if (session.audioId == null) flowOf(null) else dao.observeAudioAsset(session.audioId)
+        val wordsFlow = if (transcriptId == null) {
+            flowOf(emptyList())
+        } else {
+            dao.observeWords(transcriptId).map { rows -> rows.map { it.toDomain(codec) } }
+        }
+        val fillersFlow = if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
+
+        val head = combine(
+            audioFlow,
+            dao.observeSegments(session.id),
+            wordsFlow,
+        ) { audio, segments, words -> Triple(audio, segments, words) }
+
+        val analysis = combine(
+            dao.observeSpeechIntervals(session.id),
+            dao.observeMetrics(session.id, session.revision),
+            fillersFlow,
+            dao.observeLatestTip(session.id),
+        ) { intervals, metrics, fillers, tip ->
+            DetailAnalysisParts(intervals, metrics, fillers, tip)
+        }
+
+        combine(head, analysis) { (audio, segments, words), a ->
+            SessionDetail(
+                session = session.toDomain(),
+                audioAsset = audio?.toDomain(),
+                segments = segments.map { it.toDomain() },
+                latestTranscript = transcript?.toDomain(codec, words),
+                speechIntervals = a.intervals.map { it.toDomain() },
+                metrics = a.metrics.map { it.toDomain() },
+                fillers = a.fillers.map { it.toDomain() },
+                tip = a.tip?.toDomain(),
+            )
+        }
+    }
+
+private fun KeyUnavailableException.Reason.toDomainReason(): SessionKeyUnavailableReason = when (this) {
+    KeyUnavailableException.Reason.KEY_INVALIDATED -> SessionKeyUnavailableReason.KEY_INVALIDATED
+    KeyUnavailableException.Reason.KEY_UNAVAILABLE -> SessionKeyUnavailableReason.KEY_UNAVAILABLE
+    KeyUnavailableException.Reason.AUTHENTICATION_FAILED -> SessionKeyUnavailableReason.AUTHENTICATION_FAILED
+}
+
+private data class DetailAnalysisParts(
+    val intervals: List<SpeechIntervalEntity>,
+    val metrics: List<MetricEntity>,
+    val fillers: List<FillerEventEntity>,
+    val tip: CoachTipEntity?,
+)

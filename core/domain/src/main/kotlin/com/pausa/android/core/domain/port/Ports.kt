@@ -4,6 +4,7 @@ import com.pausa.android.core.domain.model.AnalysisInput
 import com.pausa.android.core.domain.model.AnalysisReport
 import com.pausa.android.core.domain.model.AudioAsset
 import com.pausa.android.core.domain.model.AudioHandle
+import com.pausa.android.core.domain.model.AudioPlaybackError
 import com.pausa.android.core.domain.model.CaptureSegment
 import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
@@ -12,12 +13,16 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.PcmFrame
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionDetailUiState
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.Transcript
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 interface AudioSource {
     fun frames(): Flow<PcmFrame>
@@ -54,6 +59,16 @@ interface Coach {
 interface SessionRepository {
     fun observeAll(): Flow<List<Session>>
     fun observe(id: String): Flow<SessionDetail?>
+    fun observeDetailState(id: String): Flow<SessionDetailUiState> =
+        observe(id)
+            .map { detail ->
+                if (detail == null) {
+                    SessionDetailUiState.NotFound(id)
+                } else {
+                    SessionDetailUiState.Ready(detail)
+                }
+            }
+            .onStart { emit(SessionDetailUiState.Loading) }
 
     suspend fun commit(
         session: Session,
@@ -89,10 +104,13 @@ interface ModelRepository {
 interface AudioPlayer {
     val isPlaying: StateFlow<Boolean>
     val currentPositionMs: StateFlow<Long>
+    val playbackError: StateFlow<AudioPlaybackError?>
+        get() = MutableStateFlow(null)
 
     suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long)
     suspend fun pause()
     suspend fun stop()
+    fun clearError() {}
 }
 
 interface SessionExporter {

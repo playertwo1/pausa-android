@@ -82,3 +82,41 @@ data class AudioQualityMetrics(
     val qualityState: QualityState,
     val sampleCount: Long = 0L,
 )
+
+/**
+ * Motivo tipado de falha na leitura ou reprodução de áudio local.
+ * Nunca deve transportar conteúdo da gravação ou transcrição.
+ */
+@Serializable
+enum class AudioPlaybackErrorReason {
+    FILE_MISSING,
+    DECRYPTION_FAILED,
+    CORRUPT_OR_EMPTY,
+    OUTPUT_ERROR,
+}
+
+/**
+ * Erro tipado de reprodução de trecho local para exibição na camada de UI.
+ */
+@Serializable
+data class AudioPlaybackError(
+    val reason: AudioPlaybackErrorReason,
+    val message: String,
+)
+
+/**
+ * Resultado tipado do carregamento de bytes PCM descriptografados para reprodução.
+ */
+sealed interface PcmLoadResult {
+    data class Success(val pcmBytes: ByteArray) : PcmLoadResult {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Success) return false
+            return pcmBytes.contentEquals(other.pcmBytes)
+        }
+
+        override fun hashCode(): Int = pcmBytes.contentHashCode()
+    }
+
+    data class Failure(val error: AudioPlaybackError) : PcmLoadResult
+}

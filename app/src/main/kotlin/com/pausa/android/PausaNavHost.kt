@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -29,6 +31,7 @@ import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.SessionDetail
+import com.pausa.android.core.domain.model.SessionDetailUiState
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.history.EvolutionScreen
@@ -43,9 +46,12 @@ import com.pausa.android.feature.onboarding.PreparationScreen
 import com.pausa.android.feature.onboarding.PreparationUiState
 import com.pausa.android.feature.onboarding.TodayScreen
 import com.pausa.android.feature.onboarding.TodayUiState
-import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ProcessingScreen
+import com.pausa.android.feature.report.ReportScreen
 import com.pausa.android.feature.report.ReviewScreen
+import com.pausa.android.feature.report.SessionDetailKeyUnavailableScreen
+import com.pausa.android.feature.report.SessionDetailLoadingScreen
+import com.pausa.android.feature.report.SessionDetailNotFoundScreen
 import com.pausa.android.feature.session.MetronomeScreen
 import com.pausa.android.feature.session.SessionConfigScreen
 import com.pausa.android.feature.session.SessionConfigState
@@ -140,6 +146,7 @@ private fun PausaNavHostLoaded(
     val currentTopic by orchestrator.currentTopic.collectAsState()
     val isPlaying by container.audioPlayer.isPlaying.collectAsState()
     val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
+    val playbackError by container.audioPlayer.playbackError.collectAsState()
 
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
@@ -154,30 +161,42 @@ private fun PausaNavHostLoaded(
     var latestSessionDetail by remember { mutableStateOf<SessionDetail?>(null) }
 
     LaunchedEffect(sessions) {
-        val loaded = sessions.map { session ->
-            val detail = container.sessionRepository.observe(session.id).first()
-            val wpmMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
-            val pauseMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
-            HistoryItemUi(
+        val loadedPairs = sessions.mapNotNull { session ->
+            val state = container.sessionRepository
+                .observeDetailState(session.id)
+                .first { it !is SessionDetailUiState.Loading }
+            val detail = (state as? SessionDetailUiState.Ready)?.detail ?: return@mapNotNull null
+            val wpmMetric = detail.metrics.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
+            val pauseMetric = detail.metrics.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
+            val item = HistoryItemUi(
                 session = session,
                 wpmGlobal = wpmMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
                 pauseMedianMs = pauseMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
                 isAcousticOnly = session.isAcousticOnly || wpmMetric == null || wpmMetric.state == MetricState.UNAVAILABLE,
             )
+            item to detail
         }
-        historyItems = loaded
-        val latest = sessions.maxByOrNull { it.createdAtUtcMs }
-        latestSessionDetail = latest?.let { container.sessionRepository.observe(it.id).first() }
+        historyItems = loadedPairs.map { it.first }
+        latestSessionDetail = loadedPairs.maxByOrNull { it.first.session.createdAtUtcMs }?.second
     }
 
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
-    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId) {
+    LaunchedEffect(controllerSnapshot.state, analysisState.phase, analysisState.lastReportSessionId) {
         val currentRoute = navController.currentBackStackEntry?.destination?.route
-        when (controllerSnapshot.state) {
-            SessionState.PREPARING,
-            SessionState.COUNTDOWN,
-            SessionState.RECORDING,
-            SessionState.USER_PAUSED,
+        val isAnalysisFailed = analysisState.phase is AnalysisPhase.Failed
+        when {
+            isAnalysisFailed || controllerSnapshot.state == SessionState.FAILED -> {
+                if (currentRoute != PausaRoutes.PROCESSING) {
+                    navController.navigate(PausaRoutes.PROCESSING) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            controllerSnapshot.state == SessionState.PREPARING ||
+                controllerSnapshot.state == SessionState.COUNTDOWN ||
+                controllerSnapshot.state == SessionState.RECORDING ||
+                controllerSnapshot.state == SessionState.USER_PAUSED
             -> {
                 if (currentRoute != PausaRoutes.SESSION_RUN) {
                     navController.navigate(PausaRoutes.SESSION_RUN) {
@@ -186,7 +205,7 @@ private fun PausaNavHostLoaded(
                 }
             }
 
-            SessionState.RECOVER_OR_DISCARD -> {
+            controllerSnapshot.state == SessionState.RECOVER_OR_DISCARD -> {
                 if (currentRoute != PausaRoutes.INTERRUPTED) {
                     navController.navigate(PausaRoutes.INTERRUPTED) {
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -195,7 +214,9 @@ private fun PausaNavHostLoaded(
                 }
             }
 
-            SessionState.FINALIZING, SessionState.ANALYZING -> {
+            controllerSnapshot.state == SessionState.FINALIZING ||
+                controllerSnapshot.state == SessionState.ANALYZING
+            -> {
                 if (currentRoute != PausaRoutes.PROCESSING) {
                     navController.navigate(PausaRoutes.PROCESSING) {
                         launchSingleTop = true
@@ -203,7 +224,7 @@ private fun PausaNavHostLoaded(
                 }
             }
 
-            SessionState.REVIEW -> {
+            controllerSnapshot.state == SessionState.REVIEW -> {
                 val reportId = analysisState.lastReportSessionId
                 if (reportId != null &&
                     currentRoute != PausaRoutes.REPORT &&
@@ -213,6 +234,15 @@ private fun PausaNavHostLoaded(
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
                         launchSingleTop = true
                     }
+                }
+            }
+
+            controllerSnapshot.state == SessionState.IDLE &&
+                currentRoute == PausaRoutes.PROCESSING &&
+                analysisState.phase is AnalysisPhase.Idle
+            -> {
+                navController.navigate(PausaRoutes.TODAY) {
+                    popUpTo(PausaRoutes.TODAY) { inclusive = true }
                 }
             }
 
@@ -437,16 +467,21 @@ private fun PausaNavHostLoaded(
 
                 // S07 — Processando / Análise local
                 composable(PausaRoutes.PROCESSING) {
+                    var showCancelDialog by rememberSaveable { mutableStateOf(false) }
                     BackHandler {
-                        orchestrator.discardCurrentSession()
-                        navController.navigate(PausaRoutes.TODAY) {
-                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                        }
+                        showCancelDialog = true
                     }
+                    val failedPhase = analysisState.phase as? AnalysisPhase.Failed
                     ProcessingScreen(
                         progress = analysisState.progress,
                         activeStage = analysisState.activeStage,
                         statusMessage = analysisState.statusMessage,
+                        errorMessage = failedPhase?.errorMessage,
+                        failedStage = failedPhase?.failedStage,
+                        isAcousticFallbackFailure = failedPhase?.isAcousticFallbackFailure == true,
+                        onRetry = { orchestrator.retryAnalysis() },
+                        showCancelDialog = showCancelDialog,
+                        onShowCancelDialogChange = { showCancelDialog = it },
                         onUseAcousticOnly = {
                             orchestrator.switchToAcousticOnlyDuringAnalysis()
                         },
@@ -471,41 +506,59 @@ private fun PausaNavHostLoaded(
                     arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
                 ) { entry ->
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
-                    BackHandler {
+                    val returnToToday = {
                         coroutineScope.launch {
                             orchestrator.finishReview(sessionId)
                             navController.navigate(PausaRoutes.TODAY) {
                                 popUpTo(PausaRoutes.TODAY) { inclusive = true }
                             }
                         }
+                        Unit
                     }
-                    val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
-                    detail?.let { currentDetail ->
-                        ReportScreen(
-                            detail = currentDetail,
-                            onBack = {
-                                coroutineScope.launch {
-                                    orchestrator.finishReview(sessionId)
-                                    navController.navigate(PausaRoutes.TODAY) {
-                                        popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                    BackHandler(onBack = returnToToday)
+                    val detailState by container.sessionRepository
+                        .observeDetailState(sessionId)
+                        .collectAsState(initial = SessionDetailUiState.Loading)
+                    when (val state = detailState) {
+                        SessionDetailUiState.Loading -> {
+                            SessionDetailLoadingScreen()
+                        }
+
+                        is SessionDetailUiState.NotFound -> {
+                            SessionDetailNotFoundScreen(onReturnToToday = returnToToday)
+                        }
+
+                        is SessionDetailUiState.KeyUnavailable -> {
+                            SessionDetailKeyUnavailableScreen(
+                                reason = state.reason,
+                                onReturnToToday = returnToToday,
+                                onDeleteSession = {
+                                    orchestrator.deleteSession(sessionId)
+                                    returnToToday()
+                                },
+                            )
+                        }
+
+                        is SessionDetailUiState.Ready -> {
+                            ReportScreen(
+                                detail = state.detail,
+                                onBack = returnToToday,
+                                onOpenReview = {
+                                    navController.navigate(PausaRoutes.review(sessionId))
+                                },
+                                onSelectFiller = { filler ->
+                                    navController.navigate(PausaRoutes.review(sessionId, filler.id))
+                                },
+                                onRepeatWithGoal = {
+                                    coroutineScope.launch {
+                                        orchestrator.finishReview(sessionId)
+                                        navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                                            popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                                        }
                                     }
-                                }
-                            },
-                            onOpenReview = {
-                                navController.navigate(PausaRoutes.review(sessionId))
-                            },
-                            onSelectFiller = { filler ->
-                                navController.navigate(PausaRoutes.review(sessionId, filler.id))
-                            },
-                            onRepeatWithGoal = {
-                                coroutineScope.launch {
-                                    orchestrator.finishReview(sessionId)
-                                    navController.navigate(PausaRoutes.SESSION_CONFIG) {
-                                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
-                                    }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -523,28 +576,68 @@ private fun PausaNavHostLoaded(
                 ) { entry ->
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
                     val fillerId = entry.arguments?.getString("fillerId")
-                    val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
-                    detail?.let { currentDetail ->
-                        ReviewScreen(
-                            detail = currentDetail,
-                            isPlaying = isPlaying,
-                            playbackPositionMs = playbackPositionMs,
-                            initialSelectedFillerId = fillerId,
-                            onTogglePlayRange = { window ->
-                                orchestrator.togglePlayRange(currentDetail, window)
-                            },
-                            onSaveRevision = { editedText, updatedFillers ->
-                                coroutineScope.launch {
-                                    orchestrator.saveRevision(sessionId, editedText, updatedFillers)
+                    DisposableEffect(sessionId) {
+                        onDispose {
+                            container.audioPlayer.clearError()
+                        }
+                    }
+                    val returnToToday = {
+                        orchestrator.stopPlayback()
+                        navController.navigate(PausaRoutes.TODAY) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                        }
+                    }
+                    val detailState by container.sessionRepository
+                        .observeDetailState(sessionId)
+                        .collectAsState(initial = SessionDetailUiState.Loading)
+                    when (val state = detailState) {
+                        SessionDetailUiState.Loading -> {
+                            SessionDetailLoadingScreen()
+                        }
+
+                        is SessionDetailUiState.NotFound -> {
+                            SessionDetailNotFoundScreen(onReturnToToday = returnToToday)
+                        }
+
+                        is SessionDetailUiState.KeyUnavailable -> {
+                            SessionDetailKeyUnavailableScreen(
+                                reason = state.reason,
+                                onReturnToToday = returnToToday,
+                                onDeleteSession = {
+                                    orchestrator.stopPlayback()
+                                    orchestrator.deleteSession(sessionId)
+                                    returnToToday()
+                                },
+                            )
+                        }
+
+                        is SessionDetailUiState.Ready -> {
+                            val currentDetail = state.detail
+                            ReviewScreen(
+                                detail = currentDetail,
+                                isPlaying = isPlaying,
+                                playbackPositionMs = playbackPositionMs,
+                                playbackErrorMessage = playbackError?.message,
+                                initialSelectedFillerId = fillerId,
+                                onTogglePlayRange = { window ->
+                                    orchestrator.togglePlayRange(currentDetail, window)
+                                },
+                                onRetryPlayback = { window ->
+                                    orchestrator.togglePlayRange(currentDetail, window)
+                                },
+                                onSaveRevision = { editedText, updatedFillers ->
+                                    coroutineScope.launch {
+                                        orchestrator.saveRevision(sessionId, editedText, updatedFillers)
+                                        orchestrator.stopPlayback()
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onBack = {
                                     orchestrator.stopPlayback()
                                     navController.popBackStack()
-                                }
-                            },
-                            onBack = {
-                                orchestrator.stopPlayback()
-                                navController.popBackStack()
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
 

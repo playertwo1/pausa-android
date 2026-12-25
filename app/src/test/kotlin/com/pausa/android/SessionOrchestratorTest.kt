@@ -482,6 +482,192 @@ class SessionOrchestratorTest {
         route = "BUILTIN_MIC",
     )
 
+    @Test
+    fun stopAndAnalyze_failureTransitionsToTypedFailedStateAndRetryRecovers() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tempDir = Files.createTempDirectory("pausa-retry-test").toFile()
+        var shouldFailAsr = true
+        try {
+            val audioStore = EncryptedPcmFileStore(rootDir = tempDir, cipher = TestPassThroughCipher())
+            val installedModel = testInstalledModel()
+            val voiceFrame = sinePcmFrame(durationMs = 1_500, amplitude = 8_000)
+            val harness = createHarness(
+                testScope = this,
+                ioDispatcher = dispatcher,
+                initialPrefs = UserPreferences(
+                    activeModelId = installedModel.id,
+                    saveTranscriptByDefault = true,
+                ),
+                initialManifests = listOf(installedModel),
+                audioStore = audioStore,
+                audioFrames = listOf(voiceFrame),
+                asrOnTranscribe = { modelId, language ->
+                    if (shouldFailAsr) {
+                        error("erro interno simulado com texto sensível que não deve vazar")
+                    }
+                    Transcript(
+                        rawText = "recuperação concluída com sucesso",
+                        words = emptyList(),
+                        language = language,
+                        modelId = modelId,
+                    )
+                },
+            )
+
+            harness.controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+            finishCountdown()
+            harness.pcmBuffer.append(voiceFrame)
+            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+
+            harness.orchestrator.stopAndAnalyze()
+            testScheduler.runCurrent()
+
+            val failedPhase = harness.orchestrator.analysisState.value.phase
+            assertTrue("Deve expor AnalysisPhase.Failed", failedPhase is AnalysisPhase.Failed)
+            val failed = failedPhase as AnalysisPhase.Failed
+            assertFalse(failed.isAcousticFallbackFailure)
+            assertFalse(
+                "Mensagem de erro nunca deve vazar detalhes internos brutos",
+                failed.errorMessage.contains("texto sensível"),
+            )
+            assertFalse(harness.orchestrator.analysisState.value.isRunning)
+
+            shouldFailAsr = false
+            harness.orchestrator.retryAnalysis()
+            testScheduler.runCurrent()
+
+            val completedPhase = harness.orchestrator.analysisState.value.phase
+            assertTrue("Retry deve concluir análise", completedPhase is AnalysisPhase.Completed)
+            assertEquals(SessionState.REVIEW, harness.controller.snapshot.value.state)
+            val savedId = (completedPhase as AnalysisPhase.Completed).sessionId
+            val detail = harness.sessionRepository.observe(savedId).first()
+            assertNotNull(detail)
+            assertEquals("recuperação concluída com sucesso", detail!!.latestTranscript?.rawText)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun switchToAcousticOnlyDuringAnalysis_recoversAfterTranscriptionFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tempDir = Files.createTempDirectory("pausa-acoustic-recover-test").toFile()
+        try {
+            val audioStore = EncryptedPcmFileStore(rootDir = tempDir, cipher = TestPassThroughCipher())
+            val installedModel = testInstalledModel()
+            val voiceFrame = sinePcmFrame(durationMs = 1_500, amplitude = 8_000)
+            val harness = createHarness(
+                testScope = this,
+                ioDispatcher = dispatcher,
+                initialPrefs = UserPreferences(
+                    activeModelId = installedModel.id,
+                    saveTranscriptByDefault = true,
+                ),
+                initialManifests = listOf(installedModel),
+                audioStore = audioStore,
+                audioFrames = listOf(voiceFrame),
+                asrOnTranscribe = { _, _ -> error("falha ASR") },
+            )
+
+            harness.controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+            finishCountdown()
+            harness.pcmBuffer.append(voiceFrame)
+
+            harness.orchestrator.stopAndAnalyze()
+            testScheduler.runCurrent()
+            assertTrue(harness.orchestrator.analysisState.value.phase is AnalysisPhase.Failed)
+
+            harness.orchestrator.switchToAcousticOnlyDuringAnalysis()
+            testScheduler.runCurrent()
+
+            val completedPhase = harness.orchestrator.analysisState.value.phase
+            assertTrue(completedPhase is AnalysisPhase.Completed)
+            assertEquals(SessionState.REVIEW, harness.controller.snapshot.value.state)
+            val detail = harness.sessionRepository.observe((completedPhase as AnalysisPhase.Completed).sessionId).first()
+            assertNotNull(detail)
+            assertTrue(detail!!.session.isAcousticOnly)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun switchToAcousticOnlyDuringAnalysis_catchesThrowableAndMarksAcousticFallbackFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val failingRepo = object : SessionRepository {
+            override fun observeAll(): Flow<List<Session>> = emptyFlow()
+            override fun observe(id: String): Flow<SessionDetail?> = emptyFlow()
+            override suspend fun commit(
+                session: Session,
+                report: AnalysisReport?,
+                transcript: TranscriptRevision?,
+                segments: List<CaptureSegment>,
+                audioAsset: AudioAsset?,
+            ) {
+                error("falha de persistência simulada")
+            }
+
+            override suspend fun updateTranscriptRevision(
+                sessionId: String,
+                editedText: String,
+                fillers: List<FillerEvent>,
+                recalculatedReport: AnalysisReport,
+            ) = Unit
+
+            override suspend fun delete(id: String) = Unit
+            override suspend fun deleteAll() = Unit
+            override suspend fun cleanupPendingDeletes() = Unit
+        }
+        val voiceFrame = sinePcmFrame(durationMs = 1_500, amplitude = 8_000)
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { StaticAudioSource(listOf(voiceFrame)) },
+            countdownSeconds = 1,
+            countdownStepDelayMs = 1L,
+        )
+        val orchestrator = SessionOrchestrator(
+            scope = backgroundScope,
+            sessionController = controller,
+            sessionRepository = failingRepo,
+            preferencesRepository = FakePreferencesRepository(UserPreferences(activeModelId = null)),
+            modelRepository = FakeModelRepository(emptyList()),
+            metricsEngine = DeterministicMetricsEngine(),
+            coach = RuleBasedCoach(),
+            sessionExporter = JsonSessionExporter(),
+            ioDispatcher = dispatcher,
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        finishCountdown()
+        orchestrator.stopAndAnalyze()
+        testScheduler.runCurrent()
+        assertTrue(orchestrator.analysisState.value.phase is AnalysisPhase.Failed)
+
+        orchestrator.switchToAcousticOnlyDuringAnalysis()
+        testScheduler.runCurrent()
+
+        val phase = orchestrator.analysisState.value.phase
+        assertTrue(phase is AnalysisPhase.Failed)
+        assertTrue((phase as AnalysisPhase.Failed).isAcousticFallbackFailure)
+        assertFalse(orchestrator.analysisState.value.isRunning)
+    }
+
+    @Test
+    fun analyzePartialInterrupted_resetsToIdleWhenNoPendingCapture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(
+            testScope = this,
+            ioDispatcher = dispatcher,
+            initialPrefs = UserPreferences(activeModelId = null),
+        )
+
+        harness.orchestrator.analyzePartialInterrupted()
+        advanceUntilIdle()
+
+        assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        assertEquals(AnalysisPhase.Idle, harness.orchestrator.analysisState.value.phase)
+    }
+
     private fun testInstalledModel(): ModelManifest = ModelManifest(
         id = "whisper-tiny-pt",
         version = "1.0.0",

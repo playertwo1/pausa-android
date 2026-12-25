@@ -107,7 +107,7 @@ fun SessionRunScreen(
             else -> {
                 TransitionalContent(
                     uiState = uiState,
-                    onStop = onStop,
+                    onCancel = onCancelCountdown,
                 )
             }
         }
@@ -670,7 +670,7 @@ private fun SessionTimerBlock(
 @Composable
 private fun TransitionalContent(
     uiState: SessionRunUiState,
-    onStop: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -692,7 +692,7 @@ private fun TransitionalContent(
         Spacer(modifier = Modifier.height(PausaSpacing.Lg))
         PausaSecondaryButton(
             text = "Cancelar",
-            onClick = onStop,
+            onClick = onCancel,
             modifier = Modifier.fillMaxWidth(),
         )
     }

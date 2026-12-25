@@ -81,3 +81,26 @@ data class SessionDetail(
     val fillers: List<FillerEvent>,
     val tip: CoachTip?,
 )
+
+/**
+ * Motivo tipado para falha ao descriptografar dados locais protegidos pelo Android Keystore.
+ */
+@Serializable
+enum class SessionKeyUnavailableReason {
+    KEY_INVALIDATED,
+    KEY_UNAVAILABLE,
+    AUTHENTICATION_FAILED,
+}
+
+/**
+ * Estado tipado de carregamento de [SessionDetail] para consumo pela UI em S08, S09 e S10.
+ */
+sealed interface SessionDetailUiState {
+    data object Loading : SessionDetailUiState
+    data class Ready(val detail: SessionDetail) : SessionDetailUiState
+    data class NotFound(val sessionId: String) : SessionDetailUiState
+    data class KeyUnavailable(
+        val sessionId: String,
+        val reason: SessionKeyUnavailableReason,
+    ) : SessionDetailUiState
+}
