@@ -48,44 +48,61 @@ class KeyUnavailableException(
 
 /** Chave AES-GCM não exportável, protegida pelo Android Keystore (produção). */
 class AndroidKeystoreAesGcmCipher internal constructor(
-    private val alias: String,
     private val keyLoader: () -> SecretKey,
 ) : PayloadCipher {
 
     constructor(alias: String = DEFAULT_ALIAS) : this(
-        alias = alias,
-        keyLoader = { loadOrCreateAndroidKeystoreKey(alias) },
+        keyLoader = { loadOrCreateKey(alias) },
     )
 
     @Volatile
     private var cachedKey: SecretKey? = null
 
     override fun encrypt(plaintext: ByteArray): ByteArray =
-        withCachedKey { key -> AesGcmFormat.seal(key, plaintext) }
+        withKey { key -> AesGcmFormat.seal(key, plaintext) }
 
     override fun decrypt(ciphertext: ByteArray): ByteArray =
-        withCachedKey { key -> AesGcmFormat.open(key, ciphertext) }
+        withKey { key -> AesGcmFormat.open(key, ciphertext) }
 
-    private inline fun <T> withCachedKey(block: (SecretKey) -> T): T = try {
-        block(loadOrCreateKey())
-    } catch (e: KeyUnavailableException) {
-        clearCachedKey()
-        throw e
-    }
-
-    private fun loadOrCreateKey(): SecretKey {
-        cachedKey?.let { return it }
-        return synchronized(LOCK) {
-            cachedKey?.let { return@synchronized it }
-            val loaded = AesGcmFormat.mapKeyErrors { keyLoader() }
-            cachedKey = loaded
-            loaded
+    private inline fun <T> withKey(operation: (SecretKey) -> T): T {
+        val key = getOrLoadKey()
+        return try {
+            operation(key)
+        } catch (e: KeyUnavailableException) {
+            when (e.reason) {
+                KeyUnavailableException.Reason.AUTHENTICATION_FAILED -> throw e
+                KeyUnavailableException.Reason.KEY_INVALIDATED -> {
+                    evictIfSame(key)
+                    throw e
+                }
+                KeyUnavailableException.Reason.KEY_UNAVAILABLE -> {
+                    evictIfSame(key)
+                    val reloadedKey = getOrLoadKey()
+                    try {
+                        operation(reloadedKey)
+                    } catch (retryError: KeyUnavailableException) {
+                        if (retryError.reason != KeyUnavailableException.Reason.AUTHENTICATION_FAILED) {
+                            evictIfSame(reloadedKey)
+                        }
+                        throw retryError
+                    }
+                }
+            }
         }
     }
 
-    private fun clearCachedKey() {
+    private fun getOrLoadKey(): SecretKey {
+        cachedKey?.let { return it }
+        return synchronized(LOCK) {
+            cachedKey ?: AesGcmFormat.mapKeyErrors { keyLoader() }.also { cachedKey = it }
+        }
+    }
+
+    private fun evictIfSame(failedKey: SecretKey) {
         synchronized(LOCK) {
-            cachedKey = null
+            if (cachedKey === failedKey) {
+                cachedKey = null
+            }
         }
     }
 
@@ -94,7 +111,7 @@ class AndroidKeystoreAesGcmCipher internal constructor(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private val LOCK = Any()
 
-        private fun loadOrCreateAndroidKeystoreKey(alias: String): SecretKey {
+        private fun loadOrCreateKey(alias: String): SecretKey {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             return (keyStore.getKey(alias, null) as? SecretKey) ?: createKey(alias)
         }
