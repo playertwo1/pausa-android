@@ -1,19 +1,30 @@
-# Registro inicial de decisões
+# Registro de decisões arquiteturais (ADRs)
 
-As cinco propostas abaixo aguardam evidência e revisão em B01. Para aceitar, registrar data, responsável, SHA, alternativas, resultado, impacto e condição de revisão. [Fonte §§3–6 e 13](../SPEC.md).
+Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026** sobre a base `main` em `24c6b3d`. [Fonte normativa: SPEC §§3–6, 12.1 e 13](../SPEC.md).
 
-|ADR|Proposta e alternativa|Evidência para decidir|
-|---|---|---|
-|001 · Arquitetura|Android nativo confirmado. Kotlin, Compose Material 3, StateFlow, Room e DataStore propostos. DI manual ou Hilt, minSdk 26 sugerido|Matriz SDK/AGP/Kotlin/NDK, custo de build e suporte ARM64. Domínio puro e features dependentes de portas|
-|002 · ASR/VAD|whisper.cpp multilíngue e Silero ONNX frente a sherpa-onnx e Vosk small-pt|Licença separada por peso e runtime, G2–7, memória, tamanho e qualidade por condição|
-|003 · Captura|Controlador único com mutex, AudioRecord PCM16 mono 16 kHz ou 48 kHz com resampling. Comparar MIC e UNPROCESSED|G1, rotação, interrupção e rota. UTC só no histórico, amostras para offsets, relógio monotônico para timer|
-|004 · Retenção|Apagar áudio após revisão ou janela explícita de 24 h. Conservação opcional por 7/30/90 dias. Comparar player local e Media3 com arquivo protegido|Aprovação do dono, AC08/09/12, falha de chave, backup e limpeza|
-|005 · Métricas|M01–06 versionadas. Limiar inicial 15 s de fala e 20 palavras para comparação textual. Meta pessoal, faixa ilustrativa 120–160|Fixture §5.2 e holdout. Separar modo, modelo, algoritmo e edição. Recalcular sem sobrescrever original|
+## Ambiente inventariado em 24/12/2026
+
+- **Host:** Windows
+- **JDK:** `17.0.20.1` (Temurin)
+- **Android SDK local:** `platforms/android-36`, `build-tools/35.0.0`, `build-tools/36.0.0`
+- **Gradle local (cache):** `8.14.3`
+- **NDK / CMake:** **não instalados** localmente
+- **Dispositivos físicos (`adb devices`):** **nenhum** conectado (apenas AVDs `promptlens_api36` e `tradutorpj_api36`)
+
+## Índice de ADRs
+
+| ADR | Título | Status | Resumo | Bloqueios / pendências |
+|---|---|---|---|---|
+| [ADR-001](ADR-001-arquitetura.md) | Arquitetura Android nativa, modularização e DI manual | **Aceito condicionalmente** | Kotlin `2.1.x`, AGP `8.9.x`, Compose M3, Navigation Compose, StateFlow/Coroutines, Room, DataStore, DI manual (`AppContainer`), `minSdk 26` / `compileSdk 36` / `targetSdk 36`, multi-módulo com `core:domain` puro | Validar matriz de build em B02; instalar NDK/CMake para nativos; confirmar licença e orçamento de tamanho (≤50 MB sem pesos) |
+| [ADR-002](ADR-002-asr-vad-licencas.md) | Seleção de ASR/VAD local, licenças e política de benchmark | **Bloqueado em hardware** | `whisper.cpp` multilíngue (MIT) + `Silero VAD ONNX` (MIT) como prioritários vs `sherpa-onnx` (Apache-2.0) e `Vosk small-pt`; licença separada para runtime e pesos; sem números inventados | **G2–G7 = `BLOCKED`**: faltam NDK/CMake, aparelhos físicos (S25 Ultra + intermediário 6 GB) e corpus PT-BR consentido |
+| [ADR-003](ADR-003-captura-lifecycle.md) | Pipeline de captura, fila limitada e ciclo de vida | **Proposto** | `SessionController` único com `Mutex`, `AudioRecord` PCM16 mono 16 kHz (fallback 48 kHz + resampler antialias), comparação `MIC` vs `UNPROCESSED`, fila limitada priorizando writer, pausa fecha `CaptureSegment` e reseta VAD, relógio monotônico/amostras/UTC, sem gravação em background no MVP | **G1** pendente de teste em aparelho físico; confirmar duração padrão (180 s) e BPM padrão (45) |
+| [ADR-004](ADR-004-retencao-criptografia.md) | Retenção mínima, criptografia e exclusão coordenada | **Proposto** | Exclusão após revisão/24 h por padrão (opt-in 7/30/90 dias), AES-GCM por chunk com Android Keystore (chave não exportável), `allowBackup=false` e `dataExtractionRules`, `PENDING_DELETE` + varredura na inicialização, player local via streaming descriptografado em memória/chunk | Aprovação do dono para retenção/backup e revisão jurídica/LGPD antes de distribuição pública |
+| [ADR-005](ADR-005-metricas-qualidade.md) | Motor de métricas determinísticas, versionamento e qualidade | **Proposto** | `M01`–`M06` versionadas (`1.0.0`), limiar 15 s fala e 20 palavras, fixture §5.2, valores `null` com motivo (nunca zero), revisões `USER_EDITED` sem sobrescrever original, separação de séries por modo/modelo/versão | **G4/G5** bloqueados sem corpus/ASR físico; confirmar heurística 120–160 WPM e lista inicial de muletas |
 
 ## Contrato entre equipes
 
-B03 fornece frames de 20 ms com dono definido e fila limitada. Priorizar escrita e invalidar métricas afetadas por perdas. Pausa manual fecha segmento e reinicia VAD. B04 fornece intervalos unidos por segmento. B05 retorna texto original, qualidade da âncora e offsets reconciliados, sem inventar tempos de palavras. B06 entrega valor anulável, motivo, cobertura, parâmetros, unidade e versão. B07 salva sessão e revisão em transação. B08 lê a revisão persistida, distingue candidato de confirmação e grava USER_EDITED. B09 compara séries compatíveis.
+B03 fornece frames de 20 ms com dono definido e fila limitada. Priorizar escrita e invalidar métricas afetadas por perdas. Pausa manual fecha segmento e reinicia VAD. B04 fornece intervalos unidos por segmento. B05 retorna texto original, qualidade da âncora e offsets reconciliados, sem inventar tempos de palavras. B06 entrega valor anulável, motivo, cobertura, parâmetros, unidade e versão. B07 salva sessão e revisão em transação. B08 lê a revisão persistida, distingue candidato de confirmação e grava `USER_EDITED`. B09 compara séries compatíveis.
 
 ## Decisões do proprietário
 
-Visibilidade pública confirmada em 23/12/2026. Antes de distribuir, definir licença, canal APK/AAB, orçamento de tamanho (meta sugerida ≤50 MB sem pesos), retenção e backup. Antes de M0 físico, escolher corpus autorizado e aparelho intermediário de 6 GB. Confirmar identidade visual, duração inicial de 180 s e metas piloto. A ausência de nota universal e de captura oculta permanece obrigatória pelos §§1 e 5.
+Visibilidade pública confirmada em 23/12/2026. Antes de distribuir, definir licença, canal APK/AAB, orçamento de tamanho (meta sugerida ≤50 MB sem pesos), retenção e backup. Antes de M0 físico, provisionar NDK/CMake, escolher corpus autorizado e aparelho intermediário de 6 GB. Confirmar identidade visual, duração inicial de 180 s e metas piloto. A ausência de nota universal e de captura oculta permanece obrigatória pelos §§1 e 5 da SPEC.

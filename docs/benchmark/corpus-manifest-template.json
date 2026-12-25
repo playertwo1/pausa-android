@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "manifestVersion": "1.0.0",
+  "status": "TEMPLATE_SYNTHETIC_ONLY",
+  "description": "Template anonimizado do manifesto do corpus PT-BR para benchmark M0 do Pausa (docs/SPEC.md §10.1 e docs/benchmark/README.md). Contem apenas dados sinteticos; nenhum audio real ou dado pessoal deve entrar no Git.",
+  "privacyNotice": {
+    "containsRealAudio": false,
+    "containsPersonalData": false,
+    "corpusStoragePolicy": "Corpus real consentido deve permanecer exclusivamente fora do Git e fora de artefatos de CI. Publicar apenas agregados revisados."
+  },
+  "corpusTargets": {
+    "adultSpeakers": 20,
+    "regionsWhenViable": 5,
+    "sessionsPerSpeaker": 2,
+    "nominalSessionDurationMs": 180000,
+    "totalSessions": 40,
+    "totalMinutes": 120,
+    "conditions": ["silencio", "ruido_moderado"],
+    "speechTypes": ["leitura", "espontanea"],
+    "splitRule": "Separar conjuntos dev e holdout por speakerId antes de qualquer ajuste de parametros. Nunca usar holdout para tuning."
+  },
+  "fieldDefinitions": {
+    "sampleId": "UUID v4 aleatorio sem relacao com identidade civil",
+    "speakerId": "UUID v4 aleatorio anonimizado por falante",
+    "split": "dev | holdout",
+    "consent": {
+      "granted": "boolean obrigatorio (true para amostra elegivel)",
+      "formVersion": "versao do termo de consentimento",
+      "scope": "escopo autorizado (ex.: benchmark_offline_pausa)",
+      "revoked": "boolean",
+      "syntheticPlaceholder": "true apenas neste template"
+    },
+    "condition": {
+      "acoustic": "silencio | ruido_moderado",
+      "speechType": "leitura | espontanea",
+      "regionCode": "sigla regional agregada quando viavel (ex.: SE, S, NE, N, CO) ou unknown",
+      "microphoneClass": "flagship | mid_range | headset | external_usb",
+      "speechRateProfile": "lento | medio | rapido",
+      "sampleRateHz": "taxa de captura real em Hz (ex.: 16000 ou 48000)"
+    },
+    "durationMs": "duracao ativa real em milissegundos",
+    "sha256": "hash SHA-256 hexadecimal minusculo (64 chars) do arquivo PCM/WAV bruto privado",
+    "annotation": {
+      "dualAnnotated": "boolean exigindo dois anotadores independentes",
+      "annotatorAId": "ID sintetico do anotador A",
+      "annotatorBId": "ID sintetico do anotador B",
+      "adjudicationStatus": "pending | adjudicated | rejected",
+      "adjudicatorId": "ID sintetico do adjudicador ou null",
+      "verbatimIncludesHesitations": "boolean",
+      "pausesLabeledMinMs": "limiar de pausa anotada em ms (ex.: 300)",
+      "semanticUsagesSeparated": "boolean indicando separacao entre muleta candidata e uso semantico legitimo",
+      "notes": "observacoes tecnicas sem PII"
+    }
+  },
+  "samples": [
+    {
+      "sampleId": "00000000-0000-4000-8000-000000000001",
+      "speakerId": "00000000-0000-4000-9000-000000000001",
+      "split": "dev",
+      "consent": {
+        "granted": true,
+        "formVersion": "PLACEHOLDER-v0",
+        "scope": "benchmark_offline_pausa_synthetic_template",
+        "revoked": false,
+        "syntheticPlaceholder": true
+      },
+      "condition": {
+        "acoustic": "silencio",
+        "speechType": "leitura",
+        "regionCode": "SE",
+        "microphoneClass": "flagship",
+        "speechRateProfile": "medio",
+        "sampleRateHz": 16000
+      },
+      "durationMs": 180000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "annotation": {
+        "dualAnnotated": true,
+        "annotatorAId": "ann-dev-a1",
+        "annotatorBId": "ann-dev-b1",
+        "adjudicationStatus": "adjudicated",
+        "adjudicatorId": "adj-01",
+        "verbatimIncludesHesitations": true,
+        "pausesLabeledMinMs": 300,
+        "semanticUsagesSeparated": true,
+        "notes": "Exemplo sintetico dev: leitura em silencio. Nao representa audio real."
+      }
+    },
+    {
+      "sampleId": "00000000-0000-4000-8000-000000000002",
+      "speakerId": "00000000-0000-4000-9000-000000000002",
+      "split": "holdout",
+      "consent": {
+        "granted": true,
+        "formVersion": "PLACEHOLDER-v0",
+        "scope": "benchmark_offline_pausa_synthetic_template",
+        "revoked": false,
+        "syntheticPlaceholder": true
+      },
+      "condition": {
+        "acoustic": "ruido_moderado",
+        "speechType": "espontanea",
+        "regionCode": "NE",
+        "microphoneClass": "mid_range",
+        "speechRateProfile": "rapido",
+        "sampleRateHz": 16000
+      },
+      "durationMs": 180000,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "annotation": {
+        "dualAnnotated": true,
+        "annotatorAId": "ann-hold-a1",
+        "annotatorBId": "ann-hold-b1",
+        "adjudicationStatus": "pending",
+        "adjudicatorId": null,
+        "verbatimIncludesHesitations": true,
+        "pausesLabeledMinMs": 300,
+        "semanticUsagesSeparated": true,
+        "notes": "Exemplo sintetico holdout: fala espontanea em ruido moderado. Nunca usar para tuning."
+      }
+    }
+  ],
+  "deterministicControlFixtureRef": {
+    "specSection": "docs/SPEC.md §5.2",
+    "wallDurationMs": 210000,
+    "manualPauseMs": 30000,
+    "activeDurationMs": 180000,
+    "speechDurationMs": 120000,
+    "wordCount": 240,
+    "fillerCandidateCount": 6,
+    "eligiblePausesMs": [500, 1000, 1500],
+    "expectedMetrics": {
+      "wpmGlobal": 80.0,
+      "wpmSpoken": 120.0,
+      "speechRatioPercent": 66.7,
+      "fillerCandidatesPerMinActive": 2.0,
+      "fillerCandidatesPer100Words": 2.5,
+      "pauseMeanMs": 1000.0,
+      "pauseMedianMs": 1000.0
+    }
+  }
+}
