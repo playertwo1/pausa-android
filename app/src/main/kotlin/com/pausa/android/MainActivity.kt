@@ -6,15 +6,20 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.feature.onboarding.MicPermissionState
 
 /**
@@ -45,13 +50,31 @@ class MainActivity : ComponentActivity() {
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> refreshMicPermissionState()
-                    Lifecycle.Event.ON_STOP -> container.sessionOrchestrator.onAppBackgrounded()
+                    Lifecycle.Event.ON_STOP -> {
+                        if (!isChangingConfigurations) {
+                            container.sessionOrchestrator.onAppBackgrounded()
+                        }
+                    }
                     else -> Unit
                 }
             },
         )
 
         setContent {
+            val sessionSnapshot by container.sessionController.snapshot.collectAsState()
+            val keepScreenOn = sessionSnapshot.state == SessionState.COUNTDOWN ||
+                sessionSnapshot.state == SessionState.RECORDING ||
+                sessionSnapshot.state == SessionState.USER_PAUSED
+            DisposableEffect(keepScreenOn) {
+                if (keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
             PausaTheme {
                 PausaNavHost(
                     container = container,

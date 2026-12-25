@@ -17,8 +17,8 @@ A publicação pública foi autorizada em 23/12/2026. Licença de distribuição
 .\gradlew.bat :app:lintStandardDebug
 .\gradlew.bat :app:lintOfflineDebug
 
-# Testes unitários por módulo
-.\gradlew.bat :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest
+# Testes unitários por módulo (inclui :app nos flavors standard e offline)
+.\gradlew.bat :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest
 ```
 
 ## O que está definido

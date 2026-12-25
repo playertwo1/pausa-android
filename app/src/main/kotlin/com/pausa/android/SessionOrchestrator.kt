@@ -31,6 +31,8 @@ import com.pausa.android.core.domain.port.SessionExporter
 import com.pausa.android.core.domain.port.SessionRepository
 import com.pausa.android.core.domain.port.SpeechRecognizer
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
+import com.pausa.android.core.storage.repository.RetentionCalculator
+import com.pausa.android.core.storage.repository.RoomSessionRepository
 import com.pausa.android.feature.report.PlaybackWindow
 import com.pausa.android.feature.report.ProcessingStage
 import kotlinx.coroutines.CancellationException
@@ -97,6 +99,12 @@ class SessionOrchestrator(
     private val clock: Clock = Clock.systemUTC(),
     private val idFactory: () -> String = { UUID.randomUUID().toString() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val deleteAudio: suspend (String) -> Unit = { sessionId ->
+        if (sessionRepository is RoomSessionRepository) {
+            sessionRepository.deleteAudio(sessionId)
+        }
+    },
+    private val awaitStartupMaintenance: suspend () -> Unit = {},
     private val onSessionAnalyzed: (String) -> Unit = {},
     private val onSessionInterrupted: () -> Unit = {},
 ) {
@@ -191,6 +199,14 @@ class SessionOrchestrator(
         goalId: String? = null,
     ) {
         scope.launch {
+            awaitStartupMaintenance()
+            val currentState = sessionController.snapshot.value.state
+            if (currentState != SessionState.IDLE &&
+                currentState != SessionState.SAVED &&
+                currentState != SessionState.DISCARDED
+            ) {
+                return@launch
+            }
             pcmBuffer.clear()
             autoStopTriggeredForSessionId = null
             _analysisState.value = AnalysisUiState()
@@ -280,7 +296,11 @@ class SessionOrchestrator(
                 if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
                     sessionController.markAnalyzing()
                 }
-                val sessionId = analyzeCapture(pending, forceAcousticOnly = false)
+                val sessionId = analyzeCapture(
+                    result = pending,
+                    forceAcousticOnly = false,
+                    sessionStatus = SessionStatus.INTERRUPTED,
+                )
                 sessionController.markReview()
                 onSessionAnalyzed(sessionId)
             } catch (ce: CancellationException) {
@@ -318,16 +338,25 @@ class SessionOrchestrator(
 
     fun discardCurrentSession() {
         activeRecognizer?.cancel()
-        activeAnalysisJob?.cancel()
-        pcmBuffer.clear()
+        val jobToCancel = activeAnalysisJob
+        activeAnalysisJob = null
+        jobToCancel?.cancel()
         scope.launch {
+            jobToCancel?.join()
             val state = sessionController.snapshot.value.state
             when (state) {
+                SessionState.ANALYZING, SessionState.FINALIZING -> {
+                    sessionController.markFailed("Análise cancelada pelo usuário")
+                    sessionController.markDiscarded()
+                    sessionController.resetToIdle()
+                }
                 SessionState.REVIEW, SessionState.RECOVER_OR_DISCARD -> {
                     sessionController.markDiscarded()
                     sessionController.resetToIdle()
                 }
-                SessionState.PREPARING, SessionState.COUNTDOWN -> sessionController.cancelCountdown()
+                SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                    sessionController.cancelCountdown()
+                }
                 SessionState.RECORDING, SessionState.USER_PAUSED -> {
                     sessionController.interrupt("Sessão descartada pelo usuário")
                     if (sessionController.snapshot.value.state == SessionState.RECOVER_OR_DISCARD) {
@@ -336,6 +365,79 @@ class SessionOrchestrator(
                     }
                 }
                 else -> runCatching { sessionController.resetToIdle() }
+            }
+            pcmBuffer.clear()
+            _analysisState.update {
+                it.copy(
+                    isRunning = false,
+                    progress = null,
+                    statusMessage = "Sessão descartada",
+                )
+            }
+        }
+    }
+
+    /**
+     * Cancela a análise em andamento em S07, salva a sessão explicitamente como
+     * [SessionStatus.INTERRUPTED] apenas com métricas acústicas disponíveis (sem
+     * métricas textuais zeradas) e libera o controlador para uma nova sessão.
+     */
+    fun keepIncompleteDuringAnalysis() {
+        activeRecognizer?.cancel()
+        val jobToCancel = activeAnalysisJob
+        activeAnalysisJob = null
+        jobToCancel?.cancel()
+        scope.launch {
+            jobToCancel?.join()
+            val pending = sessionController.getPendingCaptureResult()
+            if (pending != null) {
+                runCatching {
+                    saveIncompleteSession(pending)
+                }
+            }
+            val state = sessionController.snapshot.value.state
+            when (state) {
+                SessionState.ANALYZING, SessionState.FINALIZING -> {
+                    sessionController.markFailed("Análise cancelada pelo usuário")
+                    sessionController.resetToIdle()
+                }
+                SessionState.REVIEW -> {
+                    sessionController.markSaved()
+                    sessionController.resetToIdle()
+                }
+                SessionState.RECOVER_OR_DISCARD -> {
+                    sessionController.resetToIdle()
+                }
+                else -> runCatching { sessionController.resetToIdle() }
+            }
+            pcmBuffer.clear()
+            _analysisState.update {
+                it.copy(
+                    isRunning = false,
+                    progress = null,
+                    statusMessage = "Sessão salva como incompleta",
+                )
+            }
+        }
+    }
+
+    /**
+     * Conclui a revisão ao sair de S08/S09 para Hoje/Histórico/Repetir.
+     * Fecha `REVIEW -> SAVED -> IDLE` e, quando a política é
+     * [RetentionPolicy.DELETE_AFTER_REVIEW], remove o áudio imediatamente (ADR-004, SPEC §9).
+     */
+    suspend fun finishReview(sessionId: String) {
+        val state = sessionController.snapshot.value.state
+        if (state == SessionState.REVIEW) {
+            sessionController.markSaved()
+        }
+        if (sessionController.snapshot.value.state != SessionState.IDLE) {
+            runCatching { sessionController.resetToIdle() }
+        }
+        val prefs = preferencesRepository.observe().first()
+        if (prefs.retentionPolicy == RetentionPolicy.DELETE_AFTER_REVIEW) {
+            withContext(ioDispatcher) {
+                runCatching { deleteAudio(sessionId) }
             }
         }
     }
@@ -363,6 +465,7 @@ class SessionOrchestrator(
     suspend fun analyzeCapture(
         result: SessionCaptureResult,
         forceAcousticOnly: Boolean = false,
+        sessionStatus: SessionStatus = SessionStatus.SAVED,
     ): String = withContext(ioDispatcher) {
         _analysisState.value = AnalysisUiState(
             isRunning = true,
@@ -479,7 +582,7 @@ class SessionOrchestrator(
             tip = tip?.copy(createdAtUtcMs = nowMs),
         )
 
-        val retentionUntilUtcMs = computeRetentionUntilMs(prefs.retentionPolicy, nowMs)
+        val retentionUntilUtcMs = RetentionCalculator.retentionUntilUtcMs(prefs.retentionPolicy, nowMs)
         val session = Session(
             id = result.sessionId,
             createdAtUtcMs = nowMs,
@@ -488,7 +591,7 @@ class SessionOrchestrator(
             goalId = result.goalId,
             durationActiveMs = result.durationActiveMs,
             speechMs = finalReport.speechMs,
-            status = SessionStatus.SAVED,
+            status = sessionStatus,
             language = "pt-BR",
             modelId = usedModelId,
             metricsVersion = finalReport.metricsVersion,
@@ -794,14 +897,57 @@ class SessionOrchestrator(
         )
     }
 
-    private fun computeRetentionUntilMs(policy: RetentionPolicy, nowUtcMs: Long): Long? {
-        val days = policy.days ?: return null
-        return nowUtcMs + days.toLong() * MILLIS_PER_DAY
-    }
+    private suspend fun saveIncompleteSession(result: SessionCaptureResult): String =
+        withContext(ioDispatcher) {
+            val prefs = preferencesRepository.observe().first()
+            val audioAsset = persistAudioIfAvailable(result)
+            val report = metricsEngine.analyze(
+                AnalysisInput(
+                    sessionId = result.sessionId,
+                    durationActiveMs = result.durationActiveMs,
+                    speechIntervals = result.speechIntervals,
+                    captureSegments = result.segments,
+                    transcript = null,
+                    audioQuality = result.audioQuality,
+                ),
+            )
+            val nowMs = clock.millis()
+            val tip = coach.suggest(report = report, goal = null)
+            val finalReport = report.copy(
+                fillers = emptyList(),
+                tip = tip?.copy(createdAtUtcMs = nowMs),
+            )
+            val retentionUntilUtcMs = RetentionCalculator.retentionUntilUtcMs(prefs.retentionPolicy, nowMs)
+            val session = Session(
+                id = result.sessionId,
+                createdAtUtcMs = nowMs,
+                mode = SessionMode.FREE_SPEECH,
+                topic = result.topic,
+                goalId = result.goalId,
+                durationActiveMs = result.durationActiveMs,
+                speechMs = finalReport.speechMs,
+                status = SessionStatus.INTERRUPTED,
+                language = "pt-BR",
+                modelId = null,
+                metricsVersion = finalReport.metricsVersion,
+                qualityState = finalReport.qualityState,
+                audioId = audioAsset?.id,
+                revision = 1,
+                retentionUntilUtcMs = retentionUntilUtcMs,
+                isAcousticOnly = true,
+            )
+            sessionRepository.commit(
+                session = session,
+                report = finalReport,
+                transcript = null,
+                segments = result.segments,
+                audioAsset = audioAsset,
+            )
+            result.sessionId
+        }
 
     companion object {
         const val BACKGROUND_INTERRUPTION_REASON = "Sessão interrompida ao sair do aplicativo"
         private const val DURATION_TICK_MS = 250L
-        private const val MILLIS_PER_DAY = 86_400_000L
     }
 }

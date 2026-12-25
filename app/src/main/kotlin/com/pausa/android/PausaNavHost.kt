@@ -1,5 +1,6 @@
 package com.pausa.android
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -325,6 +326,23 @@ fun PausaNavHost(
 
                 // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
                 composable(PausaRoutes.SESSION_RUN) {
+                    BackHandler {
+                        when (controllerSnapshot.state) {
+                            SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                                orchestrator.cancelCountdown()
+                                navController.popBackStack()
+                            }
+                            SessionState.RECORDING, SessionState.USER_PAUSED -> {
+                                orchestrator.stopAndAnalyze()
+                                navController.navigate(PausaRoutes.PROCESSING) {
+                                    launchSingleTop = true
+                                }
+                            }
+                            else -> {
+                                navController.popBackStack()
+                            }
+                        }
+                    }
                     SessionRunScreen(
                         uiState = SessionRunUiState(
                             state = controllerSnapshot.state,
@@ -372,6 +390,12 @@ fun PausaNavHost(
 
                 // S07 — Processando / Análise local
                 composable(PausaRoutes.PROCESSING) {
+                    BackHandler {
+                        orchestrator.discardCurrentSession()
+                        navController.navigate(PausaRoutes.TODAY) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                        }
+                    }
                     ProcessingScreen(
                         progress = analysisState.progress,
                         activeStage = analysisState.activeStage,
@@ -380,7 +404,7 @@ fun PausaNavHost(
                             orchestrator.switchToAcousticOnlyDuringAnalysis()
                         },
                         onKeepIncomplete = {
-                            orchestrator.resetSessionStateToIdle()
+                            orchestrator.keepIncompleteDuringAnalysis()
                             navController.navigate(PausaRoutes.TODAY) {
                                 popUpTo(PausaRoutes.TODAY) { inclusive = true }
                             }
@@ -400,14 +424,24 @@ fun PausaNavHost(
                     arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
                 ) { entry ->
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
+                    BackHandler {
+                        coroutineScope.launch {
+                            orchestrator.finishReview(sessionId)
+                            navController.navigate(PausaRoutes.TODAY) {
+                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                            }
+                        }
+                    }
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
                     detail?.let { currentDetail ->
                         ReportScreen(
                             detail = currentDetail,
                             onBack = {
-                                orchestrator.resetSessionStateToIdle()
-                                navController.navigate(PausaRoutes.TODAY) {
-                                    popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                                coroutineScope.launch {
+                                    orchestrator.finishReview(sessionId)
+                                    navController.navigate(PausaRoutes.TODAY) {
+                                        popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                                    }
                                 }
                             },
                             onOpenReview = {
@@ -417,9 +451,11 @@ fun PausaNavHost(
                                 navController.navigate(PausaRoutes.review(sessionId, filler.id))
                             },
                             onRepeatWithGoal = {
-                                orchestrator.resetSessionStateToIdle()
-                                navController.navigate(PausaRoutes.SESSION_CONFIG) {
-                                    popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                                coroutineScope.launch {
+                                    orchestrator.finishReview(sessionId)
+                                    navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                                        popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                                    }
                                 }
                             },
                         )
@@ -565,6 +601,12 @@ fun PausaNavHost(
 
                 // S14 — Interrupção técnica
                 composable(PausaRoutes.INTERRUPTED) {
+                    BackHandler {
+                        orchestrator.discardCurrentSession()
+                        navController.navigate(PausaRoutes.TODAY) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                        }
+                    }
                     SessionInterruptedScreen(
                         interruptionReason = controllerSnapshot.interruptionReason,
                         elapsedActiveMs = controllerSnapshot.durationActiveMs,
