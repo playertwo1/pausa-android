@@ -33,3 +33,38 @@ A matriz resolve duas sobreposições do §11. M1 desenha Room, B07 conclui pers
 |1.4 · P14 · S19|Testar Watch 6, desconexão, expiração, bateria e duplicação de comandos. Início confirmado no telefone|
 |1.5 · P15 · S18|Uma decisão por conector após examinar contratos reais. Demonstrar escopo, revogação e independência|
 |2 · P16|Pesquisa não comprometida. Exigir evidência de valor e novo modelo de ameaças antes de câmera|
+
+## Faixas aprovadas em 25/12/2026
+
+Originadas do estudo de [phonicsapp_android](https://github.com/alfredang/phonicsapp_android), do qual se aproveitam ideias de produto, não código. A ordem do §12 da SPEC continua valendo: as faixas da V1.1 em diante não compensam métrica sem validação.
+
+|Unidade e prioridade|Faixa e dependência|Entrega|Critério de saída|
+|---|---|---|---|
+|B11 · MVP · P0|A. Meta de verdade ← B08+B09|Escolher, guardar, avaliar e repetir com a mesma meta, também sem transcrição ([ADR-006](docs/adr/ADR-006-meta-de-treino.md))|Meta persiste após reinício, sessão antiga mantém seu alvo, medida ausente aparece como não avaliada, auditoria aprovada|
+|B12 · V1.1 · P2|B. Exercícios em PT-BR ← M0 validado + B11|Catálogo S15 com texto autoral, foco e duração: leitura, improviso, trava-línguas e mensagens de trabalho|Séries do histórico separadas por tipo de exercício, migração Room testada, autoria registrada por texto|
+|B13 · V1.1 · P2|D. Dica que vira treino ← B11+B12|A dica abre o exercício adequado com um guia curto|Uma ação por sessão, dica sem exercício compatível mantém o comportamento atual|
+|B14 · V1.1 · P2|C. Ouvir, repetir, comparar ← B12|Tentativas 1 e 2 lado a lado e voz de exemplo opcional, só com vozes do aparelho que não exigem rede|Consentimento para manter o áudio da primeira tentativa, exclusão remove as duas, funciona sem voz instalada|
+|B15 · V1.2 · P2|E. Intenção e ênfase ← B14|A mesma frase para afirmar, perguntar, tranquilizar e convencer, com autoavaliação|Nenhuma nota ou detecção de emoção|
+|B16 · piloto · P0|F. Piloto e Play Store, em paralelo ← B10|AAB, `versionCode` automático, checklist da loja e comentário do usuário pela folha de compartilhamento|Assinatura e envio feitos por pessoa, política de privacidade e segurança dos dados revisadas|
+
+Os textos da B12 podem ser escritos antes da validação do motor. O código espera o M0 em aparelho físico.
+
+### Fora destas faixas, e por quê
+
+|Item do projeto de referência|Motivo|
+|---|---|
+|Código e textos|O repositório não declara licença|
+|Fonemas, regras e pares mínimos do inglês|Não correspondem ao português brasileiro|
+|253 áudios em inglês (CC BY-SA)|Idioma errado e crédito genérico, sem autoria por arquivo|
+|Emoção como nota ou detecção|Contraria a SPEC: sem avaliação de emoção|
+|Nota de pronúncia|Dicção não é medida no MVP e não há base validada em PT-BR|
+|Comentários por número de WhatsApp|Expõe dado pessoal; a folha de compartilhamento deixa a escolha com o usuário|
+|Publicação automática a cada push|O projeto exige revisão humana antes de assinar e publicar|
+|Tema claro, cinco abas e backup ligado|Contrariam a identidade AMOLED, a navegação e a privacidade já decididas|
+
+## Quadro
+
+|Unidade|Dono|Revisão base|Estado|Bloqueios|Evidência|Próxima tarefa|
+|---|---|---|---|---|---|---|
+|B11|Agente Claude Code|`df5c53b`|Concluída|Alvos aguardam confirmação do proprietário|Testes unitários, lint e roteiro em emulador API 36 ([matriz](docs/qa/matriz-ac-gates.md))|Confirmar alvos e fazer ensaio em aparelho físico|
+|B12–B16|A definir|—|Planejadas|B12: M0 em aparelho físico|—|Escrever textos autorais da B12|

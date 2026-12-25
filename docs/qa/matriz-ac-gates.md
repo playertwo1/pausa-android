@@ -76,6 +76,27 @@
 - **Commit auditado:** `9f2bc32` (`fix(audit): zerar speechMs/intervalos e WPM_SPOKEN em NOISY, respeitar M03 UNAVAILABLE no card/dialogo`)
 - **Parecer:** **`APROVADO`**
 
+## 3.1 Evidência da B11 (25/12/2026, sobre `df5c53b`)
+
+| Verificação | Tipo | Estado | Evidência |
+|---|---|---|---|
+| Avaliação da meta, treinador, orquestração e textos de tela | `unit` | `PASS` | `GoalEvaluationTest`, `CoachGoalTest`, `SessionOrchestratorTest`, `OnboardingStateTest`, `SessionUiStateTest`, `ReportHelpersTest` |
+| Uma meta ativa, alvo imutável, linha equivalente reaproveitada (inclusive alvo nulo) e exclusão | `integrated` (SQLite via Robolectric) | `PASS` | `RoomGoalRepositoryTest` |
+| Card, diálogo e resultado da meta não se contradizem no arredondamento; revisão de sessão acústica preserva a meta de pausa | `unit` | `PASS` | `ReportHelpersTest`, `SessionOrchestratorTest`, `CoachGoalTest` |
+| Texto digitado ou editado é examinado em busca de muletas; decisões anteriores são mantidas | `unit` | `PASS` | `FillerReconcilerTest`, `saveRevision_detectsFillersInTypedTextInsteadOfReportingZero` |
+| Escolher, trocar, retirar e reativar; uma meta ativa; linha equivalente reaproveitada; reinício e rotação | emulador API 36, roteiro manual | `PASS` | Leitura de `training_goals` após cada passo |
+| Sessão sem fala com meta de pausa | emulador API 36 | `PASS` | Relatório mostra "Não avaliada", `goalId` gravado na sessão |
+| Meta abaixo (695 ms) e dentro (820 ms) do alvo; sessão antiga mantém a meta; "Repetir com esta meta" | emulador API 36 | `PASS` com dado sintético | Valores inseridos no banco do emulador, que estava sem áudio; **não** comprovam a medida de pausas (G2 segue `BLOCKED`) |
+| "Apagar todas as sessões" também apaga as metas | `unit` + emulador API 36 | `PASS` | `deleteAllSessions_alsoRemovesGoals`; `training_goals` com 0 linhas e "Nenhuma meta escolhida" após reinício |
+| Revisar sessão sem transcrição: salvar vazio bloqueado; com 5 palavras, a meta de pausa segue "0,69 s, abaixo" no card e no resultado | emulador API 36 | `PASS` com dado sintético | Intervalos de fala inseridos no banco do emulador |
+| Meta de muletas com texto digitado em sessão acústica: 2 ocorrências listadas e "Acima da meta: 5,0 por minuto (estimativa)" | emulador API 36 | `PASS` com dado sintético | Intervalos de fala inseridos no banco do emulador |
+| Diálogo de meta com fonte em 200%: texto sem corte, rolagem e "Cancelar" visível | emulador API 36 | `PASS` | Inspeção visual |
+| Suíte completa, APKs debug `standard`/`offline` e lint | `unit` + build | `PASS` | 358 execuções de teste sem falha (variantes debug e release); lint com 0 erros |
+
+**Auditoria independente (Claude Opus 5.6 High, 25/12/2026):** duas reprovações corrigidas e **`APROVADO`** na terceira, sem achado bloqueante ou importante. Dos quatro achados menores, o toque duplo em "Salvar revisão" foi corrigido e os limites do alinhamento foram registrados no ADR-006. Classificar só parte das muletas ainda retira o rótulo "(estimativa)", regra anterior à B11. Esses ajustes vieram depois do parecer: foram verificados pela suíte, sem nova auditoria.
+
+Não houve ensaio em aparelho físico nem com TalkBack ligado.
+
 ## 4. Bloqueios explícitos antes de distribuição pública
 
 1. **Hardware físico ausente:** bloqueia `G1`, `G2`, `G3`, `G6`, `G7`, `AC02` completo em hardware e validação final de chamada/microfone de `AC04`.
