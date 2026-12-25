@@ -25,11 +25,14 @@ import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
 import com.pausa.android.core.storage.db.WordTokenEntity
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.util.UUID
@@ -51,21 +54,26 @@ class RoomSessionRepository(
     cipher: PayloadCipher,
     private val clock: Clock = Clock.systemUTC(),
     private val idFactory: () -> String = { UUID.randomUUID().toString() },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SessionRepository {
 
     private val dao: PausaDao = database.dao()
     private val codec = SensitiveTextCodec(cipher)
 
     override fun observeAll(): Flow<List<Session>> =
-        dao.observeSessions().map { rows -> rows.map { it.toDomain() } }
+        dao.observeSessions()
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
 
     override fun observeSummaries(): Flow<List<SessionSummary>> =
-        dao.observeSessionSummaries().map { rows -> rows.map { it.toDomain() } }
+        dao.observeSessionSummaries()
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
 
     override fun observe(id: String): Flow<SessionDetail?> =
         dao.observeSession(id).flatMapLatest { row ->
             if (row == null || row.status == SessionStatus.PENDING_DELETE) flowOf(null) else observeDetail(row)
-        }
+        }.flowOn(ioDispatcher)
 
     override suspend fun commit(
         session: Session,
