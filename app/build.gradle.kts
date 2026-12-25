@@ -21,6 +21,33 @@ android {
         versionName = "0.1.0-alpha.1"
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("PAUSA_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("PAUSA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PAUSA_KEY_ALIAS")
+                keyPassword = System.getenv("PAUSA_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            val ksPath = System.getenv("PAUSA_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     flavorDimensions += "distribution"
 
     productFlavors {
