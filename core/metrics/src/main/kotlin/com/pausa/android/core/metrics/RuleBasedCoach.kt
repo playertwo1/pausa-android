@@ -32,7 +32,7 @@ class RuleBasedCoach : Coach {
                 sessionId = report.sessionId,
                 text = "Não detectamos fala nesta gravação. Confira o microfone e faça um teste curto antes de repetir.",
                 exercise = "Grave 20 segundos em local silencioso, falando no seu volume habitual.",
-                evidence = "{\"qualityState\":\"SILENT\"}",
+                evidence = "{}",
             )
         }
         if (clippingRatio > CLIPPING_WARNING_THRESHOLD) {
@@ -40,7 +40,7 @@ class RuleBasedCoach : Coach {
                 sessionId = report.sessionId,
                 text = "Parte do áudio saturou o microfone (clipping detectado). Afastar um pouco o aparelho ajuda a preservar a medição.",
                 exercise = "Repita um trecho curto mantendo o celular a cerca de um palmo e ouça o nível.",
-                evidence = "{\"metric\":\"CLIPPING_RATIO\",\"value\":$clippingRatio}",
+                evidence = "{}",
             )
         }
         if (report.qualityState == QualityState.INSUFFICIENT) {
@@ -48,7 +48,7 @@ class RuleBasedCoach : Coach {
                 sessionId = report.sessionId,
                 text = "A amostra ficou curta para comparar ritmo e muletas com segurança.",
                 exercise = "Faça uma nova tentativa com pelo menos 30 segundos contínuos de fala.",
-                evidence = "{\"qualityState\":\"INSUFFICIENT\",\"speechMs\":${report.speechMs}}",
+                evidence = "{}",
             )
         }
         if (report.qualityState == QualityState.DEGRADED || report.qualityState == QualityState.NOISY) {
@@ -56,7 +56,7 @@ class RuleBasedCoach : Coach {
                 sessionId = report.sessionId,
                 text = "A qualidade do áudio desta sessão oscilou. Ouça um trecho antes de se basear nas estimativas.",
                 exercise = "Repita o ensaio em ambiente mais calmo ou com o microfone mais próximo.",
-                evidence = "{\"qualityState\":\"${report.qualityState}\"}",
+                evidence = "{}",
             )
         }
 
@@ -114,11 +114,13 @@ class RuleBasedCoach : Coach {
                 }
                 val startRef = timed.minOfOrNull { it.startMs!! }
                 val endRef = timed.maxOfOrNull { it.endMs ?: it.startMs!! }
+                val referencedFillers = if (timed.isNotEmpty()) timed else topGroup.value
+                val fillerIdsJson = referencedFillers.joinToString(",") { "\"${escapeJson(it.id)}\"" }
                 return tip(
                     sessionId = report.sessionId,
                     text = "${locationText}o termo \"$label\" apareceu $count vezes como candidato. Escute o trecho e experimente uma pausa breve antes de retomar.",
                     exercise = "Repita o trecho substituindo \"$label\" por uma pausa silenciosa de um segundo.",
-                    evidence = "{\"label\":\"$label\",\"count\":$count,\"startMs\":${startRef ?: "null"},\"endMs\":${endRef ?: "null"}}",
+                    evidence = "{\"fillerIds\":[$fillerIdsJson],\"label\":\"${escapeJson(label)}\",\"count\":$count,\"startMs\":${startRef ?: "null"},\"endMs\":${endRef ?: "null"}}",
                 )
             }
         }
@@ -172,6 +174,9 @@ class RuleBasedCoach : Coach {
         val seconds = totalSeconds % 60L
         return "%02d:%02d".format(minutes, seconds)
     }
+
+    private fun escapeJson(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     companion object {
         const val RULE_VERSION = "1.0.0"

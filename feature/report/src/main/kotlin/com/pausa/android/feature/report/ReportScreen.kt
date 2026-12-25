@@ -124,6 +124,11 @@ fun ReportScreen(
     )
 
     val qualityBadge = detail.session.qualityState.toBadgeUi()
+    val hasUnvalidatedVadEstimate = remember(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount) {
+        listOf(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount).any {
+            it?.state == MetricState.ESTIMATED && it.reason == "VAD_NOT_VALIDATED"
+        }
+    }
     var activeMetricInfo by remember { mutableStateOf<MetricInfoDetail?>(null) }
 
     Column(
@@ -181,6 +186,15 @@ fun ReportScreen(
                 title = qualityBadge.label,
                 message = qualityBadge.description,
                 severity = qualityBadge.severity,
+            )
+        }
+
+        // Aviso discreto em âmbar quando M03/M04 usam estimativa de VAD ainda não validado (G2)
+        if (hasUnvalidatedVadEstimate) {
+            PausaStatusBanner(
+                title = "Estimativa aproximada de fala e pausas",
+                message = "A medida de tempo de fala e pausas é aproximada enquanto a validação do detector de fala (G2) não estiver concluída no aparelho.",
+                severity = BannerSeverity.WARNING,
             )
         }
 

@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,15 @@ fun PrivacyScreen(
 ) {
     // 0 = fechado, 1 = primeira confirmação, 2 = confirmação final definitiva
     var deleteConfirmationStep by remember { mutableIntStateOf(0) }
+    var previewedIncludeTranscript by remember(state.exportPreviewJson) {
+        mutableStateOf(state.includeTranscript)
+    }
+    var previewInvalidated by remember(state.exportPreviewJson) {
+        mutableStateOf(false)
+    }
+    val effectivePreviewJson = state.exportPreviewJson?.takeUnless {
+        previewInvalidated || state.includeTranscript != previewedIncludeTranscript
+    }
 
     Column(
         modifier = modifier
@@ -154,10 +164,15 @@ fun PrivacyScreen(
         // Seção: Exportar resumo (JSON v1) — AC09
         ExportSection(
             includeTranscript = state.includeTranscript,
-            exportPreviewJson = state.exportPreviewJson,
+            exportPreviewJson = effectivePreviewJson,
             isGeneratingPreview = state.isGeneratingPreview,
-            onToggleIncludeTranscript = onToggleIncludeTranscript,
-            onGenerateExportPreview = { onGenerateExportPreview(state.includeTranscript) },
+            onToggleIncludeTranscript = { checked ->
+                previewInvalidated = true
+                onToggleIncludeTranscript(checked)
+            },
+            onGenerateExportPreview = {
+                onGenerateExportPreview(state.includeTranscript)
+            },
             onAuthorizeExport = { onAuthorizeExport(state.includeTranscript) },
         )
 
@@ -478,6 +493,7 @@ private fun ExportSection(
             PausaPrimaryButton(
                 text = "Autorizar e exportar",
                 onClick = onAuthorizeExport,
+                enabled = !exportPreviewJson.isNullOrBlank(),
                 icon = Icons.Outlined.Download,
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -1,8 +1,10 @@
 package com.pausa.android.feature.report
 
+import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.MetricState
@@ -147,6 +149,72 @@ class ReportHelpersTest {
         assertEquals("1,2 s", formatSecondsPtBr(1_200L))
         assertEquals("66,7%", formatPercentPtBr(66.7))
     }
+
+    @Test
+    fun unavailableReasonToPtBr_mapsAllDeterministicEngineCodesAndNeverLeaksRawCode() {
+        val fallback = "Métrica indisponível"
+        assertEquals(
+            "Não detectamos fala nesta gravação",
+            unavailableReasonToPtBr("NO_SPEECH_DETECTED", fallback),
+        )
+        assertEquals(
+            "Sem pausas elegíveis (≥ 300 ms) entre trechos de fala",
+            unavailableReasonToPtBr("NO_ELIGIBLE_PAUSES", fallback),
+        )
+        assertEquals(
+            "Transcrição não retornou palavras apesar da fala detectada",
+            unavailableReasonToPtBr("ASR_EMPTY_WITH_SPEECH", fallback),
+        )
+        assertEquals(
+            "Sessão sem transcrição (modo acústico)",
+            unavailableReasonToPtBr("NO_TRANSCRIPT", fallback),
+        )
+        assertEquals(
+            "Estimativa acústica (detector de fala ainda não validado no aparelho)",
+            unavailableReasonToPtBr("VAD_NOT_VALIDATED", fallback),
+        )
+        assertEquals(
+            "Ambiente muito ruidoso — pausas e fala indisponíveis",
+            unavailableReasonToPtBr("NOISY_ENVIRONMENT", fallback),
+        )
+        assertEquals(
+            "Sem amostras de áudio disponíveis",
+            unavailableReasonToPtBr("NO_AUDIO_SAMPLES", fallback),
+        )
+        assertEquals(
+            fallback,
+            unavailableReasonToPtBr("SOME_UNKNOWN_INTERNAL_CODE", fallback),
+        )
+    }
+
+    @Test
+    fun resolveCoachTipAnchor_returnsNullWhenEvidenceRefsEmptyOrUnmatched() {
+        val fillers = listOf(
+            FillerEvent("f1", "s1", "t1", 1, 1, 10_000L, 10_500L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+            FillerEvent("f2", "s1", "t1", 4, 4, 20_000L, 20_800L, "tipo", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+        )
+        val emptyTip = sampleTip(evidenceRefsJson = "[]")
+        assertNull(resolveCoachTipAnchor(emptyTip, fillers))
+
+        val blankTip = sampleTip(evidenceRefsJson = "")
+        assertNull(resolveCoachTipAnchor(blankTip, fillers))
+
+        val unmatchedTip = sampleTip(evidenceRefsJson = "[\"clipping-0\"]")
+        assertNull(resolveCoachTipAnchor(unmatchedTip, fillers))
+
+        val matchedTip = sampleTip(evidenceRefsJson = "[\"f2\"]")
+        assertEquals(Interval(20_000L, 20_800L), resolveCoachTipAnchor(matchedTip, fillers))
+    }
+
+    private fun sampleTip(evidenceRefsJson: String) = CoachTip(
+        id = "tip-test",
+        sessionId = "s1",
+        ruleVersion = "1.0.0",
+        text = "Dica de teste",
+        exercise = "Exercício de teste",
+        evidenceRefsJson = evidenceRefsJson,
+        createdAtUtcMs = 1_766_500_000_000L,
+    )
 
     private fun sampleSession(isAcousticOnly: Boolean) = Session(
         id = "s-test",

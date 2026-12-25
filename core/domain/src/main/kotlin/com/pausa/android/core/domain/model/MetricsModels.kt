@@ -111,6 +111,8 @@ data class AnalysisInput(
     val audioQuality: AudioQualityMetrics,
     val pauseThresholdMs: Long = 300L,
     val algorithmVersion: String = "1.0.0",
+    val vadDetectorId: String = "energy_fallback_v1",
+    val vadGateApproved: Boolean = false,
 )
 
 @Serializable

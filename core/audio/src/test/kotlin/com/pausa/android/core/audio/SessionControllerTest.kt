@@ -163,4 +163,239 @@ class SessionControllerTest {
         controller.resetToIdle()
         assertEquals(SessionState.IDLE, controller.snapshot.value.state)
     }
+
+    private class ScriptedAudioSource(
+        private val blocks: List<Pair<Long, Short>>,
+        private val rate: Int = 16_000,
+    ) : AudioSource {
+        var stopped: Boolean = false
+
+        override fun frames(): Flow<PcmFrame> = flow {
+            val frameSize = 320 // 20 ms @ 16 kHz
+            var startSample = 0L
+            for ((durationMs, amplitude) in blocks) {
+                val frameCount = (durationMs / 20L).toInt()
+                repeat(frameCount) {
+                    emit(
+                        PcmFrame(
+                            startSample = startSample,
+                            samples = ShortArray(frameSize) { amplitude },
+                            rate = rate,
+                        ),
+                    )
+                    startSample += frameSize
+                }
+            }
+            awaitCancellation()
+        }
+
+        override suspend fun stop() {
+            stopped = true
+        }
+    }
+
+    @Test
+    fun `pausa manual cenario A 10s fala pausa 5s fala resulta em aproximadamente 15000ms`() = runTest {
+        var fakeNowMs = 0L
+        var segment = 0
+        val sources = listOf(
+            ScriptedAudioSource(listOf(10_000L to 4000.toShort())),
+            ScriptedAudioSource(listOf(5_000L to 4000.toShort())),
+        )
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { sources[segment++] },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+        )
+
+        controller.startCountdown(durationLimitSec = 180, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(100L)
+        runCurrent()
+
+        fakeNowMs += 10_000L
+        controller.pauseManual()
+        fakeNowMs += 30_000L
+
+        controller.resume()
+        runCurrent()
+        fakeNowMs += 5_000L
+
+        val result = controller.stopAndFinalize()
+        val totalSpeechMs = result.speechIntervals.sumOf { it.durationMs }
+        assertTrue(
+            "Esperado ~15000ms de fala, obtido ${totalSpeechMs}ms (intervalos=${result.speechIntervals})",
+            totalSpeechMs in 14_900L..15_100L,
+        )
+        assertTrue(sources.all { it.stopped })
+    }
+
+    @Test
+    fun `pausa manual cenario B 9s fala 1s silencio pausa 1s silencio 4s fala resulta em aproximadamente 13000ms`() = runTest {
+        var fakeNowMs = 0L
+        var segment = 0
+        val sources = listOf(
+            ScriptedAudioSource(listOf(9_000L to 4000.toShort(), 1_000L to 0.toShort())),
+            ScriptedAudioSource(listOf(1_000L to 0.toShort(), 4_000L to 4000.toShort())),
+        )
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { sources[segment++] },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+        )
+
+        controller.startCountdown(durationLimitSec = 180, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(100L)
+        runCurrent()
+
+        fakeNowMs += 10_000L
+        controller.pauseManual()
+        fakeNowMs += 15_000L
+
+        controller.resume()
+        runCurrent()
+        fakeNowMs += 5_000L
+
+        val result = controller.stopAndFinalize()
+        val totalSpeechMs = result.speechIntervals.sumOf { it.durationMs }
+        assertTrue(
+            "Esperado ~13000ms de fala, obtido ${totalSpeechMs}ms (intervalos=${result.speechIntervals})",
+            totalSpeechMs in 12_900L..13_100L,
+        )
+        assertTrue(
+            "Intervalos não podem se sobrepor: ${result.speechIntervals}",
+            result.speechIntervals.zipWithNext().all { (a, b) -> b.startMs >= a.endMs },
+        )
+    }
+
+    @Test
+    fun `pausa manual cenario C 3s fala 7s silencio pausa 5s silencio 3s fala sem sobreposicao nem pausa falsa`() = runTest {
+        var fakeNowMs = 0L
+        var segment = 0
+        val sources = listOf(
+            ScriptedAudioSource(listOf(3_000L to 4000.toShort(), 7_000L to 0.toShort())),
+            ScriptedAudioSource(listOf(5_000L to 0.toShort(), 3_000L to 4000.toShort())),
+        )
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { sources[segment++] },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+        )
+
+        controller.startCountdown(durationLimitSec = 180, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(100L)
+        runCurrent()
+
+        fakeNowMs += 10_000L
+        controller.pauseManual()
+        fakeNowMs += 20_000L
+
+        controller.resume()
+        runCurrent()
+        fakeNowMs += 8_000L
+
+        val result = controller.stopAndFinalize()
+        assertEquals("Devem existir exatamente 2 intervalos de fala", 2, result.speechIntervals.size)
+        val first = result.speechIntervals[0]
+        val second = result.speechIntervals[1]
+        assertTrue("Primeiro intervalo ~[0, 3000]: $first", first.startMs in 0L..100L && first.endMs in 2_900L..3_100L)
+        assertTrue("Segundo intervalo ~[15000, 18000]: $second", second.startMs in 14_900L..15_100L && second.endMs in 17_900L..18_100L)
+        assertTrue("Sem sobreposição", second.startMs >= first.endMs)
+    }
+
+    @Test
+    fun `interrupt durante COUNTDOWN volta para IDLE e retorna null AC04`() = runTest {
+        var sourceCreated = false
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = {
+                sourceCreated = true
+                FakeAudioSource()
+            },
+            countdownStepDelayMs = 500L,
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        assertEquals(SessionState.COUNTDOWN, controller.snapshot.value.state)
+
+        val partial = controller.interrupt("chamada_no_countdown")
+        assertEquals(null, partial)
+        assertEquals(SessionState.IDLE, controller.snapshot.value.state)
+        assertEquals(null, controller.getPendingCaptureResult())
+
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(SessionState.IDLE, controller.snapshot.value.state)
+        assertTrue("Microfone não deve ser aberto após interrupção no countdown", !sourceCreated)
+    }
+
+    @Test
+    fun `interrupt durante RECORDING devolve SessionCaptureResult parcial com speechIntervals preservados AC04`() = runTest {
+        var fakeNowMs = 0L
+        val source = ScriptedAudioSource(listOf(2_000L to 4000.toShort()))
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { source },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+            sessionIdGenerator = { "session-s14" },
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(100L)
+        runCurrent()
+        assertEquals(SessionState.RECORDING, controller.snapshot.value.state)
+
+        fakeNowMs += 2_000L
+        val partial = controller.interrupt("perda_foco_audio")
+
+        assertEquals(SessionState.RECOVER_OR_DISCARD, controller.snapshot.value.state)
+        assertTrue(source.stopped)
+        assertTrue("Resultado parcial deve ser retornado", partial != null)
+        assertEquals("session-s14", partial?.sessionId)
+        assertEquals(partial, controller.getPendingCaptureResult())
+        assertTrue(
+            "Intervalos de fala devem ser preservados para S14: ${partial?.speechIntervals}",
+            (partial?.speechIntervals?.sumOf { it.durationMs } ?: 0L) >= 1_900L,
+        )
+    }
+
+    @Test
+    fun `ciclo completo stopAndFinalize ate markSaved permite iniciar nova sessao`() = runTest {
+        var fakeNowMs = 0L
+        var sessionCounter = 0
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { FakeAudioSource() },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+            sessionIdGenerator = { "session-${++sessionCounter}" },
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(100L)
+        runCurrent()
+        assertEquals(SessionState.RECORDING, controller.snapshot.value.state)
+
+        fakeNowMs += 1_000L
+        controller.stopAndFinalize()
+        assertEquals(SessionState.FINALIZING, controller.snapshot.value.state)
+
+        controller.markAnalyzing()
+        assertEquals(SessionState.ANALYZING, controller.snapshot.value.state)
+
+        controller.markReview()
+        assertEquals(SessionState.REVIEW, controller.snapshot.value.state)
+
+        controller.markSaved()
+        assertEquals(SessionState.SAVED, controller.snapshot.value.state)
+
+        // Deve permitir iniciar nova sessão diretamente após SAVED
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        assertEquals(SessionState.COUNTDOWN, controller.snapshot.value.state)
+        assertEquals("session-2", controller.snapshot.value.sessionId)
+        assertEquals(null, controller.getPendingCaptureResult())
+    }
 }

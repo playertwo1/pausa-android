@@ -123,6 +123,7 @@ class MetricsEdgeCasesTest {
                 captureSegments = emptyList(),
                 transcript = null,
                 audioQuality = goodAudio(),
+                vadGateApproved = true,
             ),
         )
         val byKey = report.metrics.associateBy { it.key }
@@ -320,5 +321,118 @@ class MetricsEdgeCasesTest {
         val acousticTip = coach.suggest(acousticReport, null)
         assertNotNull(acousticTip)
         assertTrue(acousticTip!!.text.contains("Ouça a gravação"))
+    }
+
+    @Test
+    fun `ruido constante retorna NOISY e M03 M04 UNAVAILABLE com NOISY_ENVIRONMENT`() {
+        val report = engine.analyze(
+            AnalysisInput(
+                sessionId = "s-noisy",
+                durationActiveMs = 60_000L,
+                speechIntervals = listOf(Interval(0L, 60_000L)),
+                captureSegments = emptyList(),
+                transcript = null,
+                audioQuality = goodAudio().copy(isNoisy = true, qualityState = QualityState.NOISY),
+                vadGateApproved = true,
+            ),
+        )
+        assertEquals(QualityState.NOISY, report.qualityState)
+        val byKey = report.metrics.associateBy { it.key }
+        listOf(
+            MetricKey.SPEECH_RATIO,
+            MetricKey.PAUSE_COUNT,
+            MetricKey.PAUSE_MEDIAN_MS,
+            MetricKey.PAUSE_MEAN_MS,
+            MetricKey.PAUSE_P90_MS,
+        ).forEach { key ->
+            assertEquals(MetricState.UNAVAILABLE, byKey.getValue(key).state)
+            assertNull(byKey.getValue(key).value)
+            assertEquals("NOISY_ENVIRONMENT", byKey.getValue(key).reason)
+        }
+    }
+
+    @Test
+    fun `vadGateApproved false marca M03 e M04 como ESTIMATED com VAD_NOT_VALIDATED`() {
+        val report = engine.analyze(
+            AnalysisInput(
+                sessionId = "s-vad-unvalidated",
+                durationActiveMs = 60_000L,
+                speechIntervals = listOf(
+                    Interval(0L, 20_000L),
+                    Interval(21_000L, 45_000L),
+                ),
+                captureSegments = emptyList(),
+                transcript = Transcript(words(60), emptyList(), "pt-BR", "m1"),
+                audioQuality = goodAudio(),
+                // vadGateApproved usa padrao false
+            ),
+        )
+        val byKey = report.metrics.associateBy { it.key }
+        listOf(
+            MetricKey.SPEECH_RATIO,
+            MetricKey.PAUSE_COUNT,
+            MetricKey.PAUSE_MEDIAN_MS,
+            MetricKey.PAUSE_MEAN_MS,
+            MetricKey.PAUSE_P90_MS,
+        ).forEach { key ->
+            val metric = byKey.getValue(key)
+            assertEquals(MetricState.ESTIMATED, metric.state)
+            assertEquals("VAD_NOT_VALIDATED", metric.reason)
+            assertTrue(metric.paramsJson.contains("\"vadDetectorId\":\"energy_fallback_v1\""))
+            assertTrue(metric.paramsJson.contains("\"vadGateApproved\":false"))
+        }
+    }
+
+    @Test
+    fun `zero amostras retorna CLIPPING_RATIO UNAVAILABLE com value null`() {
+        val report = engine.analyze(
+            AnalysisInput(
+                sessionId = "s-no-samples",
+                durationActiveMs = 30_000L,
+                speechIntervals = listOf(Interval(0L, 20_000L)),
+                captureSegments = emptyList(),
+                transcript = null,
+                audioQuality = goodAudio().copy(rmsDbfs = null, sampleCount = 0L, clippingRatio = 0.0),
+            ),
+        )
+        val clipping = report.metrics.first { it.key == MetricKey.CLIPPING_RATIO }
+        assertEquals(MetricState.UNAVAILABLE, clipping.state)
+        assertNull(clipping.value)
+        assertEquals("NO_AUDIO_SAMPLES", clipping.reason)
+    }
+
+    @Test
+    fun `RuleBasedCoach grava fillerIds reais e usa evidence vazia em qualidade`() = runTest {
+        val noisyReport = engine.analyze(
+            AnalysisInput(
+                sessionId = "c-noisy",
+                durationActiveMs = 30_000L,
+                speechIntervals = listOf(Interval(0L, 20_000L)),
+                captureSegments = emptyList(),
+                transcript = null,
+                audioQuality = goodAudio().copy(isNoisy = true, qualityState = QualityState.NOISY),
+            ),
+        )
+        assertEquals("{}", coach.suggest(noisyReport, null)!!.evidenceRefsJson)
+
+        val fillers = listOf(
+            FillerEvent("f-10", "c-fillers", "t1", 0, 1, 1_000L, 1_200L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+            FillerEvent("f-11", "c-fillers", "t1", 5, 6, 5_000L, 5_200L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+            FillerEvent("f-12", "c-fillers", "t1", 10, 11, 10_000L, 10_200L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+        )
+        val fillerReport = engine.analyze(
+            AnalysisInput(
+                sessionId = "c-fillers",
+                durationActiveMs = 60_000L,
+                speechIntervals = listOf(Interval(0L, 40_000L)),
+                captureSegments = emptyList(),
+                transcript = Transcript(words(140), emptyList(), "pt-BR", "m1"),
+                existingFillers = fillers,
+                audioQuality = goodAudio(),
+                vadGateApproved = true,
+            ),
+        )
+        val fillerTip = coach.suggest(fillerReport, null)!!
+        assertTrue(fillerTip.evidenceRefsJson.contains("\"fillerIds\":[\"f-10\",\"f-11\",\"f-12\"]"))
     }
 }

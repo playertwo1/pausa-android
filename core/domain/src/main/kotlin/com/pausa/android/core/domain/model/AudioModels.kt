@@ -80,4 +80,5 @@ data class AudioQualityMetrics(
     val isSilent: Boolean,
     val isNoisy: Boolean,
     val qualityState: QualityState,
+    val sampleCount: Long = 0L,
 )

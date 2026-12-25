@@ -192,14 +192,24 @@ fun formatWpm(value: Double): String = value.roundToInt().toString()
 
 fun unavailableReasonToPtBr(reason: String?, fallback: String): String = when (reason) {
     null, "" -> fallback
-    "ACOUSTIC_ONLY", "NO_TRANSCRIPT" -> "Sem transcrição local nesta sessão."
+    "NO_SPEECH_DETECTED" -> "Não detectamos fala nesta gravação"
+    "NO_ELIGIBLE_PAUSES" -> "Sem pausas elegíveis (≥ 300 ms) entre trechos de fala"
+    "ASR_EMPTY_WITH_SPEECH" -> "Transcrição não retornou palavras apesar da fala detectada"
+    "NO_TRANSCRIPT" -> "Sessão sem transcrição (modo acústico)"
+    "VAD_NOT_VALIDATED" -> "Estimativa acústica (detector de fala ainda não validado no aparelho)"
+    "NOISY_ENVIRONMENT" -> "Ambiente muito ruidoso — pausas e fala indisponíveis"
+    "NO_AUDIO_SAMPLES" -> "Sem amostras de áudio disponíveis"
+    "ACOUSTIC_ONLY" -> "Sem transcrição local nesta sessão."
     "INSUFFICIENT_SPEECH" -> "Tempo de fala insuficiente para estimativa."
     "INSUFFICIENT_WORDS" -> "Poucas palavras reconhecidas para estimativa."
     "NO_SPEECH" -> "Não detectamos fala suficiente."
     "NO_PAUSES" -> "Nenhuma pausa interna elegível detectada."
     "NOT_IMPLEMENTED" -> "Métrica ainda não implementada nesta versão."
     "ASR_FAILED" -> "A transcrição local falhou nesta sessão."
-    else -> reason
+    "ZERO_DENOMINATOR" -> "Duração ativa insuficiente para cálculo."
+    "LOW_COVERAGE" -> "Cobertura baixa de fala ou palavras."
+    "NO_AUDIO_LEVEL" -> "Nível de áudio indisponível."
+    else -> fallback
 }
 
 fun resolveMetricDisplay(
@@ -438,11 +448,7 @@ fun resolveCoachTipAnchor(
     val referenced = fillers.firstOrNull {
         it.id.isNotBlank() && tip.evidenceRefsJson.contains(it.id) && it.startMs != null && it.endMs != null
     }
-    if (referenced?.startMs != null && referenced.endMs != null) {
-        return Interval(referenced.startMs!!, maxOf(referenced.startMs!!, referenced.endMs!!))
-    }
-    val firstWithTime = fillers.firstOrNull { it.startMs != null && it.endMs != null }
-    return firstWithTime?.let { Interval(it.startMs!!, maxOf(it.startMs!!, it.endMs!!)) }
+    return referenced?.let { Interval(it.startMs!!, maxOf(it.startMs!!, it.endMs!!)) }
 }
 
 /**

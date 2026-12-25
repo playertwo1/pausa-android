@@ -11,6 +11,7 @@ import com.pausa.android.core.domain.port.VoiceDetector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 
 /**
  * Sink simples para persistência incremental de chunks PCM (ex.: armazenamento criptografado).
@@ -107,7 +109,12 @@ class SessionController(
     private var accumulatedActiveMs: Long = 0L
     private var totalSamples: Long = 0L
     private var sampleRate: Int = PcmResampler.TARGET_SAMPLE_RATE
-    private var droppedFrames: Int = 0
+    private var committedDroppedFrames: Int = 0
+    private var activeSegmentDroppedFrames: Int = 0
+    private var pendingCaptureResult: SessionCaptureResult? = null
+
+    private val totalDroppedFrames: Int
+        get() = committedDroppedFrames + activeSegmentDroppedFrames
 
     private var currentTopic: String? = null
     private var currentGoalId: String? = null
@@ -116,7 +123,14 @@ class SessionController(
     private var currentDurationLimitSec: Int = SessionControllerSnapshot.DEFAULT_DURATION_LIMIT_SEC
 
     /**
+     * Retorna o resultado consolidado pendente (após [stopAndFinalize] ou [interrupt] em captura).
+     */
+    fun getPendingCaptureResult(): SessionCaptureResult? = pendingCaptureResult
+
+    /**
      * Inicia contagem regressiva cancelável e, ao final, entra em [SessionState.RECORDING].
+     * Permite reiniciar quando o estado atual é [SessionState.IDLE], [SessionState.SAVED]
+     * ou [SessionState.DISCARDED].
      */
     suspend fun startCountdown(
         durationLimitSec: Int = SessionControllerSnapshot.DEFAULT_DURATION_LIMIT_SEC,
@@ -127,10 +141,20 @@ class SessionController(
     ) {
         mutex.withLock {
             val current = _snapshot.value.state
-            if (current != SessionState.IDLE) return
+            if (current != SessionState.IDLE &&
+                current != SessionState.SAVED &&
+                current != SessionState.DISCARDED
+            ) {
+                return
+            }
 
             require(durationLimitSec > 0) { "durationLimitSec deve ser > 0" }
             MetronomeClock.nominalIntervalMs(bpm)
+
+            if (current == SessionState.SAVED || current == SessionState.DISCARDED) {
+                resetSessionData()
+                _snapshot.value = SessionControllerSnapshot(state = SessionState.IDLE)
+            }
 
             transitionTo(SessionState.PREPARING)
 
@@ -188,23 +212,24 @@ class SessionController(
     }
 
     /**
-     * Pausa manualmente a sessão: fecha o segmento atual, acumula o tempo ativo,
-     * reseta o VAD, libera o microfone e entra em [SessionState.USER_PAUSED] (AC03).
+     * Pausa manualmente a sessão: libera o microfone e aguarda término do job de captura,
+     * coleta os intervalos finais do VAD, fecha o segmento atual acumulando o tempo ativo
+     * e entra em [SessionState.USER_PAUSED] (AC03, ADR-003 §4–5).
      */
     suspend fun pauseManual() {
         mutex.withLock {
             if (_snapshot.value.state != SessionState.RECORDING) return
 
             metronomeClock.stop()
-            closeCurrentSegment(interruptionReason = null)
-            voiceDetector.reset()
             releaseActiveAudioLocked()
+            collectedSpeechIntervals += voiceDetector.finish()
+            closeCurrentSegment(interruptionReason = null)
             transitionTo(SessionState.USER_PAUSED)
             updateSnapshot(
                 durationActiveMs = accumulatedActiveMs,
                 currentLevelNormalized = 0f,
                 segments = closedSegments.toList(),
-                droppedFrames = droppedFrames,
+                droppedFrames = totalDroppedFrames,
             )
         }
     }
@@ -237,6 +262,7 @@ class SessionController(
             metronomeClock.stop()
 
             try {
+                releaseActiveAudioLocked()
                 if (state == SessionState.RECORDING) {
                     closeCurrentSegment(interruptionReason = null)
                 }
@@ -247,58 +273,65 @@ class SessionController(
                 releaseActiveAudioLocked()
             }
 
-            val finalDropped = droppedFrames
-            val quality = qualityAccumulator.buildMetrics(droppedFrames = finalDropped)
-            val result = SessionCaptureResult(
-                sessionId = currentSessionId ?: sessionIdGenerator(),
-                durationActiveMs = accumulatedActiveMs,
-                totalSamples = totalSamples,
-                sampleRate = sampleRate,
-                segments = closedSegments.toList(),
-                speechIntervals = collectedSpeechIntervals.toList(),
-                audioQuality = quality,
-                droppedFrames = finalDropped,
-                topic = currentTopic,
-                goalId = currentGoalId,
-                route = routeProvider(),
-            )
+            val result = buildCaptureResult()
+            pendingCaptureResult = result
 
             updateSnapshot(
                 durationActiveMs = accumulatedActiveMs,
                 currentLevelNormalized = 0f,
                 segments = closedSegments.toList(),
-                droppedFrames = finalDropped,
+                droppedFrames = result.droppedFrames,
             )
             result
         }
     }
 
     /**
-     * Interrompe imediatamente a captura, libera o microfone e transita para
-     * [SessionState.INTERRUPTED] -> [SessionState.RECOVER_OR_DISCARD] sem retomar sozinho (AC04).
+     * Interrompe imediatamente a captura, libera o microfone e transita para:
+     * - [SessionState.IDLE] se estiver em [SessionState.PREPARING] ou [SessionState.COUNTDOWN] (retorna `null`);
+     * - [SessionState.INTERRUPTED] -> [SessionState.RECOVER_OR_DISCARD] se estiver em
+     *   [SessionState.RECORDING] ou [SessionState.USER_PAUSED], preservando os intervalos
+     *   de fala em [pendingCaptureResult] e retornando o resultado parcial (AC04).
      */
-    suspend fun interrupt(reason: String) {
-        mutex.withLock {
+    suspend fun interrupt(reason: String): SessionCaptureResult? {
+        return mutex.withLock {
             val current = _snapshot.value.state
             if (current == SessionState.IDLE ||
                 current == SessionState.RECOVER_OR_DISCARD ||
                 current == SessionState.SAVED ||
                 current == SessionState.DISCARDED
             ) {
-                return
+                return@withLock null
             }
 
             countdownJob?.cancel()
             countdownJob = null
             metronomeClock.stop()
 
-            try {
-                if (current == SessionState.RECORDING) {
-                    closeCurrentSegment(interruptionReason = reason)
-                }
-                voiceDetector.reset()
-            } finally {
+            if (current == SessionState.PREPARING || current == SessionState.COUNTDOWN) {
                 releaseActiveAudioLocked()
+                transitionTo(SessionState.IDLE)
+                resetSessionData()
+                _snapshot.value = SessionControllerSnapshot(state = SessionState.IDLE)
+                return@withLock null
+            }
+
+            val partialResult: SessionCaptureResult? = if (
+                current == SessionState.RECORDING || current == SessionState.USER_PAUSED
+            ) {
+                try {
+                    releaseActiveAudioLocked()
+                    collectedSpeechIntervals += voiceDetector.finish()
+                    if (current == SessionState.RECORDING) {
+                        closeCurrentSegment(interruptionReason = reason)
+                    }
+                } finally {
+                    releaseActiveAudioLocked()
+                }
+                buildCaptureResult().also { pendingCaptureResult = it }
+            } else {
+                releaseActiveAudioLocked()
+                pendingCaptureResult
             }
 
             if (SessionStateMachine.canTransition(current, SessionState.INTERRUPTED)) {
@@ -312,9 +345,78 @@ class SessionController(
                 durationActiveMs = accumulatedActiveMs,
                 currentLevelNormalized = 0f,
                 segments = closedSegments.toList(),
-                droppedFrames = droppedFrames,
+                droppedFrames = totalDroppedFrames,
                 interruptionReason = reason,
             )
+            partialResult
+        }
+    }
+
+    /**
+     * Avança de [SessionState.FINALIZING] ou [SessionState.RECOVER_OR_DISCARD] para [SessionState.ANALYZING].
+     */
+    suspend fun markAnalyzing() {
+        mutex.withLock {
+            val current = _snapshot.value.state
+            check(current == SessionState.FINALIZING || current == SessionState.RECOVER_OR_DISCARD) {
+                "Transição inválida para ANALYZING a partir de $current"
+            }
+            transitionTo(SessionState.ANALYZING)
+        }
+    }
+
+    /**
+     * Avança de [SessionState.ANALYZING] para [SessionState.REVIEW].
+     */
+    suspend fun markReview() {
+        mutex.withLock {
+            val current = _snapshot.value.state
+            check(current == SessionState.ANALYZING) {
+                "Transição inválida para REVIEW a partir de $current"
+            }
+            transitionTo(SessionState.REVIEW)
+        }
+    }
+
+    /**
+     * Avança de [SessionState.REVIEW] para [SessionState.SAVED].
+     */
+    suspend fun markSaved() {
+        mutex.withLock {
+            val current = _snapshot.value.state
+            check(current == SessionState.REVIEW) {
+                "Transição inválida para SAVED a partir de $current"
+            }
+            transitionTo(SessionState.SAVED)
+        }
+    }
+
+    /**
+     * Avança de [SessionState.REVIEW] ou [SessionState.RECOVER_OR_DISCARD] para [SessionState.DISCARDED].
+     */
+    suspend fun markDiscarded() {
+        mutex.withLock {
+            val current = _snapshot.value.state
+            check(current == SessionState.REVIEW || current == SessionState.RECOVER_OR_DISCARD) {
+                "Transição inválida para DISCARDED a partir de $current"
+            }
+            transitionTo(SessionState.DISCARDED)
+        }
+    }
+
+    /**
+     * Transita de [SessionState.FINALIZING] ou [SessionState.ANALYZING] para
+     * [SessionState.FAILED] -> [SessionState.RECOVER_OR_DISCARD].
+     */
+    suspend fun markFailed(reason: String) {
+        mutex.withLock {
+            val current = _snapshot.value.state
+            check(current == SessionState.FINALIZING || current == SessionState.ANALYZING) {
+                "Transição inválida para FAILED a partir de $current"
+            }
+            transitionTo(SessionState.FAILED)
+            transitionTo(SessionState.RECOVER_OR_DISCARD)
+            updateSnapshot(interruptionReason = reason)
         }
     }
 
@@ -333,17 +435,29 @@ class SessionController(
     }
 
     /**
-     * Retorna para [SessionState.IDLE] após [SessionState.RECOVER_OR_DISCARD].
+     * Retorna para [SessionState.IDLE] a partir de [SessionState.SAVED], [SessionState.DISCARDED],
+     * [SessionState.FAILED], [SessionState.RECOVER_OR_DISCARD], [SessionState.FINALIZING] ou [SessionState.IDLE].
      */
     suspend fun resetToIdle() {
         mutex.withLock {
             val current = _snapshot.value.state
             if (current == SessionState.IDLE) return
-            if (SessionStateMachine.canTransition(current, SessionState.IDLE)) {
-                transitionTo(SessionState.IDLE)
-                resetSessionData()
-                _snapshot.value = SessionControllerSnapshot(state = SessionState.IDLE)
+            check(
+                current == SessionState.SAVED ||
+                    current == SessionState.DISCARDED ||
+                    current == SessionState.FAILED ||
+                    current == SessionState.RECOVER_OR_DISCARD ||
+                    current == SessionState.FINALIZING,
+            ) {
+                "Não é possível resetar para IDLE no estado $current"
             }
+
+            countdownJob?.cancel()
+            countdownJob = null
+            metronomeClock.stop()
+            releaseActiveAudioLocked()
+            resetSessionData()
+            _snapshot.value = SessionControllerSnapshot(state = SessionState.IDLE)
         }
     }
 
@@ -370,6 +484,7 @@ class SessionController(
 
         val source = audioSourceFactory()
         activeSource = source
+        activeSegmentDroppedFrames = 0
 
         captureJob?.cancel()
         captureJob = scope.launch {
@@ -382,8 +497,8 @@ class SessionController(
             } catch (t: Throwable) {
                 interrupt(t.message ?: "Erro de captura de áudio")
             } finally {
-                if (source is AudioRecordSource) {
-                    droppedFrames = maxOf(droppedFrames, source.droppedFrames)
+                if (source is AudioRecordSource && activeSource === source) {
+                    activeSegmentDroppedFrames = maxOf(activeSegmentDroppedFrames, source.droppedFrames)
                 }
                 try {
                     withTimeoutOrNull(STOP_TIMEOUT_MS) {
@@ -409,14 +524,20 @@ class SessionController(
             recentAmplitudesBuffer.removeFirst()
         }
 
-        val emittedIntervals = voiceDetector.accept(snapshotFrame)
+        val offsetSamples = activeSegmentStartMediaMs * snapshotFrame.rate / 1_000L
+        val adjustedFrame = PcmFrame(
+            startSample = snapshotFrame.startSample + offsetSamples,
+            samples = snapshotFrame.samples,
+            rate = snapshotFrame.rate,
+        )
+        val emittedIntervals = voiceDetector.accept(adjustedFrame)
         if (emittedIntervals.isNotEmpty()) {
             collectedSpeechIntervals += emittedIntervals
         }
 
         val currentSource = activeSource
         if (currentSource is AudioRecordSource) {
-            droppedFrames = maxOf(droppedFrames, currentSource.droppedFrames)
+            activeSegmentDroppedFrames = maxOf(activeSegmentDroppedFrames, currentSource.droppedFrames)
         }
 
         val elapsedStart = activeSegmentElapsedStartMs
@@ -430,7 +551,25 @@ class SessionController(
             durationActiveMs = currentActiveMs,
             currentLevelNormalized = level.normalizedLevel,
             recentAmplitudes = recentAmplitudesBuffer.toList(),
-            droppedFrames = droppedFrames,
+            droppedFrames = totalDroppedFrames,
+        )
+    }
+
+    private fun buildCaptureResult(): SessionCaptureResult {
+        val finalDropped = totalDroppedFrames
+        val quality = qualityAccumulator.buildMetrics(droppedFrames = finalDropped)
+        return SessionCaptureResult(
+            sessionId = currentSessionId ?: sessionIdGenerator(),
+            durationActiveMs = accumulatedActiveMs,
+            totalSamples = totalSamples,
+            sampleRate = sampleRate,
+            segments = closedSegments.toList(),
+            speechIntervals = collectedSpeechIntervals.toList(),
+            audioQuality = quality,
+            droppedFrames = finalDropped,
+            topic = currentTopic,
+            goalId = currentGoalId,
+            route = routeProvider(),
         )
     }
 
@@ -470,10 +609,22 @@ class SessionController(
                 // Garante continuidade do finally mesmo se stop falhar.
             }
             if (source is AudioRecordSource) {
-                droppedFrames = maxOf(droppedFrames, source.droppedFrames)
+                activeSegmentDroppedFrames = maxOf(activeSegmentDroppedFrames, source.droppedFrames)
+            }
+            committedDroppedFrames += activeSegmentDroppedFrames
+            activeSegmentDroppedFrames = 0
+        }
+
+        if (job != null) {
+            val currentJob = coroutineContext[Job]
+            if (job !== currentJob) {
+                withTimeoutOrNull(STOP_TIMEOUT_MS) {
+                    job.cancelAndJoin()
+                } ?: job.cancel()
+            } else {
+                job.cancel()
             }
         }
-        job?.cancel()
     }
 
     private fun transitionTo(next: SessionState) {
@@ -495,7 +646,9 @@ class SessionController(
         activeSegmentIndex = 0
         accumulatedActiveMs = 0L
         totalSamples = 0L
-        droppedFrames = 0
+        committedDroppedFrames = 0
+        activeSegmentDroppedFrames = 0
+        pendingCaptureResult = null
         sampleRate = PcmResampler.TARGET_SAMPLE_RATE
     }
 

@@ -104,31 +104,49 @@ class AudioLevelMeter(
 
 /**
  * Acumulador incremental de qualidade de áudio ao longo de uma sessão.
+ *
+ * Detecta ruído estacionário (limiar experimental documentado v1.0):
+ * com pelo menos [MIN_WINDOWS_FOR_STATIONARY_NOISE] janelas, sinal não silencioso
+ * (`p10 > -45.0 dBFS`) e faixa dinâmica comprimida (`p90 - p10 < 6.0 dB`),
+ * marca `isNoisy = true` e `qualityState = QualityState.NOISY` (AC06, SPEC §4.2).
  */
 class AudioQualityAccumulator(
     private val silenceThresholdDbfs: Double = AudioLevelMeter.SILENCE_THRESHOLD_DBFS,
     private val highClippingThreshold: Double = AudioLevelMeter.HIGH_CLIPPING_RATIO_THRESHOLD,
+    private val minWindowsForStationaryNoise: Int = MIN_WINDOWS_FOR_STATIONARY_NOISE,
+    private val stationaryNoiseP10ThresholdDbfs: Double = STATIONARY_NOISE_P10_THRESHOLD_DBFS,
+    private val stationaryNoiseMaxDynamicRangeDb: Double = STATIONARY_NOISE_MAX_DYNAMIC_RANGE_DB,
 ) {
     private var totalSamples: Long = 0L
     private var sumSquares: Double = 0.0
     private var clippedSamples: Long = 0L
+    private val windowRmsDbfsSamples = mutableListOf<Double>()
 
     fun add(samples: ShortArray) {
         if (samples.isEmpty()) return
+        var windowSumSquares = 0.0
         for (sample in samples) {
             val value = sample.toInt()
-            sumSquares += value.toDouble() * value.toDouble()
+            val sq = value.toDouble() * value.toDouble()
+            windowSumSquares += sq
+            sumSquares += sq
             if (abs(value) >= AudioLevelMeter.CLIPPING_SAMPLE_THRESHOLD) {
                 clippedSamples++
             }
         }
         totalSamples += samples.size.toLong()
+        val windowRms = sqrt(windowSumSquares / samples.size.toDouble())
+        val windowRmsDbfs = 20.0 * log10(
+            max(AudioLevelMeter.MIN_NORMALIZED_RMS, windowRms / AudioLevelMeter.FULL_SCALE_AMPLITUDE),
+        )
+        windowRmsDbfsSamples += windowRmsDbfs
     }
 
     fun reset() {
         totalSamples = 0L
         sumSquares = 0.0
         clippedSamples = 0L
+        windowRmsDbfsSamples.clear()
     }
 
     fun buildMetrics(droppedFrames: Int): AudioQualityMetrics {
@@ -140,6 +158,7 @@ class AudioQualityAccumulator(
                 isSilent = true,
                 isNoisy = false,
                 qualityState = QualityState.INSUFFICIENT,
+                sampleCount = 0L,
             )
         }
 
@@ -147,7 +166,16 @@ class AudioQualityAccumulator(
         val rmsDbfs = 20.0 * log10(max(AudioLevelMeter.MIN_NORMALIZED_RMS, rms / AudioLevelMeter.FULL_SCALE_AMPLITUDE))
         val clippingRatio = clippedSamples.toDouble() / totalSamples.toDouble()
         val isSilent = rmsDbfs < silenceThresholdDbfs
-        val isNoisy = clippingRatio > highClippingThreshold
+        val isHighClipping = clippingRatio > highClippingThreshold
+        val isStationaryNoise = if (windowRmsDbfsSamples.size >= minWindowsForStationaryNoise) {
+            val sorted = windowRmsDbfsSamples.sorted()
+            val p10 = percentile(sorted, 0.10)
+            val p90 = percentile(sorted, 0.90)
+            p10 > stationaryNoiseP10ThresholdDbfs && (p90 - p10) < stationaryNoiseMaxDynamicRangeDb
+        } else {
+            false
+        }
+        val isNoisy = isHighClipping || isStationaryNoise
         val qualityState = when {
             isSilent -> QualityState.SILENT
             isNoisy -> QualityState.NOISY
@@ -162,6 +190,23 @@ class AudioQualityAccumulator(
             isSilent = isSilent,
             isNoisy = isNoisy,
             qualityState = qualityState,
+            sampleCount = totalSamples,
         )
+    }
+
+    private fun percentile(sorted: List<Double>, p: Double): Double {
+        if (sorted.isEmpty()) return AudioLevelMeter.SILENCE_FLOOR_DBFS
+        if (sorted.size == 1) return sorted[0]
+        val index = ((sorted.size - 1) * p).coerceIn(0.0, (sorted.size - 1).toDouble())
+        val lower = index.toInt()
+        val upper = (lower + 1).coerceAtMost(sorted.size - 1)
+        val weight = index - lower
+        return sorted[lower] * (1.0 - weight) + sorted[upper] * weight
+    }
+
+    companion object {
+        const val MIN_WINDOWS_FOR_STATIONARY_NOISE = 10
+        const val STATIONARY_NOISE_P10_THRESHOLD_DBFS = -45.0
+        const val STATIONARY_NOISE_MAX_DYNAMIC_RANGE_DB = 6.0
     }
 }

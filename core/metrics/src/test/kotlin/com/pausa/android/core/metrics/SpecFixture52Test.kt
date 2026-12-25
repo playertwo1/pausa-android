@@ -92,6 +92,7 @@ class SpecFixture52Test {
                 qualityState = QualityState.GOOD,
             ),
             pauseThresholdMs = 300L,
+            vadGateApproved = true,
         ),
     )
 

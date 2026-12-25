@@ -74,9 +74,34 @@ class AudioLevelMeterTest {
 
         val good = acc.buildMetrics(droppedFrames = 0)
         assertEquals(QualityState.GOOD, good.qualityState)
+        assertEquals(320L, good.sampleCount)
 
         val degraded = acc.buildMetrics(droppedFrames = 3)
         assertEquals(QualityState.DEGRADED, degraded.qualityState)
         assertEquals(3, degraded.droppedFrames)
+        assertEquals(320L, degraded.sampleCount)
+    }
+
+    @Test
+    fun `acumulador detecta ruido constante 60s a menos 33 dBFS como NOISY AC06`() {
+        val acc = AudioQualityAccumulator()
+        val frameSize = 320 // 20 ms @ 16 kHz
+        val totalFrames = 60 * 50 // 60 s
+        val amplitude = 734.toShort() // ~ -33.0 dBFS RMS (20 * log10(734 / 32768) ≈ -33.00 dBFS)
+
+        val noiseFrame = ShortArray(frameSize) { amplitude }
+        repeat(totalFrames) {
+            acc.add(noiseFrame)
+        }
+
+        val metrics = acc.buildMetrics(droppedFrames = 0)
+        assertFalse(metrics.isSilent)
+        assertTrue("Ruído estacionário deve marcar isNoisy = true", metrics.isNoisy)
+        assertEquals(QualityState.NOISY, metrics.qualityState)
+        assertEquals(totalFrames.toLong() * frameSize.toLong(), metrics.sampleCount)
+        assertTrue(
+            "RMS esperado próximo de -33 dBFS, obtido: ${metrics.rmsDbfs}",
+            abs((metrics.rmsDbfs ?: 0.0) - (-33.0)) < 0.2,
+        )
     }
 }
