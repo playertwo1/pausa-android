@@ -10,17 +10,23 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.pausa.android.core.audio.SessionControllerSnapshot
 import com.pausa.android.core.design.theme.PausaTheme
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.feature.onboarding.MicPermissionState
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Activity principal do Pausa (SPEC §3.1, §9, AC04).
@@ -61,20 +67,16 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            val sessionSnapshot by container.sessionController.snapshot.collectAsState()
-            val keepScreenOn = sessionSnapshot.state == SessionState.COUNTDOWN ||
-                sessionSnapshot.state == SessionState.RECORDING ||
-                sessionSnapshot.state == SessionState.USER_PAUSED
-            DisposableEffect(keepScreenOn) {
-                if (keepScreenOn) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-                onDispose {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-            }
+            KeepScreenOnEffect(
+                snapshotFlow = container.sessionController.snapshot,
+                onKeepScreenOnChanged = { keepScreenOn ->
+                    if (keepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                },
+            )
             PausaTheme {
                 PausaNavHost(
                     container = container,
@@ -119,6 +121,34 @@ class MainActivity : ComponentActivity() {
             MicPermissionState.PERMANENTLY_DENIED
         } else {
             MicPermissionState.DENIED
+        }
+    }
+}
+
+internal fun shouldKeepScreenOn(state: SessionState): Boolean =
+    state == SessionState.COUNTDOWN ||
+        state == SessionState.RECORDING ||
+        state == SessionState.USER_PAUSED
+
+@Composable
+internal fun KeepScreenOnEffect(
+    snapshotFlow: StateFlow<SessionControllerSnapshot>,
+    onKeepScreenOnChanged: (Boolean) -> Unit,
+) {
+    val keepScreenOnFlow = remember(snapshotFlow) {
+        snapshotFlow
+            .map { shouldKeepScreenOn(it.state) }
+            .distinctUntilChanged()
+    }
+    val initialKeepScreenOn = remember(snapshotFlow) {
+        shouldKeepScreenOn(snapshotFlow.value.state)
+    }
+    val keepScreenOn by keepScreenOnFlow.collectAsState(initial = initialKeepScreenOn)
+
+    DisposableEffect(keepScreenOn) {
+        onKeepScreenOnChanged(keepScreenOn)
+        onDispose {
+            onKeepScreenOnChanged(false)
         }
     }
 }

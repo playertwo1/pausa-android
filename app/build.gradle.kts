@@ -78,6 +78,10 @@ android {
         abortOnError = false
         checkDependencies = false
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {

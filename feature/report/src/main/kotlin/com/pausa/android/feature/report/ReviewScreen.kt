@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * S09 — Ouvir trecho e revisão (SPEC §2.1, §5.1, §7.2–7.4, AC07).
@@ -75,6 +77,7 @@ fun ReviewScreen(
     modifier: Modifier = Modifier,
     isPlaying: Boolean = false,
     playbackPositionMs: Long = 0L,
+    playbackPositionMsFlow: StateFlow<Long>? = null,
     initialSelectedFillerId: String? = null,
     onTogglePlayRange: (PlaybackWindow) -> Unit = {},
 ) {
@@ -202,16 +205,10 @@ fun ReviewScreen(
                 }
 
                 if (hasAudio && window.durationMs > 0L) {
-                    val progress = ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
-                        .coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        color = PausaColors.MintAccent,
-                        trackColor = PausaColors.BorderSubtle,
-                        strokeCap = StrokeCap.Round,
+                    PlaybackProgressBar(
+                        window = window,
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        fallbackPositionMs = playbackPositionMs,
                     )
                 }
             }
@@ -330,6 +327,39 @@ fun ReviewScreen(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+internal fun PlaybackProgressBar(
+    window: PlaybackWindow,
+    playbackPositionMsFlow: StateFlow<Long>?,
+    fallbackPositionMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    val positionMsState = playbackPositionMsFlow?.collectAsState()
+    LinearProgressIndicator(
+        progress = {
+            computePlaybackProgress(
+                playbackPositionMs = positionMsState?.value ?: fallbackPositionMs,
+                window = window,
+            )
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp),
+        color = PausaColors.MintAccent,
+        trackColor = PausaColors.BorderSubtle,
+        strokeCap = StrokeCap.Round,
+    )
+}
+
+internal fun computePlaybackProgress(
+    playbackPositionMs: Long,
+    window: PlaybackWindow,
+): Float {
+    if (window.durationMs <= 0L) return 0f
+    return ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
+        .coerceIn(0f, 1f)
 }
 
 @Composable
