@@ -7,6 +7,7 @@ import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
+import com.pausa.android.core.domain.model.TrainingGoal
 import kotlin.math.roundToInt
 
 enum class MicPermissionState {
@@ -62,8 +63,7 @@ data class LastSessionSummary(
 
 data class TodayUiState(
     val defaultDurationSec: Int = 180,
-    val currentGoalLabel: String = "Pausar entre ideias",
-    val targetWpmRangeLabel: String? = null,
+    val currentGoal: TrainingGoal? = null,
     val lastSession: LastSessionSummary? = null,
     val isAcousticOnlyMode: Boolean = false,
     val reduceMotion: Boolean = false,

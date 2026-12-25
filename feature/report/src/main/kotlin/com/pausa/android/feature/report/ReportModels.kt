@@ -6,6 +6,9 @@ import com.pausa.android.core.domain.model.CoachTip
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.FillerSource
 import com.pausa.android.core.domain.model.FillerState
+import com.pausa.android.core.domain.model.GoalEvaluation
+import com.pausa.android.core.domain.model.GoalNotEvaluatedReason
+import com.pausa.android.core.domain.model.GoalStatus
 import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricResult
@@ -14,6 +17,10 @@ import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.TimestampQuality
+import com.pausa.android.core.domain.model.TrainingGoal
+import com.pausa.android.core.domain.model.TranscriptRevision
+import com.pausa.android.core.domain.model.formatGoalNumber
+import com.pausa.android.core.domain.model.formatGoalValue
 import kotlin.math.roundToInt
 
 /**
@@ -90,7 +97,7 @@ fun QualityState.toBadgeUi(): QualityBadgeUi = when (this) {
     )
     QualityState.INSUFFICIENT -> QualityBadgeUi(
         label = "Amostra insuficiente",
-        description = "Pouca fala ou duração abaixo do mínimo para comparação.",
+        description = "Fala, palavras ou duração abaixo do mínimo para comparação.",
         severity = BannerSeverity.WARNING,
     )
     QualityState.SILENT -> QualityBadgeUi(
@@ -136,11 +143,11 @@ fun isAcousticOnlyReport(
     session: Session,
     metrics: List<MetricResult>,
 ): Boolean {
-    if (session.isAcousticOnly) return true
     val textualKeys = setOf(MetricKey.WPM_GLOBAL, MetricKey.WPM_SPOKEN, MetricKey.FILLER_CANDIDATES)
     val textualMetrics = metrics.filter { it.key in textualKeys }
-    if (textualMetrics.isEmpty()) return false
-    return textualMetrics.all { it.state == MetricState.UNAVAILABLE || it.value == null }
+    // Texto digitado na revisão gera métricas mesmo quando a captura foi só acústica
+    if (textualMetrics.any { it.state != MetricState.UNAVAILABLE && it.value != null }) return false
+    return session.isAcousticOnly || textualMetrics.isNotEmpty()
 }
 
 /**
@@ -175,6 +182,30 @@ fun formatPercentPtBr(value: Double): String =
     String.format(PT_BR_LOCALE, "%.1f%%", value)
 
 fun formatWpm(value: Double): String = value.roundToInt().toString()
+
+/** Meta da sessão já avaliada, compartilhada pelos cards e diálogos de S08. */
+data class SessionGoalResult(val goal: TrainingGoal, val evaluation: GoalEvaluation) {
+    /**
+     * Número da métrica [key] com o arredondamento da meta, ou `null` se ela não é a métrica
+     * avaliada. Impede que um card pareça cumprir a meta que o relatório diz não cumprida.
+     */
+    fun numberFor(key: MetricKey, value: Double): String? =
+        if (key == goal.metricKey && evaluation.status != GoalStatus.NOT_EVALUATED) {
+            goal.formatGoalNumber(value, evaluation.status)
+        } else {
+            null
+        }
+}
+
+fun wpmText(value: Double, goalResult: SessionGoalResult?): String =
+    goalResult?.numberFor(MetricKey.WPM_GLOBAL, value) ?: formatWpm(value)
+
+fun pauseMedianText(value: Double, goalResult: SessionGoalResult?): String =
+    goalResult?.numberFor(MetricKey.PAUSE_MEDIAN_MS, value)?.let { "$it s" } ?: formatSecondsPtBr(value.toLong())
+
+/** Sem texto e sem transcrição anterior não há o que revisar; salvar criaria uma transcrição vazia. */
+fun canSaveRevision(editedText: String, previousTranscript: TranscriptRevision?): Boolean =
+    editedText.isNotBlank() || previousTranscript != null
 
 fun unavailableReasonToPtBr(reason: String?, fallback: String): String = when (reason) {
     null, "" -> fallback
@@ -281,6 +312,7 @@ fun buildWpmInfoDetail(
     detail: SessionDetail,
     wpmGlobal: MetricResult?,
     wpmSpoken: MetricResult?,
+    goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
     val spokenValue = if (
         wpmSpoken != null &&
@@ -296,7 +328,7 @@ fun buildWpmInfoDetail(
         wpmGlobal.state != MetricState.UNAVAILABLE &&
         wpmGlobal.value != null
     ) {
-        "${formatWpm(wpmGlobal.value!!)} palavras/min"
+        "${wpmText(wpmGlobal.value!!, goalResult)} palavras/min"
     } else {
         "Indisponível"
     }
@@ -351,13 +383,14 @@ fun buildPauseInfoDetail(
     pauseMean: MetricResult?,
     pauseP90: MetricResult?,
     pauseCount: MetricResult?,
+    goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
-    fun fmtPause(metric: MetricResult?): String = if (
+    fun fmtPause(metric: MetricResult?, format: (Double) -> String = { formatSecondsPtBr(it.toLong()) }): String = if (
         metric != null &&
         metric.state != MetricState.UNAVAILABLE &&
         metric.value != null
     ) {
-        formatSecondsPtBr(metric.value!!.toLong())
+        format(metric.value!!)
     } else {
         "Indisponível"
     }
@@ -377,7 +410,7 @@ fun buildPauseInfoDetail(
         formula = "Intervalos internos entre regiões de fala ≥ 300 ms, excluindo bordas inicial/final e pausas manuais.",
         version = pauseMedian?.algorithmVersion ?: detail.session.metricsVersion,
         extraItems = listOf(
-            "Mediana" to fmtPause(pauseMedian),
+            "Mediana" to fmtPause(pauseMedian) { pauseMedianText(it, goalResult) },
             "Média" to fmtPause(pauseMean),
             "Percentil 90 (P90)" to fmtPause(pauseP90),
             "Contagem de pausas elegíveis" to countText,
@@ -391,13 +424,16 @@ fun buildFillerInfoDetail(
     fillerCount: MetricResult?,
     fillerPerMin: MetricResult?,
     fillerPer100: MetricResult?,
+    goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
     fun fmtRate(metric: MetricResult?, suffix: String): String = if (
         metric != null &&
         metric.state != MetricState.UNAVAILABLE &&
         metric.value != null
     ) {
-        String.format(PT_BR_LOCALE, "%.1f %s", metric.value!!, suffix)
+        val number = goalResult?.numberFor(metric.key, metric.value!!)
+            ?: String.format(PT_BR_LOCALE, "%.1f", metric.value!!)
+        "$number $suffix"
     } else {
         "Indisponível"
     }
@@ -466,4 +502,26 @@ fun resolveTimestampQualityForFiller(
     if (words.isEmpty() || filler == null) return TimestampQuality.APPROXIMATE
     val match = words.getOrNull(filler.tokenStart)
     return match?.timestampQuality ?: TimestampQuality.APPROXIMATE
+}
+
+/** Resultado da meta por extenso em S08. A situação está sempre no texto, nunca só na cor. */
+fun goalResultText(goal: TrainingGoal, evaluation: GoalEvaluation): String {
+    val estimate = if (evaluation.isEstimate) " (estimativa)" else ""
+    val value = evaluation.value?.let { ": ${goal.formatGoalValue(it, evaluation.status)}" }
+    return when (evaluation.status) {
+        GoalStatus.MET -> "Dentro da meta${value.orEmpty()}$estimate"
+        GoalStatus.ABOVE -> "Acima da meta${value.orEmpty()}$estimate"
+        GoalStatus.BELOW ->
+            if (value != null) {
+                "Abaixo da meta$value$estimate"
+            } else {
+                "Abaixo da meta: nenhuma pausa de 0,3 s ou mais identificada$estimate"
+            }
+        GoalStatus.NOT_EVALUATED -> when (evaluation.notEvaluatedReason) {
+            GoalNotEvaluatedReason.LOW_QUALITY -> "Não avaliada: a gravação não teve qualidade ou duração suficiente."
+            GoalNotEvaluatedReason.FEW_WORDS -> "Não avaliada: a transcrição tem poucas palavras."
+            GoalNotEvaluatedReason.NO_TRANSCRIPT -> "Não avaliada: esta meta precisa de transcrição."
+            else -> "Não avaliada: medida indisponível nesta sessão."
+        }
+    }
 }

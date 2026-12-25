@@ -35,6 +35,8 @@ import com.pausa.android.core.design.theme.PausaTheme
 import com.pausa.android.core.domain.format.formatDurationMmSs
 import com.pausa.android.core.domain.format.formatDurationMsMmSs
 import com.pausa.android.core.domain.format.formatModeLabel
+import com.pausa.android.core.domain.model.TrainingGoal
+import com.pausa.android.core.domain.model.targetDescription
 
 /**
  * S03 — Hoje (SPEC §§2.1, 7.2, 7.3).
@@ -89,8 +91,7 @@ fun TodayScreen(
         )
 
         CurrentGoalCard(
-            goalLabel = state.currentGoalLabel,
-            targetWpmRangeLabel = state.targetWpmRangeLabel,
+            goal = state.currentGoal,
             onOpenGoalSettings = onOpenGoalSettings,
         )
 
@@ -157,8 +158,7 @@ private fun NextTrainingCard(
 
 @Composable
 private fun CurrentGoalCard(
-    goalLabel: String,
-    targetWpmRangeLabel: String?,
+    goal: TrainingGoal?,
     onOpenGoalSettings: (() -> Unit)?,
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
@@ -169,13 +169,13 @@ private fun CurrentGoalCard(
                 color = PausaColors.TextSecondary,
             )
             Text(
-                text = goalLabel,
+                text = goal?.label ?: "Nenhuma meta escolhida",
                 style = MaterialTheme.typography.titleMedium,
                 color = PausaColors.TextPrimary,
             )
-            if (!targetWpmRangeLabel.isNullOrBlank()) {
+            if (goal != null) {
                 Text(
-                    text = targetWpmRangeLabel,
+                    text = goal.targetDescription(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = PausaColors.TextSecondary,
                 )
@@ -183,7 +183,7 @@ private fun CurrentGoalCard(
             if (onOpenGoalSettings != null) {
                 Spacer(modifier = Modifier.height(PausaSpacing.Xs))
                 PausaSecondaryButton(
-                    text = "Ajustar meta",
+                    text = if (goal == null) "Escolher meta" else "Trocar meta",
                     onClick = onOpenGoalSettings,
                     modifier = Modifier.fillMaxWidth(),
                 )
