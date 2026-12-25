@@ -1,6 +1,7 @@
 package com.pausa.android.core.storage.db
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -164,6 +165,29 @@ interface PausaDao {
     @Query("SELECT * FROM sessions WHERE status != 'PENDING_DELETE' ORDER BY createdAtUtcMs DESC")
     fun observeSessions(): Flow<List<SessionEntity>>
 
+    @Query(
+        """
+        SELECT
+            s.*,
+            wpm.value AS wpmGlobal,
+            pause.value AS pauseMedianMs
+        FROM sessions AS s
+        LEFT JOIN metrics AS wpm
+            ON wpm.sessionId = s.id
+            AND wpm.revision = s.revision
+            AND wpm.`key` = 'WPM_GLOBAL'
+            AND wpm.state != 'UNAVAILABLE'
+        LEFT JOIN metrics AS pause
+            ON pause.sessionId = s.id
+            AND pause.revision = s.revision
+            AND pause.`key` = 'PAUSE_MEDIAN_MS'
+            AND pause.state != 'UNAVAILABLE'
+        WHERE s.status != 'PENDING_DELETE'
+        ORDER BY s.createdAtUtcMs DESC
+        """,
+    )
+    fun observeSessionSummaries(): Flow<List<SessionSummaryRow>>
+
     @Query("SELECT * FROM sessions WHERE id = :sessionId")
     fun observeSession(sessionId: String): Flow<SessionEntity?>
 
@@ -191,3 +215,9 @@ interface PausaDao {
     @Query("SELECT * FROM coach_tips WHERE sessionId = :sessionId ORDER BY createdAtUtcMs DESC LIMIT 1")
     fun observeLatestTip(sessionId: String): Flow<CoachTipEntity?>
 }
+
+data class SessionSummaryRow(
+    @Embedded val session: SessionEntity,
+    val wpmGlobal: Double?,
+    val pauseMedianMs: Double?,
+)
