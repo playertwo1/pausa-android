@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,7 +55,6 @@ fun TodayScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PausaColors.Background)
-            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(
                 horizontal = PausaSpacing.ScreenHorizontalPadding,
@@ -120,22 +119,41 @@ private fun NextTrainingCard(
                 color = PausaColors.TextSecondary,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Text(
-                    text = "Fala livre",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PausaColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = formatDurationMmSs(defaultDurationSec),
-                    style = PausaTextStyles.MetricValueStyle,
-                    color = PausaColors.MintAccent,
-                )
+            val stackMetricsVertically = LocalDensity.current.fontScale >= 1.5f
+            if (stackMetricsVertically) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
+                ) {
+                    Text(
+                        text = "Fala livre",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PausaColors.TextPrimary,
+                    )
+                    Text(
+                        text = formatDurationMmSs(defaultDurationSec),
+                        style = PausaTextStyles.MetricValueStyle,
+                        color = PausaColors.MintAccent,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = "Fala livre",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PausaColors.TextPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = formatDurationMmSs(defaultDurationSec),
+                        style = PausaTextStyles.MetricValueStyle,
+                        color = PausaColors.MintAccent,
+                    )
+                }
             }
 
             Text(
@@ -212,14 +230,16 @@ private fun LastSessionCard(
                     color = PausaColors.TextSecondary,
                 )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                val stackMetricsVertically = LocalDensity.current.fontScale >= 1.5f
+                val metricColor = if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
+                    PausaColors.AmberWarning
+                } else {
+                    PausaColors.MintAccent
+                }
+                if (stackMetricsVertically) {
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
                     ) {
                         Text(
                             text = formatModeLabel(lastSession.mode),
@@ -231,16 +251,39 @@ private fun LastSessionCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = PausaColors.TextSecondary,
                         )
+                        Text(
+                            text = formatLastSessionMetricLabel(lastSession),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = metricColor,
+                        )
                     }
-                    Text(
-                        text = formatLastSessionMetricLabel(lastSession),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
-                            PausaColors.AmberWarning
-                        } else {
-                            PausaColors.MintAccent
-                        },
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = formatModeLabel(lastSession.mode),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PausaColors.TextPrimary,
+                            )
+                            Text(
+                                text = formatDurationMsMmSs(lastSession.durationActiveMs),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = PausaColors.TextSecondary,
+                            )
+                        }
+                        Text(
+                            text = formatLastSessionMetricLabel(lastSession),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = metricColor,
+                        )
+                    }
                 }
 
                 PausaSecondaryButton(

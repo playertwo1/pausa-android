@@ -464,6 +464,39 @@ class SessionOrchestratorTest {
     }
 
     @Test
+    fun finishReview_defaultsToSessionRepositoryDeleteAudio() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sessionRepo = FakeSessionRepository()
+        val prefsRepo = FakePreferencesRepository(
+            UserPreferences(
+                activeModelId = null,
+                retentionPolicy = RetentionPolicy.DELETE_AFTER_REVIEW,
+            ),
+        )
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { EmptyAudioSource() },
+            countdownSeconds = 1,
+            countdownStepDelayMs = 1L,
+        )
+        val orchestrator = SessionOrchestrator(
+            scope = backgroundScope,
+            sessionController = controller,
+            sessionRepository = sessionRepo,
+            goalRepository = FakeGoalRepository(),
+            preferencesRepository = prefsRepo,
+            modelRepository = FakeModelRepository(emptyList()),
+            metricsEngine = DeterministicMetricsEngine(),
+            coach = RuleBasedCoach(),
+            sessionExporter = JsonSessionExporter(),
+            ioDispatcher = dispatcher,
+        )
+
+        orchestrator.finishReview("s-default-delete")
+        assertEquals(listOf("s-default-delete"), sessionRepo.deletedAudioIds)
+    }
+
+    @Test
     fun cancelCountdown_abortsPendingStartSessionAwaitingStartupMaintenance() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val maintenanceGate = CompletableDeferred<Unit>()
@@ -1046,8 +1079,21 @@ class SessionOrchestratorTest {
             details.value = details.value + (sessionId to updated)
         }
 
+        val deletedAudioIds = mutableListOf<String>()
+
         override suspend fun delete(id: String) {
             details.value = details.value - id
+        }
+
+        override suspend fun deleteAudio(sessionId: String) {
+            deletedAudioIds += sessionId
+            val current = details.value[sessionId] ?: return
+            details.value = details.value + (
+                sessionId to current.copy(
+                    session = current.session.copy(audioId = null),
+                    audioAsset = null,
+                )
+            )
         }
 
         override suspend fun deleteAll() {
