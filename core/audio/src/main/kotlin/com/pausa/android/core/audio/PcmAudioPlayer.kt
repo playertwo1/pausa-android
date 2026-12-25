@@ -18,11 +18,23 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Reprodutor de trechos PCM signed 16-bit via [AudioTrack] a partir de bytes descriptografados
  * fornecidos pela camada de armazenamento (SPEC §3.3, §4.1).
  */
-class PcmAudioPlayer(
-    private val pcmProvider: suspend (AudioHandle) -> ByteArray?,
+class PcmAudioPlayer internal constructor(
+    private val pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> ByteArray?,
     private val playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val marginMs: Long = DEFAULT_MARGIN_MS,
+    private val sinkFactory: (sampleRate: Int, channels: Int, bytesPerFrame: Int) -> PlaybackSink,
 ) : AudioPlayer {
+
+    constructor(
+        pcmProvider: suspend (AudioHandle, startSample: Long, sampleCount: Int) -> ByteArray?,
+        playbackDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        marginMs: Long = DEFAULT_MARGIN_MS,
+    ) : this(
+        pcmProvider = pcmProvider,
+        playbackDispatcher = playbackDispatcher,
+        marginMs = marginMs,
+        sinkFactory = ::createAudioTrackSink,
+    )
 
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
@@ -33,36 +45,184 @@ class PcmAudioPlayer(
     private val stopRequested = AtomicBoolean(false)
 
     @Volatile
-    private var activeTrack: AudioTrack? = null
+    private var activeSink: PlaybackSink? = null
 
     override suspend fun playRange(audio: AudioHandle, startMs: Long, endMs: Long) {
         stop()
         stopRequested.set(false)
 
         withContext(playbackDispatcher) {
-            val pcmBytes = pcmProvider(audio) ?: return@withContext
-            if (pcmBytes.isEmpty()) return@withContext
+            val sampleRate = audio.sampleRate.coerceAtLeast(1)
+            val channels = audio.channels.coerceAtLeast(1)
+            val bytesPerFrame = channels * BYTES_PER_SAMPLE
 
-            val bytesPerFrame = audio.channels.coerceAtLeast(1) * BYTES_PER_SAMPLE
-            val totalFrames = pcmBytes.size / bytesPerFrame
-            val totalDurationMs = (totalFrames.toLong() * 1_000L) / audio.sampleRate.coerceAtLeast(1)
+            val range = computeSampleRange(
+                audio = audio,
+                startMs = startMs,
+                endMs = endMs,
+                marginMs = marginMs,
+            ) ?: return@withContext
 
-            val clampedStartMs = (startMs - marginMs).coerceIn(0L, totalDurationMs)
-            val clampedEndMs = (endMs + marginMs).coerceIn(clampedStartMs, totalDurationMs)
+            val pcmBytes = pcmProvider(audio, range.startSample, range.sampleCount)
+                ?: return@withContext
+            val alignedEndByte = (pcmBytes.size / bytesPerFrame) * bytesPerFrame
+            if (alignedEndByte <= 0) return@withContext
 
-            val startByte = msToAlignedByteOffset(clampedStartMs, audio.sampleRate, bytesPerFrame)
-                .coerceIn(0, pcmBytes.size)
-            val endByte = msToAlignedByteOffset(clampedEndMs, audio.sampleRate, bytesPerFrame)
-                .coerceIn(startByte, pcmBytes.size)
-            if (endByte <= startByte) return@withContext
+            val sink = sinkFactory(sampleRate, channels, bytesPerFrame)
+            activeSink = sink
+            _isPlaying.value = true
+            _currentPositionMs.value = range.clampedStartMs
 
-            val channelMask = if (audio.channels <= 1) {
+            try {
+                sink.play()
+                var offset = 0
+                val chunkBytes = bytesPerFrame * CHUNK_FRAMES
+
+                while (offset < alignedEndByte && !stopRequested.get()) {
+                    val toWrite = minOf(chunkBytes, alignedEndByte - offset)
+                    val written = sink.write(pcmBytes, offset, toWrite)
+                    if (written <= 0) break
+
+                    offset += written
+                    val absoluteFrame = range.startFrame + (offset / bytesPerFrame)
+                    _currentPositionMs.value = (absoluteFrame * 1_000L) / sampleRate
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                _isPlaying.value = false
+                sink.stopAndRelease()
+                activeSink = null
+            }
+        }
+    }
+
+    override suspend fun pause() {
+        stopRequested.set(true)
+        activeSink?.pause()
+        _isPlaying.value = false
+    }
+
+    override suspend fun stop() {
+        stopRequested.set(true)
+        val sink = activeSink
+        activeSink = null
+        sink?.stopAndRelease()
+        _isPlaying.value = false
+    }
+
+    internal data class SampleRange(
+        val clampedStartMs: Long,
+        val startFrame: Long,
+        val startSample: Long,
+        val sampleCount: Int,
+    )
+
+    internal interface PlaybackSink {
+        fun play()
+        fun write(data: ByteArray, offset: Int, size: Int): Int
+        fun pause()
+        fun stopAndRelease()
+    }
+
+    private class AudioTrackSink(
+        private val track: AudioTrack,
+    ) : PlaybackSink {
+        override fun play() {
+            track.play()
+        }
+
+        override fun write(data: ByteArray, offset: Int, size: Int): Int =
+            track.write(data, offset, size)
+
+        override fun pause() {
+            try {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.pause()
+                }
+            } catch (_: IllegalStateException) {
+                // Ignora se já liberado.
+            }
+        }
+
+        override fun stopAndRelease() {
+            try {
+                if (track.state == AudioTrack.STATE_INITIALIZED &&
+                    track.playState != AudioTrack.PLAYSTATE_STOPPED
+                ) {
+                    track.stop()
+                }
+            } catch (_: IllegalStateException) {
+                // Ignora se já parado.
+            } finally {
+                try {
+                    track.release()
+                } catch (_: IllegalStateException) {
+                    // Ignora se já liberado.
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MARGIN_MS = 2_000L
+        const val BYTES_PER_SAMPLE = 2
+        const val CHUNK_FRAMES = 512
+
+        internal fun computeSampleRange(
+            audio: AudioHandle,
+            startMs: Long,
+            endMs: Long,
+            marginMs: Long,
+        ): SampleRange? {
+            val sampleRate = audio.sampleRate.coerceAtLeast(1)
+            val channels = audio.channels.coerceAtLeast(1)
+
+            val clampedStartMs = (startMs - marginMs).coerceAtLeast(0L)
+            val clampedEndMs = (endMs + marginMs).coerceAtLeast(clampedStartMs)
+
+            val rawStartFrame = (clampedStartMs * sampleRate.toLong()) / 1_000L
+            val rawEndFrame = (clampedEndMs * sampleRate.toLong()) / 1_000L
+
+            val startFrame: Long
+            val endFrame: Long
+            if (audio.numSamples > 0L) {
+                val maxFrames = audio.numSamples / channels.toLong()
+                startFrame = rawStartFrame.coerceIn(0L, maxFrames)
+                endFrame = rawEndFrame.coerceIn(startFrame, maxFrames)
+            } else {
+                startFrame = rawStartFrame.coerceAtLeast(0L)
+                endFrame = rawEndFrame.coerceAtLeast(startFrame)
+            }
+
+            val startSample = startFrame * channels.toLong()
+            val rawSampleCount = (endFrame - startFrame) * channels.toLong()
+            if (rawSampleCount <= 0L) return null
+
+            val maxFrameAlignedSamples = ((Int.MAX_VALUE / channels) * channels).toLong()
+            val sampleCount = rawSampleCount.coerceAtMost(maxFrameAlignedSamples).toInt()
+            if (sampleCount <= 0) return null
+
+            return SampleRange(
+                clampedStartMs = clampedStartMs,
+                startFrame = startFrame,
+                startSample = startSample,
+                sampleCount = sampleCount,
+            )
+        }
+
+        private fun createAudioTrackSink(
+            sampleRate: Int,
+            channels: Int,
+            bytesPerFrame: Int,
+        ): PlaybackSink {
+            val channelMask = if (channels <= 1) {
                 AudioFormat.CHANNEL_OUT_MONO
             } else {
                 AudioFormat.CHANNEL_OUT_STEREO
             }
             val minBufferSize = AudioTrack.getMinBufferSize(
-                audio.sampleRate,
+                sampleRate,
                 channelMask,
                 AudioFormat.ENCODING_PCM_16BIT,
             ).coerceAtLeast(bytesPerFrame * CHUNK_FRAMES)
@@ -77,7 +237,7 @@ class PcmAudioPlayer(
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(audio.sampleRate)
+                        .setSampleRate(sampleRate)
                         .setChannelMask(channelMask)
                         .build(),
                 )
@@ -85,85 +245,7 @@ class PcmAudioPlayer(
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
 
-            activeTrack = track
-            _isPlaying.value = true
-            _currentPositionMs.value = clampedStartMs
-
-            try {
-                track.play()
-                var offset = startByte
-                val chunkBytes = bytesPerFrame * CHUNK_FRAMES
-
-                while (offset < endByte && !stopRequested.get()) {
-                    val toWrite = minOf(chunkBytes, endByte - offset)
-                    val written = track.write(pcmBytes, offset, toWrite)
-                    if (written <= 0) break
-
-                    offset += written
-                    val framesPlayed = offset / bytesPerFrame
-                    _currentPositionMs.value = (framesPlayed.toLong() * 1_000L) / audio.sampleRate
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } finally {
-                _isPlaying.value = false
-                releaseTrack(track)
-                activeTrack = null
-            }
+            return AudioTrackSink(track)
         }
-    }
-
-    override suspend fun pause() {
-        stopRequested.set(true)
-        val track = activeTrack
-        if (track != null) {
-            try {
-                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                    track.pause()
-                }
-            } catch (_: IllegalStateException) {
-                // Ignora se já liberado.
-            }
-        }
-        _isPlaying.value = false
-    }
-
-    override suspend fun stop() {
-        stopRequested.set(true)
-        val track = activeTrack
-        activeTrack = null
-        if (track != null) {
-            releaseTrack(track)
-        }
-        _isPlaying.value = false
-    }
-
-    private fun releaseTrack(track: AudioTrack) {
-        try {
-            if (track.state == AudioTrack.STATE_INITIALIZED &&
-                track.playState != AudioTrack.PLAYSTATE_STOPPED
-            ) {
-                track.stop()
-            }
-        } catch (_: IllegalStateException) {
-            // Ignora se já parado.
-        } finally {
-            try {
-                track.release()
-            } catch (_: IllegalStateException) {
-                // Ignora se já liberado.
-            }
-        }
-    }
-
-    private fun msToAlignedByteOffset(timeMs: Long, sampleRate: Int, bytesPerFrame: Int): Int {
-        val frameIndex = (timeMs * sampleRate.toLong()) / 1_000L
-        return (frameIndex * bytesPerFrame.toLong()).toInt()
-    }
-
-    companion object {
-        const val DEFAULT_MARGIN_MS = 2_000L
-        const val BYTES_PER_SAMPLE = 2
-        const val CHUNK_FRAMES = 512
     }
 }
