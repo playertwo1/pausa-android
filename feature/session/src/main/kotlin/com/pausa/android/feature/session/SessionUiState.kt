@@ -63,16 +63,6 @@ data class SessionRunUiState(
 fun clampMetronomeBpm(bpm: Int): Int = bpm.coerceIn(MIN_METRONOME_BPM, MAX_METRONOME_BPM)
 
 /**
- * Formata milissegundos no padrão tabular `MM:SS`, limitando valores negativos a `00:00`.
- */
-fun formatTimer(remainingOrElapsedMs: Long): String {
-    val totalSeconds = remainingOrElapsedMs.coerceAtLeast(0L) / 1000L
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return "%02d:%02d".format(minutes, seconds)
-}
-
-/**
  * Rótulo acessível para as opções de duração de S04.
  */
 fun formatDurationOptionLabel(durationSec: Int): String {
