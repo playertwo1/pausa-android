@@ -3,9 +3,16 @@ package com.pausa.android
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,7 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -27,11 +36,9 @@ import androidx.navigation.navArgument
 import com.pausa.android.core.design.components.PausaBottomBar
 import com.pausa.android.core.design.components.PausaTab
 import com.pausa.android.core.design.theme.PausaColors
+import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.domain.model.GoalPreset
-import com.pausa.android.core.domain.model.MetricKey
-import com.pausa.android.core.domain.model.MetricState
 import com.pausa.android.core.domain.model.ModelInstallState
-import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.TrainingGoal
@@ -62,7 +69,6 @@ import com.pausa.android.feature.settings.PrivacyScreen
 import com.pausa.android.feature.settings.PrivacyUiState
 import com.pausa.android.feature.settings.SettingsScreen
 import com.pausa.android.feature.settings.SettingsUiState
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 object PausaRoutes {
@@ -91,6 +97,43 @@ private val ROOT_TABS = setOf(
     PausaRoutes.HISTORY,
     PausaRoutes.SETTINGS,
 )
+
+/**
+ * Rastreia se `SESSION_RUN` já entrou em `PREPARING` ou `COUNTDOWN` para que uma
+ * transição subsequente para `IDLE` (ex.: interrupção em background durante a contagem)
+ * retorne para `SESSION_CONFIG` em vez de prender o usuário em `TransitionalContent`.
+ */
+internal class SessionRunIdleRecoveryTracker {
+    private var enteredPreRecordingOnSessionRun: Boolean = false
+
+    fun onStateChanged(
+        state: SessionState,
+        isOnSessionRun: Boolean,
+    ): Boolean {
+        if (!isOnSessionRun) {
+            enteredPreRecordingOnSessionRun = false
+            return false
+        }
+        return when (state) {
+            SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                enteredPreRecordingOnSessionRun = true
+                false
+            }
+            SessionState.IDLE -> {
+                if (enteredPreRecordingOnSessionRun) {
+                    enteredPreRecordingOnSessionRun = false
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> {
+                enteredPreRecordingOnSessionRun = false
+                false
+            }
+        }
+    }
+}
 
 @Composable
 fun PausaNavHost(
@@ -139,7 +182,7 @@ private fun PausaNavHostLoaded(
     val orchestrator = container.sessionOrchestrator
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
-    val sessions by container.sessionRepository.observeAll().collectAsState(initial = emptyList())
+    val sessionSummaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
     val controllerSnapshot by container.sessionController.snapshot.collectAsState()
     val analysisState by orchestrator.analysisState.collectAsState()
     val privacyExportState by orchestrator.privacyExportState.collectAsState()
@@ -159,45 +202,49 @@ private fun PausaNavHostLoaded(
     var selectedHistoryPeriod by remember { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
     var selectedEvolutionSeriesKey by remember { mutableStateOf<String?>(null) }
 
-    // Mapeamento de detalhes para S03 (última sessão), S10 (histórico) e S11 (evolução).
-    var historyItems by remember { mutableStateOf<List<HistoryItemUi>>(emptyList()) }
-    var latestSessionDetail by remember { mutableStateOf<SessionDetail?>(null) }
-
-    LaunchedEffect(sessions) {
-        val loaded = sessions.map { session ->
-            val detail = container.sessionRepository.observe(session.id).first()
-            val wpmMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.WPM_GLOBAL }
-            val pauseMetric = detail?.metrics?.firstOrNull { it.key == MetricKey.PAUSE_MEDIAN_MS }
-            HistoryItemUi(
-                session = session,
-                wpmGlobal = wpmMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                pauseMedianMs = pauseMetric?.takeIf { it.state != MetricState.UNAVAILABLE }?.value,
-                isAcousticOnly = session.isAcousticOnly || wpmMetric == null || wpmMetric.state == MetricState.UNAVAILABLE,
-            )
-        }
-        historyItems = loaded
-        val latest = sessions.maxByOrNull { it.createdAtUtcMs }
-        latestSessionDetail = latest?.let { container.sessionRepository.observe(it.id).first() }
+    // Mapeamento de resumos para S03 (última sessão), S10 (histórico) e S11 (evolução).
+    val historyItems = remember(sessionSummaries) {
+        sessionSummaries.map { HistoryItemUi.fromSessionSummary(it) }
+    }
+    val lastSession = remember(sessionSummaries) {
+        sessionSummaries.maxByOrNull { it.session.createdAtUtcMs }
+            ?.let { LastSessionSummary.fromSessionSummary(it) }
     }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val idleRecoveryTracker = remember { SessionRunIdleRecoveryTracker() }
+
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
-    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId) {
-        val currentRoute = navController.currentBackStackEntry?.destination?.route
+    LaunchedEffect(controllerSnapshot.state, analysisState.lastReportSessionId, currentRoute) {
+        val activeRoute = navController.currentBackStackEntry?.destination?.route
+        val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
+            state = controllerSnapshot.state,
+            isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+        )
         when (controllerSnapshot.state) {
             SessionState.PREPARING,
             SessionState.COUNTDOWN,
             SessionState.RECORDING,
             SessionState.USER_PAUSED,
             -> {
-                if (currentRoute != PausaRoutes.SESSION_RUN) {
+                if (activeRoute != PausaRoutes.SESSION_RUN) {
                     navController.navigate(PausaRoutes.SESSION_RUN) {
                         launchSingleTop = true
+                    }
+                    if (controllerSnapshot.state == SessionState.PREPARING ||
+                        controllerSnapshot.state == SessionState.COUNTDOWN
+                    ) {
+                        idleRecoveryTracker.onStateChanged(
+                            state = controllerSnapshot.state,
+                            isOnSessionRun = true,
+                        )
                     }
                 }
             }
 
             SessionState.RECOVER_OR_DISCARD -> {
-                if (currentRoute != PausaRoutes.INTERRUPTED) {
+                if (activeRoute != PausaRoutes.INTERRUPTED) {
                     navController.navigate(PausaRoutes.INTERRUPTED) {
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
                         launchSingleTop = true
@@ -206,7 +253,7 @@ private fun PausaNavHostLoaded(
             }
 
             SessionState.FINALIZING, SessionState.ANALYZING -> {
-                if (currentRoute != PausaRoutes.PROCESSING) {
+                if (activeRoute != PausaRoutes.PROCESSING) {
                     navController.navigate(PausaRoutes.PROCESSING) {
                         launchSingleTop = true
                     }
@@ -216,8 +263,8 @@ private fun PausaNavHostLoaded(
             SessionState.REVIEW -> {
                 val reportId = analysisState.lastReportSessionId
                 if (reportId != null &&
-                    currentRoute != PausaRoutes.REPORT &&
-                    currentRoute != PausaRoutes.REVIEW
+                    activeRoute != PausaRoutes.REPORT &&
+                    activeRoute != PausaRoutes.REVIEW
                 ) {
                     navController.navigate(PausaRoutes.report(reportId)) {
                         popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -226,12 +273,21 @@ private fun PausaNavHostLoaded(
                 }
             }
 
+            SessionState.IDLE -> {
+                if (shouldRecoverToConfig) {
+                    if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
+                        navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+
             else -> Unit
         }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in ROOT_TABS
 
     val selectedTab = when (currentRoute) {
@@ -346,7 +402,7 @@ private fun PausaNavHostLoaded(
                         state = TodayUiState(
                             defaultDurationSec = prefs.defaultDurationSec,
                             currentGoal = activeGoal,
-                            lastSession = latestSessionDetail?.let { LastSessionSummary.fromSessionDetail(it) },
+                            lastSession = lastSession,
                             isAcousticOnlyMode = isAcousticOnlyMode,
                             reduceMotion = prefs.reduceMotion,
                         ),
@@ -395,20 +451,45 @@ private fun PausaNavHostLoaded(
 
                 // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
                 composable(PausaRoutes.SESSION_RUN) {
-                    BackHandler {
-                        when (controllerSnapshot.state) {
-                            SessionState.PREPARING, SessionState.COUNTDOWN -> {
-                                orchestrator.cancelCountdown()
-                                navController.popBackStack()
-                            }
-                            SessionState.RECORDING, SessionState.USER_PAUSED -> {
-                                orchestrator.stopAndAnalyze()
-                                navController.navigate(PausaRoutes.PROCESSING) {
+                    var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+                    LaunchedEffect(controllerSnapshot.state) {
+                        if (controllerSnapshot.state != SessionState.RECORDING &&
+                            controllerSnapshot.state != SessionState.USER_PAUSED
+                        ) {
+                            showExitConfirmDialog = false
+                        }
+                    }
+
+                    val returnToSessionConfig: () -> Unit = {
+                        if (navController.currentBackStackEntry?.destination?.route == PausaRoutes.SESSION_RUN) {
+                            if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
+                                navController.navigate(PausaRoutes.SESSION_CONFIG) {
+                                    popUpTo(PausaRoutes.TODAY) { inclusive = false }
                                     launchSingleTop = true
                                 }
                             }
+                        }
+                    }
+
+                    val discardAndReturnToday: () -> Unit = {
+                        orchestrator.discardCurrentSession()
+                        navController.navigate(PausaRoutes.TODAY) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                        }
+                    }
+
+                    BackHandler {
+                        when (controllerSnapshot.state) {
+                            SessionState.IDLE, SessionState.PREPARING, SessionState.COUNTDOWN -> {
+                                orchestrator.cancelCountdown()
+                                returnToSessionConfig()
+                            }
+                            SessionState.RECORDING, SessionState.USER_PAUSED -> {
+                                showExitConfirmDialog = true
+                            }
                             else -> {
-                                navController.popBackStack()
+                                returnToSessionConfig()
                             }
                         }
                     }
@@ -426,21 +507,86 @@ private fun PausaNavHostLoaded(
                             pulseTick = controllerSnapshot.pulseTick,
                             microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
                             isAcousticOnly = isAcousticOnlyMode,
+                            topic = controllerSnapshot.topic,
                             interruptionReason = controllerSnapshot.interruptionReason,
                         ),
                         onCancelCountdown = {
                             orchestrator.cancelCountdown()
-                            navController.popBackStack()
+                            returnToSessionConfig()
                         },
                         onPause = { orchestrator.pauseSession() },
                         onResume = { orchestrator.resumeSession() },
                         onStop = {
                             orchestrator.stopAndAnalyze()
-                            navController.navigate(PausaRoutes.PROCESSING) {
-                                launchSingleTop = true
-                            }
                         },
+                        onDiscard = discardAndReturnToday,
                     )
+
+                    if (showExitConfirmDialog &&
+                        (controllerSnapshot.state == SessionState.RECORDING ||
+                            controllerSnapshot.state == SessionState.USER_PAUSED)
+                    ) {
+                        AlertDialog(
+                            onDismissRequest = { showExitConfirmDialog = false },
+                            containerColor = PausaColors.SurfaceElevated,
+                            titleContentColor = PausaColors.TextPrimary,
+                            textContentColor = PausaColors.TextSecondary,
+                            title = {
+                                Text(
+                                    text = "Sair do ensaio?",
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Escolha se deseja continuar o ensaio, encerrar para analisar ou descartar esta gravação.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            },
+                            confirmButton = {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    TextButton(
+                                        onClick = { showExitConfirmDialog = false },
+                                        modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                                    ) {
+                                        Text(
+                                            text = "Continuar",
+                                            color = PausaColors.TextPrimary,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            showExitConfirmDialog = false
+                                            orchestrator.stopAndAnalyze()
+                                        },
+                                        modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                                    ) {
+                                        Text(
+                                            text = "Encerrar e analisar",
+                                            color = PausaColors.MintAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            showExitConfirmDialog = false
+                                            discardAndReturnToday()
+                                        },
+                                        modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                                    ) {
+                                        Text(
+                                            text = "Descartar",
+                                            color = PausaColors.CoralError,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
 
                 // S06 — Metrônomo silencioso

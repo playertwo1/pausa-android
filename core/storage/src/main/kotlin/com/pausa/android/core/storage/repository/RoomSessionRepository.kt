@@ -8,6 +8,7 @@ import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.model.SessionStatus
+import com.pausa.android.core.domain.model.SessionSummary
 import com.pausa.android.core.domain.model.TranscriptOrigin
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
@@ -57,6 +58,9 @@ class RoomSessionRepository(
 
     override fun observeAll(): Flow<List<Session>> =
         dao.observeSessions().map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeSummaries(): Flow<List<SessionSummary>> =
+        dao.observeSessionSummaries().map { rows -> rows.map { it.toDomain() } }
 
     override fun observe(id: String): Flow<SessionDetail?> =
         dao.observeSession(id).flatMapLatest { row ->

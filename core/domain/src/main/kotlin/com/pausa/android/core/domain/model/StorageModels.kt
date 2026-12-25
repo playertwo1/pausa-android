@@ -51,26 +51,6 @@ data class UserPreferences(
 )
 
 @Serializable
-data class ConsentGrant(
-    val id: String,
-    val integration: String,
-    val scope: String,
-    val grantedAtUtcMs: Long,
-    val revokedAtUtcMs: Long?,
-    val version: Int,
-)
-
-@Serializable
-data class ExportJob(
-    val id: String,
-    val sessionId: String?,
-    val format: String,
-    val status: String,
-    val createdAtUtcMs: Long,
-    val expiresAtUtcMs: Long?,
-)
-
-@Serializable
 data class SessionDetail(
     val session: Session,
     val audioAsset: AudioAsset?,
