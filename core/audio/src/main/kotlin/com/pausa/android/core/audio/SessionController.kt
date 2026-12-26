@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -103,9 +104,12 @@ class SessionController(
     private var countdownJob: Job? = null
 
     private var currentSessionId: String? = null
+    @Volatile
     private var activeSegmentStartMediaMs: Long = 0L
+    @Volatile
     private var activeSegmentElapsedStartMs: Long? = null
     private var activeSegmentIndex: Int = 0
+    @Volatile
     private var accumulatedActiveMs: Long = 0L
     private var totalSamples: Long = 0L
     private var sampleRate: Int = PcmResampler.TARGET_SAMPLE_RATE
@@ -167,23 +171,31 @@ class SessionController(
             currentGoalId = goalId
 
             transitionTo(SessionState.COUNTDOWN)
-            updateSnapshot(
-                sessionId = currentSessionId,
-                countdownRemainingSec = countdownSeconds,
-                durationActiveMs = 0L,
-                interruptionReason = null,
-                bpm = currentBpm,
-                metronomeEnabled = currentMetronomeEnabled,
-                durationLimitSec = currentDurationLimitSec,
-                topic = currentTopic,
-                goalId = currentGoalId,
-            )
+            _snapshot.update { currentSnap ->
+                currentSnap.copy(
+                    sessionId = currentSessionId,
+                    countdownRemainingSec = countdownSeconds,
+                    durationActiveMs = 0L,
+                    interruptionReason = null,
+                    bpm = currentBpm,
+                    metronomeEnabled = currentMetronomeEnabled,
+                    durationLimitSec = currentDurationLimitSec,
+                    topic = currentTopic,
+                    goalId = currentGoalId,
+                )
+            }
 
             countdownJob?.cancel()
             countdownJob = scope.launch {
                 try {
                     for (remaining in countdownSeconds downTo 1) {
-                        updateSnapshot(countdownRemainingSec = remaining)
+                        _snapshot.update { currentSnap ->
+                            if (currentSnap.state != SessionState.COUNTDOWN) {
+                                currentSnap
+                            } else {
+                                currentSnap.copy(countdownRemainingSec = remaining)
+                            }
+                        }
                         delay(countdownStepDelayMs)
                     }
                     beginRecordingAfterCountdown()
@@ -225,12 +237,14 @@ class SessionController(
             collectedSpeechIntervals += voiceDetector.finish()
             closeCurrentSegment(interruptionReason = null)
             transitionTo(SessionState.USER_PAUSED)
-            updateSnapshot(
-                durationActiveMs = accumulatedActiveMs,
-                currentLevelNormalized = 0f,
-                segments = closedSegments.toList(),
-                droppedFrames = totalDroppedFrames,
-            )
+            _snapshot.update { currentSnap ->
+                currentSnap.copy(
+                    durationActiveMs = accumulatedActiveMs,
+                    currentLevelNormalized = 0f,
+                    segments = closedSegments.toList(),
+                    droppedFrames = totalDroppedFrames,
+                )
+            }
         }
     }
 
@@ -276,12 +290,14 @@ class SessionController(
             val result = buildCaptureResult()
             pendingCaptureResult = result
 
-            updateSnapshot(
-                durationActiveMs = accumulatedActiveMs,
-                currentLevelNormalized = 0f,
-                segments = closedSegments.toList(),
-                droppedFrames = result.droppedFrames,
-            )
+            _snapshot.update { currentSnap ->
+                currentSnap.copy(
+                    durationActiveMs = accumulatedActiveMs,
+                    currentLevelNormalized = 0f,
+                    segments = closedSegments.toList(),
+                    droppedFrames = result.droppedFrames,
+                )
+            }
             result
         }
     }
@@ -341,13 +357,15 @@ class SessionController(
                 transitionTo(SessionState.RECOVER_OR_DISCARD)
             }
 
-            updateSnapshot(
-                durationActiveMs = accumulatedActiveMs,
-                currentLevelNormalized = 0f,
-                segments = closedSegments.toList(),
-                droppedFrames = totalDroppedFrames,
-                interruptionReason = reason,
-            )
+            _snapshot.update { currentSnap ->
+                currentSnap.copy(
+                    durationActiveMs = accumulatedActiveMs,
+                    currentLevelNormalized = 0f,
+                    segments = closedSegments.toList(),
+                    droppedFrames = totalDroppedFrames,
+                    interruptionReason = reason,
+                )
+            }
             partialResult
         }
     }
@@ -416,7 +434,7 @@ class SessionController(
             }
             transitionTo(SessionState.FAILED)
             transitionTo(SessionState.RECOVER_OR_DISCARD)
-            updateSnapshot(interruptionReason = reason)
+            _snapshot.update { currentSnap -> currentSnap.copy(interruptionReason = reason) }
         }
     }
 
@@ -425,13 +443,18 @@ class SessionController(
      */
     fun refreshActiveDuration(): Long {
         val elapsedStart = activeSegmentElapsedStartMs
-        val currentTotal = if (_snapshot.value.state == SessionState.RECORDING && elapsedStart != null) {
-            accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
-        } else {
-            accumulatedActiveMs
+        var result = accumulatedActiveMs
+        _snapshot.update { currentSnap ->
+            if (currentSnap.state == SessionState.RECORDING && elapsedStart != null) {
+                val currentTotal = accumulatedActiveMs + (nowMs() - elapsedStart).coerceAtLeast(0L)
+                result = currentTotal
+                currentSnap.copy(durationActiveMs = currentTotal)
+            } else {
+                result = accumulatedActiveMs
+                currentSnap
+            }
         }
-        updateSnapshot(durationActiveMs = currentTotal)
-        return currentTotal
+        return result
     }
 
     /**
@@ -465,7 +488,7 @@ class SessionController(
         mutex.withLock {
             if (_snapshot.value.state != SessionState.COUNTDOWN) return
             transitionTo(SessionState.RECORDING)
-            updateSnapshot(countdownRemainingSec = 0)
+            _snapshot.update { currentSnap -> currentSnap.copy(countdownRemainingSec = 0) }
             startCaptureSegmentLocked()
         }
     }
@@ -478,7 +501,13 @@ class SessionController(
 
         if (currentMetronomeEnabled) {
             metronomeClock.start(scope, currentBpm) { tick ->
-                updateSnapshot(pulseTick = tick)
+                _snapshot.update { currentSnap ->
+                    if (currentSnap.state != SessionState.RECORDING) {
+                        currentSnap
+                    } else {
+                        currentSnap.copy(pulseTick = tick)
+                    }
+                }
             }
         }
 
@@ -512,23 +541,22 @@ class SessionController(
     }
 
     private fun handleFrame(frame: PcmFrame) {
-        val snapshotFrame = frame.snapshot()
-        sampleRate = snapshotFrame.rate
-        totalSamples += snapshotFrame.samples.size.toLong()
-        pcmChunkSink.write(snapshotFrame)
-        qualityAccumulator.add(snapshotFrame.samples)
+        sampleRate = frame.rate
+        totalSamples += frame.samples.size.toLong()
+        pcmChunkSink.write(frame)
+        qualityAccumulator.add(frame.samples)
 
-        val level = levelMeter.measure(snapshotFrame.samples)
+        val level = levelMeter.measure(frame.samples)
         recentAmplitudesBuffer.addLast(level.normalizedLevel)
         while (recentAmplitudesBuffer.size > MAX_RECENT_AMPLITUDES) {
             recentAmplitudesBuffer.removeFirst()
         }
 
-        val offsetSamples = activeSegmentStartMediaMs * snapshotFrame.rate / 1_000L
+        val offsetSamples = activeSegmentStartMediaMs * frame.rate / 1_000L
         val adjustedFrame = PcmFrame(
-            startSample = snapshotFrame.startSample + offsetSamples,
-            samples = snapshotFrame.samples,
-            rate = snapshotFrame.rate,
+            startSample = frame.startSample + offsetSamples,
+            samples = frame.samples,
+            rate = frame.rate,
         )
         val emittedIntervals = voiceDetector.accept(adjustedFrame)
         if (emittedIntervals.isNotEmpty()) {
@@ -547,12 +575,20 @@ class SessionController(
             accumulatedActiveMs
         }
 
-        updateSnapshot(
-            durationActiveMs = currentActiveMs,
-            currentLevelNormalized = level.normalizedLevel,
-            recentAmplitudes = recentAmplitudesBuffer.toList(),
-            droppedFrames = totalDroppedFrames,
-        )
+        val amplitudesSnapshot = recentAmplitudesBuffer.toList()
+        val dropped = totalDroppedFrames
+        _snapshot.update { currentSnap ->
+            if (currentSnap.state != SessionState.RECORDING) {
+                currentSnap
+            } else {
+                currentSnap.copy(
+                    durationActiveMs = currentActiveMs,
+                    currentLevelNormalized = level.normalizedLevel,
+                    recentAmplitudes = amplitudesSnapshot,
+                    droppedFrames = dropped,
+                )
+            }
+        }
     }
 
     private fun buildCaptureResult(): SessionCaptureResult {
@@ -632,7 +668,7 @@ class SessionController(
         check(SessionStateMachine.canTransition(current, next)) {
             "Transição inválida: $current -> $next"
         }
-        updateSnapshot(state = next)
+        _snapshot.update { currentSnap -> currentSnap.copy(state = next) }
     }
 
     private fun resetSessionData() {
@@ -650,42 +686,6 @@ class SessionController(
         activeSegmentDroppedFrames = 0
         pendingCaptureResult = null
         sampleRate = PcmResampler.TARGET_SAMPLE_RATE
-    }
-
-    private fun updateSnapshot(
-        state: SessionState = _snapshot.value.state,
-        sessionId: String? = _snapshot.value.sessionId,
-        durationActiveMs: Long = _snapshot.value.durationActiveMs,
-        countdownRemainingSec: Int = _snapshot.value.countdownRemainingSec,
-        currentLevelNormalized: Float = _snapshot.value.currentLevelNormalized,
-        recentAmplitudes: List<Float> = _snapshot.value.recentAmplitudes,
-        pulseTick: Long = _snapshot.value.pulseTick,
-        segments: List<CaptureSegment> = _snapshot.value.segments,
-        droppedFrames: Int = _snapshot.value.droppedFrames,
-        interruptionReason: String? = _snapshot.value.interruptionReason,
-        bpm: Int = _snapshot.value.bpm,
-        metronomeEnabled: Boolean = _snapshot.value.metronomeEnabled,
-        durationLimitSec: Int = _snapshot.value.durationLimitSec,
-        topic: String? = _snapshot.value.topic,
-        goalId: String? = _snapshot.value.goalId,
-    ) {
-        _snapshot.value = SessionControllerSnapshot(
-            state = state,
-            sessionId = sessionId,
-            durationActiveMs = durationActiveMs,
-            countdownRemainingSec = countdownRemainingSec,
-            currentLevelNormalized = currentLevelNormalized,
-            recentAmplitudes = recentAmplitudes,
-            pulseTick = pulseTick,
-            segments = segments,
-            droppedFrames = droppedFrames,
-            interruptionReason = interruptionReason,
-            bpm = bpm,
-            metronomeEnabled = metronomeEnabled,
-            durationLimitSec = durationLimitSec,
-            topic = topic,
-            goalId = goalId,
-        )
     }
 
     companion object {

@@ -2,15 +2,6 @@ package com.pausa.android.core.asr
 
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
-import kotlinx.serialization.json.put
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
@@ -86,16 +77,10 @@ class HttpsAllowlistValidator(
  * Nota: hashes SHA-256 de produção devem ser fixados e auditados antes de release (ver ADR-002).
  */
 object ModelManifestCatalog {
-    const val CATALOG_VERSION: String = "1.0.0"
     const val RUNTIME_WHISPER_CPP: String = "whisper.cpp"
 
     const val MODEL_ID_TINY_PT_Q5_1: String = "whisper-tiny-pt-q5_1"
     const val MODEL_ID_BASE_PT_Q5_1: String = "whisper-base-pt-q5_1"
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-    }
 
     val whisperTinyPtQ51: ModelManifest = ModelManifest(
         id = MODEL_ID_TINY_PT_Q5_1,
@@ -171,88 +156,5 @@ object ModelManifestCatalog {
             )
         }
         allowlistValidator.validateOrThrow(manifest.url)
-    }
-
-    fun toJson(manifest: ModelManifest): String = manifestToJsonObject(manifest).toString()
-
-    fun manifestFromJson(jsonString: String): ModelManifest {
-        val obj = json.parseToJsonElement(jsonString).jsonObject
-        return parseManifestObject(obj)
-    }
-
-    fun catalogToJson(
-        manifests: List<ModelManifest>,
-        catalogVersion: String = CATALOG_VERSION,
-    ): String {
-        val root = buildJsonObject {
-            put("catalogVersion", catalogVersion)
-            put(
-                "models",
-                buildJsonArray {
-                    manifests.forEach { add(manifestToJsonObject(it)) }
-                },
-            )
-        }
-        return json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), root)
-    }
-
-    fun catalogFromJson(jsonString: String): List<ModelManifest> {
-        val root = json.parseToJsonElement(jsonString).jsonObject
-        val modelsArray = root["models"]?.jsonArray
-            ?: throw IllegalArgumentException("Campo 'models' ausente no catálogo JSON.")
-        return modelsArray.map { parseManifestObject(it.jsonObject) }
-    }
-
-    private fun manifestToJsonObject(manifest: ModelManifest) = buildJsonObject {
-        put("id", manifest.id)
-        put("version", manifest.version)
-        put("architecture", manifest.architecture)
-        put(
-            "languages",
-            buildJsonArray {
-                manifest.languages.forEach { add(it) }
-            },
-        )
-        put("url", manifest.url)
-        put("sha256", manifest.sha256.lowercase(Locale.ROOT))
-        put("sizeBytes", manifest.sizeBytes)
-        put("license", manifest.license)
-        put("runtime", manifest.runtime)
-        put("installState", manifest.installState.name)
-        manifest.localPath?.let { put("localPath", it) }
-    }
-
-    private fun parseManifestObject(obj: kotlinx.serialization.json.JsonObject): ModelManifest {
-        fun requireString(key: String): String =
-            obj[key]?.jsonPrimitive?.content
-                ?: throw IllegalArgumentException("Campo obrigatório '$key' ausente no manifesto JSON.")
-
-        val languages = obj["languages"]?.jsonArray?.map { it.jsonPrimitive.content }
-            ?: throw IllegalArgumentException("Campo obrigatório 'languages' ausente no manifesto JSON.")
-
-        val installStateRaw = obj["installState"]?.jsonPrimitive?.content
-        val installState = if (installStateRaw != null) {
-            runCatching { ModelInstallState.valueOf(installStateRaw) }
-                .getOrDefault(ModelInstallState.NOT_INSTALLED)
-        } else {
-            ModelInstallState.NOT_INSTALLED
-        }
-
-        val localPath = obj["localPath"]?.jsonPrimitive?.takeIf { !it.content.isEmpty() }?.content
-
-        return ModelManifest(
-            id = requireString("id"),
-            version = requireString("version"),
-            architecture = requireString("architecture"),
-            languages = languages,
-            url = requireString("url"),
-            sha256 = requireString("sha256").lowercase(Locale.ROOT),
-            sizeBytes = obj["sizeBytes"]?.jsonPrimitive?.long
-                ?: throw IllegalArgumentException("Campo obrigatório 'sizeBytes' ausente no manifesto JSON."),
-            license = requireString("license"),
-            runtime = requireString("runtime"),
-            installState = installState,
-            localPath = localPath,
-        )
     }
 }

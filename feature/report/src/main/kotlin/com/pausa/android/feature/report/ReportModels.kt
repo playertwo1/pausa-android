@@ -444,7 +444,7 @@ fun buildFillerInfoDetail(
 
     return MetricInfoDetail(
         title = "Candidatos a muletas",
-        formula = "Correspondência por regras sobre termos versionados na transcrição local. Revisões do usuário atualizam a contagem como USER_EDITED.",
+        formula = "Correspondência por regras sobre termos versionados na transcrição local. Suas revisões atualizam a contagem e ficam marcadas como editadas por você.",
         version = fillerCount?.algorithmVersion ?: detail.session.metricsVersion,
         extraItems = listOf(
             "Candidatos em aberto" to candidates.toString(),

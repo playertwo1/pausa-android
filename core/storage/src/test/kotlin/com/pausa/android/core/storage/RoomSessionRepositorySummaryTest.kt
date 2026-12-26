@@ -313,8 +313,8 @@ class RoomSessionRepositorySummaryTest {
 
         assertEquals(legacySummaries, projectedSummaries)
         assertEquals(legacyLatestId, projectedSummaries.maxByOrNull { it.session.createdAtUtcMs }?.session?.id)
-        assertEquals((sessionCount + 1) * (1 + wordsPerSession), baselineDecrypts)
-        assertTrue("Expected baseline to run many SELECT queries, was $baselineQueries", baselineQueries >= 400)
+        assertEquals((sessionCount + 1) * 2, baselineDecrypts)
+        assertTrue("Expected baseline to run many SELECT queries, was $baselineQueries", baselineQueries >= 300)
         assertEquals(1, optimizedQueries)
         assertEquals(0, optimizedDecrypts)
         assertTrue(

@@ -50,6 +50,38 @@ class SessionPlaybackDelegateTest {
     }
 
     @Test
+    fun togglePlayRange_switchesToNewWindowWhenPlayingDifferentWindow() = runTest {
+        val player = FakeAudioPlayer()
+        val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+        val detail = sampleDetail(withAudio = true)
+        val firstWindow = PlaybackWindow(
+            startMs = 1_000L,
+            endMs = 4_000L,
+            focusStartMs = 2_000L,
+            focusEndMs = 3_000L,
+        )
+        val secondWindow = PlaybackWindow(
+            startMs = 5_000L,
+            endMs = 8_000L,
+            focusStartMs = 6_000L,
+            focusEndMs = 7_000L,
+        )
+
+        delegate.togglePlayRange(detail, firstWindow)
+        advanceUntilIdle()
+        assertEquals(1, player.playRangeCalls.size)
+
+        delegate.togglePlayRange(detail, secondWindow)
+        advanceUntilIdle()
+
+        assertEquals(1, player.stopCalls)
+        assertEquals(0, player.pauseCalls)
+        assertEquals(2, player.playRangeCalls.size)
+        assertEquals(5_000L, player.playRangeCalls.last().second)
+        assertEquals(8_000L, player.playRangeCalls.last().third)
+    }
+
+    @Test
     fun togglePlayRange_isNoOpWhenAudioAssetMissing() = runTest {
         val player = FakeAudioPlayer()
         val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)

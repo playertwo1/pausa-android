@@ -28,7 +28,10 @@ data class SettingsUiState(
     val availableModels: List<ModelManifest> = emptyList(),
     val appVersion: String = "0.1.0",
     val flavor: String = "standard",
-    val allowModelDownload: Boolean = true,
+    val allowModelDownload: Boolean = false,
+    val importingModelId: String? = null,
+    val modelStatusMessage: String? = null,
+    val modelErrorMessage: String? = null,
 ) {
     val activeModel: ModelManifest?
         get() = preferences.activeModelId?.let { activeId ->
@@ -47,6 +50,10 @@ data class PrivacyUiState(
     val isDeletingAll: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    val exportStatusMessage: String? = null,
+    val exportErrorMessage: String? = null,
+    val deleteStatusMessage: String? = null,
+    val deleteErrorMessage: String? = null,
 )
 
 fun RetentionPolicy.labelPtBr(): String = when (this) {

@@ -398,4 +398,69 @@ class SessionControllerTest {
         assertEquals("session-2", controller.snapshot.value.sessionId)
         assertEquals(null, controller.getPendingCaptureResult())
     }
+
+    @Test
+    fun `handleFrame encaminha o mesmo array PCM ao sink sem copia defensiva extra`() = runTest {
+        val originalSamples = ShortArray(320) { 3000 }
+        val sinkFrames = mutableListOf<PcmFrame>()
+        val source = object : AudioSource {
+            override fun frames(): Flow<PcmFrame> = flow {
+                emit(PcmFrame(startSample = 0L, samples = originalSamples, rate = 16_000))
+                awaitCancellation()
+            }
+
+            override suspend fun stop() = Unit
+        }
+
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { source },
+            pcmChunkSink = PcmChunkSink { sinkFrames += it },
+            countdownStepDelayMs = 10L,
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 45, metronomeEnabled = false)
+        advanceTimeBy(50L)
+        runCurrent()
+
+        assertEquals(1, sinkFrames.size)
+        assertTrue(
+            "Sink deve receber o mesmo ShortArray sem alocação redundante de snapshot()",
+            sinkFrames.first().samples === originalSamples,
+        )
+    }
+
+    @Test
+    fun `atualizacoes concorrentes de pulso, telemetria e pausa preservam estado atomico`() = runTest {
+        var fakeNowMs = 0L
+        val source = ScriptedAudioSource(listOf(1_000L to 4000.toShort()))
+        val controller = SessionController(
+            scope = backgroundScope,
+            audioSourceFactory = { source },
+            nowMs = { fakeNowMs },
+            countdownStepDelayMs = 10L,
+        )
+
+        controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = true)
+        advanceTimeBy(50L)
+        runCurrent()
+        assertEquals(SessionState.RECORDING, controller.snapshot.value.state)
+
+        // Avança metrônomo e chama refreshActiveDuration concorrentemente
+        fakeNowMs += 1_500L
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertEquals(1_500L, controller.refreshActiveDuration())
+        assertTrue("Pulso do metrônomo deve ter avançado", controller.snapshot.value.pulseTick > 0L)
+        assertTrue("Amplitudes recentes devem estar preenchidas", controller.snapshot.value.recentAmplitudes.isNotEmpty())
+
+        // Pausa e verifica que refreshActiveDuration não sobrescreve estado nem duração acumulada
+        controller.pauseManual()
+        assertEquals(SessionState.USER_PAUSED, controller.snapshot.value.state)
+        val pausedDuration = controller.snapshot.value.durationActiveMs
+        fakeNowMs += 5_000L
+        assertEquals(pausedDuration, controller.refreshActiveDuration())
+        assertEquals(SessionState.USER_PAUSED, controller.snapshot.value.state)
+        assertEquals(pausedDuration, controller.snapshot.value.durationActiveMs)
+    }
 }

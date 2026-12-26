@@ -5,6 +5,7 @@ import com.pausa.android.core.audio.SessionController
 import com.pausa.android.core.domain.model.FillerEvent
 import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.Interval
+import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.RetentionPolicy
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionDetail
@@ -54,9 +55,14 @@ data class PrivacyExportState(
     val exportPreviewJson: String? = null,
     val isGeneratingPreview: Boolean = false,
     val isDeletingAll: Boolean = false,
-    val statusMessage: String? = null,
-    val errorMessage: String? = null,
-)
+    val exportStatusMessage: String? = null,
+    val exportErrorMessage: String? = null,
+    val deleteStatusMessage: String? = null,
+    val deleteErrorMessage: String? = null,
+) {
+    val statusMessage: String? get() = deleteStatusMessage ?: exportStatusMessage
+    val errorMessage: String? get() = deleteErrorMessage ?: exportErrorMessage
+}
 
 /**
  * Orquestrador único do fluxo S01→S14 (SPEC §3.1, §3.3, AC01–AC12).
@@ -133,6 +139,8 @@ class SessionOrchestrator(
     val analysisState: StateFlow<AnalysisUiState> = analysisPipeline.analysisState
 
     val privacyExportState: StateFlow<PrivacyExportState> = privacyExportCoordinator.privacyExportState
+
+    val modelManagementState: StateFlow<ModelManagementState> = userPreferencesDelegate.modelManagementState
 
     private val _currentTopic = MutableStateFlow("")
     val currentTopic: StateFlow<String> = _currentTopic.asStateFlow()
@@ -414,6 +422,7 @@ class SessionOrchestrator(
                 else -> runCatching { sessionController.resetToIdle() }
             }
             pcmBuffer.clear()
+            analysisPipeline.clearCachedAudio()
             analysisPipeline.markStopped("Sessão descartada")
         }
     }
@@ -452,6 +461,7 @@ class SessionOrchestrator(
                 else -> runCatching { sessionController.resetToIdle() }
             }
             pcmBuffer.clear()
+            analysisPipeline.clearCachedAudio()
             analysisPipeline.markStopped("Sessão salva como incompleta")
         }
     }
@@ -512,6 +522,12 @@ class SessionOrchestrator(
 
     fun toggleIncludeTranscript(include: Boolean) =
         privacyExportCoordinator.toggleIncludeTranscript(include)
+
+    fun dismissExportFeedback() = privacyExportCoordinator.dismissExportFeedback()
+
+    fun dismissDeleteFeedback() = privacyExportCoordinator.dismissDeleteFeedback()
+
+    fun clearPrivacyTransientMessages() = privacyExportCoordinator.clearTransientMessages()
 
     suspend fun generateExportPreview(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? =
         privacyExportCoordinator.generateExportPreview(includeTranscript)
@@ -582,6 +598,15 @@ class SessionOrchestrator(
 
     fun toggleSaveTranscriptByDefault(enabled: Boolean) =
         userPreferencesDelegate.toggleSaveTranscriptByDefault(enabled)
+
+    fun setActiveModel(modelId: String?) = userPreferencesDelegate.setActiveModel(modelId)
+
+    suspend fun importLocalModel(manifest: ModelManifest, filePath: String): Result<ModelManifest> =
+        userPreferencesDelegate.importLocalModel(manifest, filePath)
+
+    fun reportModelError(message: String) = userPreferencesDelegate.reportModelError(message)
+
+    fun dismissModelFeedback() = userPreferencesDelegate.dismissModelFeedback()
 
     fun removeModel(modelId: String) = userPreferencesDelegate.removeModel(modelId)
 

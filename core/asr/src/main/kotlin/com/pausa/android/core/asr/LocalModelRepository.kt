@@ -42,8 +42,6 @@ class LocalModelRepository(
         activeInUseModelId = modelId
     }
 
-    fun getActiveInUseModelId(): String? = activeInUseModelId
-
     fun getInstalledModelFile(modelId: String): File? {
         val manifest = manifestsState.value.firstOrNull { it.id == modelId } ?: return null
         if (manifest.installState != ModelInstallState.INSTALLED) return null

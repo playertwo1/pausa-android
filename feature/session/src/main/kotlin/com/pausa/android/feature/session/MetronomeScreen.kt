@@ -1,13 +1,10 @@
 package com.pausa.android.feature.session
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,8 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -47,10 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaPrimaryButton
-import com.pausa.android.core.design.components.PausaPulseRings
+import com.pausa.android.core.design.components.PausaSwitchRow
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
@@ -129,38 +121,20 @@ fun MetronomeScreen(
             )
         }
 
-        BoxWithConstraints(
+        AdaptiveSessionScaffold(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-        ) {
-            val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
-            val fontScale = LocalDensity.current.fontScale
+        ) { metrics ->
+            val ringSize = metrics.resolveMetronomeRingSize()
 
-            if (isLandscape) {
-                val ringSize: Dp = when {
-                    maxHeight < 340.dp -> 80.dp
-                    maxHeight < 420.dp -> 104.dp
-                    else -> 132.dp
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = PausaSpacing.ScreenHorizontalPadding,
-                            vertical = PausaSpacing.Sm,
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
-                    ) {
+            if (metrics.isLandscape) {
+                AdaptiveTwoPaneLayout(
+                    verticalPadding = PausaSpacing.Sm,
+                    leftVerticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
+                    rightHorizontalAlignment = Alignment.Start,
+                    rightVerticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                    leftPane = {
                         MetronomePreviewPane(
                             bpm = bpm,
                             enabled = enabled,
@@ -168,15 +142,8 @@ fun MetronomeScreen(
                             pulseTick = pulseTick,
                             ringSize = ringSize,
                         )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
-                    ) {
+                    },
+                    rightPane = {
                         MetronomeControlsPane(
                             bpm = bpm,
                             enabled = enabled,
@@ -191,10 +158,9 @@ fun MetronomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(modifier = Modifier.height(PausaSpacing.Sm))
-                    }
-                }
+                    },
+                )
             } else {
-                val ringSize: Dp = if (fontScale >= 1.5f) 120.dp else 180.dp
                 Column(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
@@ -254,13 +220,13 @@ private fun MetronomePreviewPane(
     ringSize: Dp,
 ) {
     // Preview ao vivo
-    PausaPulseRings(
+    SessionPulseVisual(
         bpm = bpm,
         active = enabled,
         paused = false,
         reduceMotion = reduceMotion,
         pulseTick = pulseTick,
-        modifier = Modifier.size(ringSize),
+        ringSize = ringSize,
     )
 
     // Leitura de BPM com dígitos tabulares
@@ -337,7 +303,7 @@ private fun MetronomeControlsPane(
 
     // Switches agrupados em um único card
     PausaCard(modifier = Modifier.fillMaxWidth()) {
-        SwitchRow(
+        PausaSwitchRow(
             title = "Pulso visual",
             subtitle = "Ligado ou desligado, sem som e sem vibração",
             checked = enabled,
@@ -348,56 +314,11 @@ private fun MetronomeControlsPane(
             thickness = PausaSpacing.BorderWidth,
             color = PausaColors.BorderSubtle,
         )
-        SwitchRow(
+        PausaSwitchRow(
             title = "Reduzir movimento",
             subtitle = "Troca a expansão dos anéis por indicador discreto",
             checked = reduceMotion,
             onCheckedChange = onReduceMotionChange,
-        )
-    }
-}
-
-@Composable
-private fun SwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .padding(vertical = PausaSpacing.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = PausaColors.TextPrimary,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = PausaColors.TextSecondary,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = PausaColors.OnMint,
-                checkedTrackColor = PausaColors.MintAccent,
-                uncheckedThumbColor = PausaColors.TextSecondary,
-                uncheckedTrackColor = PausaColors.SurfaceElevated,
-                uncheckedBorderColor = PausaColors.BorderSubtle,
-            ),
         )
     }
 }

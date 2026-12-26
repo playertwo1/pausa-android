@@ -16,14 +16,17 @@ import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.model.TimestampQuality
 import com.pausa.android.core.domain.model.TranscriptOrigin
 
-// Esquema Room v1 (SPEC §6.1). Campos de texto sensível são Base64 do payload AES-GCM
-// (`rawTextEncrypted`, `textEncrypted`). Enums são gravados pelo nome.
+// Esquema Room v2 (SPEC §6.1). Campos de texto sensível são Base64 do payload AES-GCM
+// (`rawTextEncrypted`, `wordsEncrypted`, `textEncrypted`). Enums são gravados pelo nome.
 
 @Entity(
     tableName = "sessions",
     indices = [
         Index(value = ["createdAtUtcMs"]),
         Index(value = ["mode", "createdAtUtcMs"]),
+        Index(value = ["audioId"]),
+        Index(value = ["status"]),
+        Index(value = ["retentionUntilUtcMs"]),
     ],
 )
 data class SessionEntity(
@@ -49,7 +52,10 @@ data class SessionEntity(
 
 @Entity(
     tableName = "audio_assets",
-    indices = [Index(value = ["privateRelativePath"], unique = true)],
+    indices = [
+        Index(value = ["privateRelativePath"], unique = true),
+        Index(value = ["status"]),
+    ],
 )
 data class AudioAssetEntity(
     @PrimaryKey val id: String,
@@ -106,6 +112,7 @@ data class TranscriptRevisionEntity(
     val rawTextEncrypted: String,
     val modelId: String?,
     val createdAtUtcMs: Long,
+    val wordsEncrypted: String? = null,
 )
 
 @Entity(

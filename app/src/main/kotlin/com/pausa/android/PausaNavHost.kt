@@ -1,6 +1,10 @@
 package com.pausa.android
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -40,6 +46,7 @@ import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.ModelInstallState
+import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.TrainingGoal
@@ -70,7 +77,10 @@ import com.pausa.android.feature.settings.PrivacyScreen
 import com.pausa.android.feature.settings.PrivacyUiState
 import com.pausa.android.feature.settings.SettingsScreen
 import com.pausa.android.feature.settings.SettingsUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 object PausaRoutes {
     const val ONBOARDING = "onboarding"
@@ -144,6 +154,7 @@ fun PausaNavHost(
     onOpenAppSettings: () -> Unit,
     onShareJson: (String) -> Unit,
     modifier: Modifier = Modifier,
+    micPermissionGrantTick: Int = 0,
 ) {
     val prefsOrNull by container.preferencesRepository.observe().collectAsState(initial = null)
     val loadedPrefs = prefsOrNull
@@ -161,6 +172,7 @@ fun PausaNavHost(
         container = container,
         prefs = loadedPrefs,
         micPermissionState = micPermissionState,
+        micPermissionGrantTick = micPermissionGrantTick,
         onRequestMicPermission = onRequestMicPermission,
         onOpenAppSettings = onOpenAppSettings,
         onShareJson = onShareJson,
@@ -173,20 +185,25 @@ private fun PausaNavHostLoaded(
     container: AppContainer,
     prefs: UserPreferences,
     micPermissionState: MicPermissionState,
+    micPermissionGrantTick: Int,
     onRequestMicPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
     onShareJson: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val coroutineScope = rememberCoroutineScope()
     val orchestrator = container.sessionOrchestrator
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
-    val sessionSummaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
+    val sessionSummariesOrNull by container.sessionRepository.observeSummaries().collectAsState(initial = null)
+    val isHistoryLoading = sessionSummariesOrNull == null
+    val sessionSummaries = sessionSummariesOrNull.orEmpty()
     val controllerSnapshot by container.sessionController.snapshot.collectAsState()
     val analysisState by orchestrator.analysisState.collectAsState()
     val privacyExportState by orchestrator.privacyExportState.collectAsState()
+    val modelManagementState by orchestrator.modelManagementState.collectAsState()
     val currentTopic by orchestrator.currentTopic.collectAsState()
     val activeGoal by remember(container) {
         container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
@@ -195,13 +212,35 @@ private fun PausaNavHostLoaded(
     val isPlaying by container.audioPlayer.isPlaying.collectAsState()
     val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
 
+    var pendingImportManifest by remember { mutableStateOf<ModelManifest?>(null) }
+    val importModelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val manifest = pendingImportManifest
+        pendingImportManifest = null
+        if (uri != null && manifest != null) {
+            coroutineScope.launch {
+                importModelFromUri(
+                    context = context,
+                    uri = uri,
+                    manifest = manifest,
+                    orchestrator = orchestrator,
+                )
+            }
+        }
+    }
+    val launchModelImport: (ModelManifest) -> Unit = { manifest ->
+        pendingImportManifest = manifest
+        importModelLauncher.launch(arrayOf("*/*"))
+    }
+
     val startDestination = remember {
         if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
     }
 
-    var useAcousticOnlyInPrep by remember { mutableStateOf(false) }
-    var selectedHistoryPeriod by remember { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
-    var selectedEvolutionSeriesKey by remember { mutableStateOf<String?>(null) }
+    var useAcousticOnlyInPrep by rememberSaveable { mutableStateOf(false) }
+    var selectedHistoryPeriod by rememberSaveable { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
+    var selectedEvolutionSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Mapeamento de resumos para S03 (última sessão), S10 (histórico) e S11 (evolução).
     val historyItems = remember(sessionSummaries) {
@@ -368,23 +407,24 @@ private fun PausaNavHostLoaded(
                     PreparationScreen(
                         state = PreparationUiState(
                             model = prepModel,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                            allowModelDownload = false,
+                            errorMessage = modelManagementState.errorMessage,
                             micPermission = micPermissionState,
                             useAcousticOnly = useAcousticOnlyInPrep,
                             reduceMotion = prefs.reduceMotion,
                         ),
                         onDownloadModel = {
-                            // No build sem downloader remoto/NDK, mantém fallback explícito para acústico.
-                            useAcousticOnlyInPrep = true
+                            prepModel?.let(launchModelImport)
                         },
                         onImportLocalModel = {
-                            useAcousticOnlyInPrep = true
+                            prepModel?.let(launchModelImport)
                         },
                         onRetryModel = {
-                            useAcousticOnlyInPrep = true
+                            prepModel?.let(launchModelImport)
                         },
                         onUseAcousticOnly = {
                             useAcousticOnlyInPrep = true
+                            orchestrator.dismissModelFeedback()
                         },
                         onRequestMicPermission = onRequestMicPermission,
                         onOpenSettings = onOpenAppSettings,
@@ -420,6 +460,21 @@ private fun PausaNavHostLoaded(
 
                 // S04 — Configurar sessão
                 composable(PausaRoutes.SESSION_CONFIG) {
+                    var pendingStartAfterPermission by rememberSaveable { mutableStateOf(false) }
+
+                    LaunchedEffect(micPermissionGrantTick, micPermissionState) {
+                        if (pendingStartAfterPermission && micPermissionState == MicPermissionState.GRANTED) {
+                            pendingStartAfterPermission = false
+                            orchestrator.startSession(
+                                durationSec = prefs.defaultDurationSec,
+                                bpm = prefs.metronomeBpm,
+                                metronomeEnabled = prefs.metronomeEnabled,
+                                topic = currentTopic.takeIf { it.isNotBlank() },
+                            )
+                            navController.navigate(PausaRoutes.SESSION_RUN)
+                        }
+                    }
+
                     SessionConfigScreen(
                         config = SessionConfigState(
                             durationSec = prefs.defaultDurationSec,
@@ -429,22 +484,33 @@ private fun PausaNavHostLoaded(
                             metronomeBpm = prefs.metronomeBpm,
                             reduceMotion = prefs.reduceMotion,
                             isAcousticOnly = isAcousticOnlyMode,
+                            micPermissionBlocked = micPermissionState == MicPermissionState.PERMANENTLY_DENIED,
                         ),
                         onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
                         onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
                         onOpenGoal = { showGoalPicker = true },
                         onOpenMetronome = { navController.navigate(PausaRoutes.METRONOME) },
+                        onOpenAppSettings = onOpenAppSettings,
                         onStartSession = {
-                            if (micPermissionState != MicPermissionState.GRANTED) {
-                                onRequestMicPermission()
-                            } else {
-                                orchestrator.startSession(
-                                    durationSec = prefs.defaultDurationSec,
-                                    bpm = prefs.metronomeBpm,
-                                    metronomeEnabled = prefs.metronomeEnabled,
-                                    topic = currentTopic.takeIf { it.isNotBlank() },
-                                )
-                                navController.navigate(PausaRoutes.SESSION_RUN)
+                            when (micPermissionState) {
+                                MicPermissionState.PERMANENTLY_DENIED -> {
+                                    pendingStartAfterPermission = false
+                                    onOpenAppSettings()
+                                }
+                                MicPermissionState.DENIED -> {
+                                    pendingStartAfterPermission = true
+                                    onRequestMicPermission()
+                                }
+                                MicPermissionState.GRANTED -> {
+                                    pendingStartAfterPermission = false
+                                    orchestrator.startSession(
+                                        durationSec = prefs.defaultDurationSec,
+                                        bpm = prefs.metronomeBpm,
+                                        metronomeEnabled = prefs.metronomeEnabled,
+                                        topic = currentTopic.takeIf { it.isNotBlank() },
+                                    )
+                                    navController.navigate(PausaRoutes.SESSION_RUN)
+                                }
                             }
                         },
                         onBack = { navController.popBackStack() },
@@ -641,14 +707,17 @@ private fun PausaNavHostLoaded(
                     arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
                 ) { entry ->
                     val sessionId = entry.arguments?.getString("sessionId").orEmpty()
-                    BackHandler {
+                    val exitReport: () -> Unit = {
                         coroutineScope.launch {
                             orchestrator.finishReview(sessionId)
-                            navController.navigate(PausaRoutes.TODAY) {
-                                popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                            if (!navController.popBackStack()) {
+                                navController.navigate(PausaRoutes.TODAY) {
+                                    popUpTo(PausaRoutes.TODAY) { inclusive = true }
+                                }
                             }
                         }
                     }
+                    BackHandler(onBack = exitReport)
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
                     detail?.let { currentDetail ->
                         val sessionGoal by produceState<TrainingGoal?>(null, currentDetail.session.goalId) {
@@ -657,14 +726,7 @@ private fun PausaNavHostLoaded(
                         ReportScreen(
                             detail = currentDetail,
                             goal = sessionGoal,
-                            onBack = {
-                                coroutineScope.launch {
-                                    orchestrator.finishReview(sessionId)
-                                    navController.navigate(PausaRoutes.TODAY) {
-                                        popUpTo(PausaRoutes.TODAY) { inclusive = true }
-                                    }
-                                }
-                            },
+                            onBack = exitReport,
                             onOpenReview = {
                                 navController.navigate(PausaRoutes.review(sessionId))
                             },
@@ -700,6 +762,9 @@ private fun PausaNavHostLoaded(
                     val fillerId = entry.arguments?.getString("fillerId")
                     val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
                     var isSavingRevision by remember { mutableStateOf(false) }
+                    DisposableEffect(Unit) {
+                        onDispose { orchestrator.stopPlayback() }
+                    }
                     detail?.let { currentDetail ->
                         ReviewScreen(
                             detail = currentDetail,
@@ -708,6 +773,9 @@ private fun PausaNavHostLoaded(
                             initialSelectedFillerId = fillerId,
                             onTogglePlayRange = { window ->
                                 orchestrator.togglePlayRange(currentDetail, window)
+                            },
+                            onStopPlayback = {
+                                orchestrator.stopPlayback()
                             },
                             onSaveRevision = { editedText, updatedFillers ->
                                 // Um segundo toque salvaria de novo com a lista de muletas já desatualizada
@@ -743,6 +811,7 @@ private fun PausaNavHostLoaded(
                         onOpenEvolution = {
                             navController.navigate(PausaRoutes.EVOLUTION)
                         },
+                        isLoading = isHistoryLoading,
                     )
                 }
 
@@ -754,6 +823,9 @@ private fun PausaNavHostLoaded(
                         selectedSeriesKey = selectedEvolutionSeriesKey,
                         onSelectSeries = { selectedEvolutionSeriesKey = it },
                         onBack = { navController.popBackStack() },
+                        isLoading = isHistoryLoading,
+                        targetWpmMin = prefs.targetWpmMin,
+                        targetWpmMax = prefs.targetWpmMax,
                     )
                 }
 
@@ -765,13 +837,22 @@ private fun PausaNavHostLoaded(
                             availableModels = manifests,
                             appVersion = BuildConfig.VERSION_NAME,
                             flavor = BuildConfig.FLAVOR,
-                            allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                            allowModelDownload = false,
+                            importingModelId = modelManagementState.importingModelId,
+                            modelStatusMessage = modelManagementState.statusMessage,
+                            modelErrorMessage = modelManagementState.errorMessage,
                         ),
-                        onDownloadOrImportModel = {
-                            navController.navigate(PausaRoutes.PREPARATION)
+                        onDownloadOrImportModel = { model ->
+                            launchModelImport(model)
+                        },
+                        onSelectActiveModel = { modelId ->
+                            orchestrator.setActiveModel(modelId)
                         },
                         onRemoveModel = { model ->
                             orchestrator.removeModel(model.id)
+                        },
+                        onDismissModelFeedback = {
+                            orchestrator.dismissModelFeedback()
                         },
                         onOpenMetronome = {
                             navController.navigate(PausaRoutes.METRONOME)
@@ -787,6 +868,9 @@ private fun PausaNavHostLoaded(
 
                 // S13 — Privacidade e dados
                 composable(PausaRoutes.PRIVACY) {
+                    DisposableEffect(Unit) {
+                        onDispose { orchestrator.clearPrivacyTransientMessages() }
+                    }
                     PrivacyScreen(
                         state = PrivacyUiState(
                             preferences = prefs,
@@ -794,8 +878,10 @@ private fun PausaNavHostLoaded(
                             exportPreviewJson = privacyExportState.exportPreviewJson,
                             isGeneratingPreview = privacyExportState.isGeneratingPreview,
                             isDeletingAll = privacyExportState.isDeletingAll,
-                            statusMessage = privacyExportState.statusMessage,
-                            errorMessage = privacyExportState.errorMessage,
+                            exportStatusMessage = privacyExportState.exportStatusMessage,
+                            exportErrorMessage = privacyExportState.exportErrorMessage,
+                            deleteStatusMessage = privacyExportState.deleteStatusMessage,
+                            deleteErrorMessage = privacyExportState.deleteErrorMessage,
                         ),
                         onNavigateBack = { navController.popBackStack() },
                         onSelectRetentionPolicy = { policy ->
@@ -820,8 +906,14 @@ private fun PausaNavHostLoaded(
                                 }
                             }
                         },
+                        onDismissExportFeedback = {
+                            orchestrator.dismissExportFeedback()
+                        },
                         onDeleteAllSessions = {
                             orchestrator.deleteAllSessions()
+                        },
+                        onDismissDeleteFeedback = {
+                            orchestrator.dismissDeleteFeedback()
                         },
                     )
                 }
@@ -858,6 +950,40 @@ private fun PausaNavHostLoaded(
                     )
                 }
             }
+        }
+    }
+}
+
+private suspend fun importModelFromUri(
+    context: Context,
+    uri: Uri,
+    manifest: ModelManifest,
+    orchestrator: SessionOrchestrator,
+) {
+    val tempFile = withContext(Dispatchers.IO) {
+        runCatching {
+            val stagingFile = File.createTempFile("pausa-model-import-", ".bin", context.cacheDir)
+            val input = context.contentResolver.openInputStream(uri)
+                ?: error("Não foi possível abrir o arquivo selecionado.")
+            input.use { source ->
+                stagingFile.outputStream().use { destination ->
+                    source.copyTo(destination)
+                }
+            }
+            stagingFile
+        }
+    }.getOrElse { error ->
+        orchestrator.reportModelError(
+            error.message ?: "Não foi possível ler o arquivo selecionado.",
+        )
+        return
+    }
+
+    try {
+        orchestrator.importLocalModel(manifest, tempFile.absolutePath)
+    } finally {
+        withContext(Dispatchers.IO) {
+            tempFile.delete()
         }
     }
 }

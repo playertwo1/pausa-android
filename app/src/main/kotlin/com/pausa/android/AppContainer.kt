@@ -116,12 +116,14 @@ class AppContainer(context: Context) {
     )
 
     /**
-     * Executa limpeza de exclusões pendentes e expurgo de áudios expirados antes de qualquer
-     * nova captura (AC08).
+     * Executa limpeza de exclusões pendentes antes de qualquer nova captura e dispara o expurgo
+     * de áudios expirados em paralelo para não atrasar a primeira gravação (AC08).
      */
     fun runStartupMaintenance() {
         startupMaintenanceJob = appScope.launch(Dispatchers.IO) {
             runCatching { sessionRepository.cleanupPendingDeletes() }
+        }
+        appScope.launch(Dispatchers.IO) {
             runCatching { sessionRepository.purgeExpiredAudio(System.currentTimeMillis()) }
         }
     }

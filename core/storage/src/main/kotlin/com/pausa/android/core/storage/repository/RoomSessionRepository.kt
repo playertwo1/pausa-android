@@ -23,7 +23,6 @@ import com.pausa.android.core.storage.db.PausaDatabase
 import com.pausa.android.core.storage.db.SessionEntity
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
-import com.pausa.android.core.storage.db.WordTokenEntity
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -85,12 +84,14 @@ class RoomSessionRepository(
             require(audioStore.exists(it.privateRelativePath)) { "arquivo de áudio ausente no armazenamento privado" }
         }
 
+        val sealedTranscript = transcript?.toRevisionEntity(codec)
+
         database.withTransaction {
             check(dao.getSession(session.id) == null) { "sessão já existe; commit cria apenas sessões novas" }
             dao.insertSession(session.toEntity())
             audioAsset?.let { dao.insertAudioAsset(it.toEntity()) }
             if (segments.isNotEmpty()) dao.insertSegments(segments.map { it.toEntity() })
-            transcript?.let { insertTranscript(it) }
+            sealedTranscript?.let { dao.insertTranscriptRevision(it) }
             report?.let { insertAnalysis(session.id, session.revision, it) }
         }
     }
@@ -102,6 +103,9 @@ class RoomSessionRepository(
         recalculatedReport: AnalysisReport,
     ) {
         require(recalculatedReport.sessionId == sessionId) { "relatório pertence a outra sessão" }
+
+        val sealedEditedText = codec.seal(editedText)
+        val sealedEmptyWords = codec.sealWords(emptyList())
 
         database.withTransaction {
             val session = checkNotNull(dao.getSession(sessionId)) { "sessão inexistente" }
@@ -117,9 +121,10 @@ class RoomSessionRepository(
                     sessionId = sessionId,
                     revision = revision,
                     origin = TranscriptOrigin.USER_EDITED,
-                    rawTextEncrypted = codec.seal(editedText),
+                    rawTextEncrypted = sealedEditedText,
                     modelId = latest?.modelId,
                     createdAtUtcMs = clock.millis(),
+                    wordsEncrypted = sealedEmptyWords,
                 ),
             )
             // Fillers recebem ids novos e apontam para a revisão criada aqui; o chamador não conhece o id.
@@ -151,12 +156,46 @@ class RoomSessionRepository(
         finalizeSession(id)
     }
 
-    /** Exclui cada sessão com o mesmo caminho seguro de [delete] e então limpa qualquer resíduo. */
+    /** Exclui todas as sessões e áudios em duas fases em lote (AC08). */
     override suspend fun deleteAll() {
-        dao.getAllSessionIds().forEach { delete(it) }
+        val audioAssets = database.withTransaction {
+            dao.markAllSessionsPendingDelete()
+            dao.markAllAudioAssetsPendingDelete()
+            dao.cancelAllActiveExportJobs()
+            dao.getAllAudioAssets()
+        }
+
+        val deletedAudioIds = mutableListOf<String>()
+        val failedAudioIds = mutableSetOf<String>()
+        for (asset in audioAssets) {
+            if (audioStore.deleteFile(asset.privateRelativePath)) {
+                deletedAudioIds += asset.id
+            } else {
+                failedAudioIds += asset.id
+            }
+        }
+
         database.withTransaction {
-            dao.deleteAllAudioAssets()
-            dao.deleteAllSessions()
+            deletedAudioIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                dao.clearAudioReferences(chunk)
+                dao.deleteAudioAssetsByIds(chunk)
+            }
+            if (failedAudioIds.isEmpty()) {
+                dao.deleteAllAudioAssets()
+                dao.deleteAllSessions()
+            } else {
+                val pendingRows = dao.getPendingDeleteSessionAudioRows()
+                val deletableSessionIds = pendingRows
+                    .filter { it.audioId == null || it.audioId !in failedAudioIds }
+                    .map { it.id }
+                deletableSessionIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                    dao.deleteSessionsByIds(chunk)
+                }
+            }
+        }
+
+        check(failedAudioIds.isEmpty()) {
+            "${failedAudioIds.size} arquivos de áudio não removidos; exclusão permanece pendente"
         }
     }
 
@@ -165,23 +204,50 @@ class RoomSessionRepository(
      * Deve rodar na inicialização, antes de qualquer captura nova.
      */
     override suspend fun cleanupPendingDeletes() {
-        var failures = 0
-        for (id in dao.getPendingDeleteIds()) {
-            try {
-                finalizeSession(id)
-            } catch (e: IllegalStateException) {
-                failures++
+        val pendingSessions = dao.getPendingDeleteSessionAudioRows()
+        val pendingAudiosById = LinkedHashMap<String, AudioAssetEntity>()
+        dao.getPendingDeleteAudioAssets().forEach { pendingAudiosById[it.id] = it }
+
+        val sessionAudioIds = pendingSessions
+            .mapNotNull { it.audioId }
+            .filter { it !in pendingAudiosById }
+            .distinct()
+        if (sessionAudioIds.isNotEmpty()) {
+            sessionAudioIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                dao.getAudioAssetsByIds(chunk).forEach { pendingAudiosById[it.id] = it }
             }
         }
-        for (audioId in dao.getPendingDeleteAudioIds()) {
-            try {
-                finalizeAudio(audioId)
-            } catch (e: IllegalStateException) {
-                failures++
+
+        val deletedAudioIds = mutableListOf<String>()
+        val failedAudioIds = mutableSetOf<String>()
+        for (asset in pendingAudiosById.values) {
+            if (audioStore.deleteFile(asset.privateRelativePath)) {
+                deletedAudioIds += asset.id
+            } else {
+                failedAudioIds += asset.id
             }
         }
+
+        val deletableSessionIds = pendingSessions
+            .filter { it.audioId == null || it.audioId !in failedAudioIds }
+            .map { it.id }
+
+        if (deletedAudioIds.isNotEmpty() || deletableSessionIds.isNotEmpty()) {
+            database.withTransaction {
+                deletedAudioIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                    dao.clearAudioReferences(chunk)
+                    dao.deleteAudioAssetsByIds(chunk)
+                }
+                deletableSessionIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                    dao.deleteSessionsByIds(chunk)
+                }
+            }
+        }
+
         audioStore.sweepOrphans(dao.getAllAudioPaths().toSet())
-        check(failures == 0) { "$failures exclusões permanecem pendentes; nova tentativa na próxima inicialização" }
+        check(failedAudioIds.isEmpty()) {
+            "${failedAudioIds.size} exclusões permanecem pendentes; nova tentativa na próxima inicialização"
+        }
     }
 
     /** Remove apenas o áudio de uma sessão (revisão concluída ou "apagar agora"); o histórico permanece. */
@@ -195,11 +261,44 @@ class RoomSessionRepository(
         if (audioId != null) finalizeAudio(audioId)
     }
 
-    /** Remove o áudio de sessões cuja retenção venceu. Retorna a quantidade processada. */
+    /** Remove o áudio de sessões cuja retenção venceu em lote. Retorna a quantidade processada. */
     suspend fun purgeExpiredAudio(nowUtcMs: Long): Int {
-        val expired = dao.getSessionIdsWithExpiredAudio(nowUtcMs)
-        expired.forEach { deleteAudio(it) }
-        return expired.size
+        val expiredRows = dao.getExpiredSessionAudioRows(nowUtcMs)
+        if (expiredRows.isEmpty()) return 0
+
+        val audioIds = expiredRows.mapNotNull { it.audioId }.distinct()
+        val assets = database.withTransaction {
+            audioIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                dao.markAudioAssetsPendingDelete(chunk)
+            }
+            audioIds.chunked(SQLITE_BIND_CHUNK_SIZE).flatMap { chunk ->
+                dao.getAudioAssetsByIds(chunk)
+            }
+        }
+
+        val deletedAudioIds = mutableListOf<String>()
+        var failedCount = 0
+        for (asset in assets) {
+            if (audioStore.deleteFile(asset.privateRelativePath)) {
+                deletedAudioIds += asset.id
+            } else {
+                failedCount++
+            }
+        }
+
+        if (deletedAudioIds.isNotEmpty()) {
+            database.withTransaction {
+                deletedAudioIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                    dao.clearAudioReferences(chunk)
+                    dao.deleteAudioAssetsByIds(chunk)
+                }
+            }
+        }
+
+        check(failedCount == 0) {
+            "arquivo de áudio não removido; exclusão permanece pendente"
+        }
+        return expiredRows.size
     }
 
     // ----- Internos -----
@@ -207,10 +306,17 @@ class RoomSessionRepository(
     private fun observeDetail(session: SessionEntity): Flow<SessionDetail> =
         dao.observeLatestTranscript(session.id).flatMapLatest { transcript ->
             val transcriptId = transcript?.id
+            val decryptedRawText = transcript?.let { codec.open(it.rawTextEncrypted) }
+            val wordsFlow: Flow<List<Word>> = when {
+                transcript == null -> flowOf(emptyList())
+                transcript.wordsEncrypted != null -> flowOf(codec.openWords(transcript.wordsEncrypted))
+                else -> dao.observeWords(transcript.id).map { rows -> rows.map { it.toDomain(codec) } }
+            }
+
             val head = combine(
                 observeAudio(session.audioId),
                 dao.observeSegments(session.id),
-                observeWords(transcriptId),
+                wordsFlow,
             ) { audio, segments, words -> Triple(audio, segments, words) }
 
             val analysis = combine(
@@ -225,7 +331,7 @@ class RoomSessionRepository(
                     session = session.toDomain(),
                     audioAsset = audio?.toDomain(),
                     segments = segments.map { it.toDomain() },
-                    latestTranscript = transcript?.toDomain(codec, words),
+                    latestTranscript = transcript?.toDomain(decryptedRawText!!, words),
                     speechIntervals = a.intervals.map { it.toDomain() },
                     metrics = a.metrics.map { it.toDomain() },
                     fillers = a.fillers.map { it.toDomain() },
@@ -237,21 +343,8 @@ class RoomSessionRepository(
     private fun observeAudio(audioId: String?): Flow<AudioAssetEntity?> =
         if (audioId == null) flowOf(null) else dao.observeAudioAsset(audioId)
 
-    private fun observeWords(transcriptId: String?): Flow<List<Word>> =
-        if (transcriptId == null) {
-            flowOf(emptyList())
-        } else {
-            dao.observeWords(transcriptId).map { rows -> rows.map { it.toDomain(codec) } }
-        }
-
     private fun observeFillers(transcriptId: String?): Flow<List<FillerEventEntity>> =
         if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
-
-    private suspend fun insertTranscript(transcript: TranscriptRevision) {
-        dao.insertTranscriptRevision(transcript.toRevisionEntity(codec))
-        val words: List<WordTokenEntity> = transcript.toWordEntities(codec)
-        if (words.isNotEmpty()) dao.insertWords(words)
-    }
 
     private suspend fun insertAnalysis(sessionId: String, revision: Int, report: AnalysisReport) {
         val intervals: List<SpeechIntervalEntity> =
@@ -298,4 +391,8 @@ class RoomSessionRepository(
         val fillers: List<FillerEventEntity>,
         val tip: CoachTipEntity?,
     )
+
+    companion object {
+        private const val SQLITE_BIND_CHUNK_SIZE = 500
+    }
 }
