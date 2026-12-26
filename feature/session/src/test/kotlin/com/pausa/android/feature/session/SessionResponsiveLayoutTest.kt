@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -354,6 +355,147 @@ class SessionResponsiveLayoutTest {
         composeRule.onNodeWithText("Analisar trecho").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Novo ensaio").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Descartar sessão").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun sessionRunScreen_pausedPortraitAt200Percent_stacksResumeAboveStop() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                PausaTheme {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                        SessionRunScreen(
+                            uiState = SessionRunUiState(
+                                state = SessionState.USER_PAUSED,
+                                elapsedActiveMs = 45_000L,
+                                durationLimitSec = 180,
+                                metronomeEnabled = true,
+                                metronomeBpm = 45,
+                                reduceMotion = true,
+                                microphoneActive = false,
+                            ),
+                            onCancelCountdown = {},
+                            onPause = {},
+                            onResume = {},
+                            onStop = {},
+                            onDiscard = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val resumeBounds = composeRule.onNodeWithText("Retomar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stopBounds = composeRule.onNodeWithText("Encerrar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Encerrar (${stopBounds.top}) to stack below Retomar (${resumeBounds.bottom}) at 200% font scale",
+            stopBounds.top >= resumeBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    fun sessionRunScreen_discardDialog_confirmAndCancelLifecycle() {
+        var discarded = false
+
+        composeRule.setContent {
+            PausaTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    SessionRunScreen(
+                        uiState = SessionRunUiState(
+                            state = SessionState.RECORDING,
+                            elapsedActiveMs = 10_000L,
+                            durationLimitSec = 180,
+                            reduceMotion = true,
+                            microphoneActive = true,
+                        ),
+                        onCancelCountdown = {},
+                        onPause = {},
+                        onResume = {},
+                        onStop = {},
+                        onDiscard = { discarded = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Descartar").performClick()
+        composeRule.onNodeWithText("Descartar ensaio?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        assertFalse(discarded)
+
+        composeRule.onNodeWithText("Descartar").performClick()
+        composeRule.onNodeWithText("Descartar ensaio?").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Descartar")[1].performClick()
+        assertTrue(discarded)
+    }
+
+    @Test
+    fun sessionRunScreen_transitionalStates_showExpectedLabelAndCancel() {
+        var cancelled = false
+
+        composeRule.setContent {
+            PausaTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    SessionRunScreen(
+                        uiState = SessionRunUiState(
+                            state = SessionState.ANALYZING,
+                            reduceMotion = true,
+                        ),
+                        onCancelCountdown = { cancelled = true },
+                        onPause = {},
+                        onResume = {},
+                        onStop = {},
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Analisando áudio…").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        assertTrue(cancelled)
+    }
+
+    @Test
+    fun resolveActiveRingSize_coversAllViewportBranches() {
+        assertEquals(72.dp, resolveActiveRingSize(isLandscape = true, availableHeight = 360.dp, fontScale = 1.0f))
+        assertEquals(96.dp, resolveActiveRingSize(isLandscape = true, availableHeight = 440.dp, fontScale = 1.0f))
+        assertEquals(128.dp, resolveActiveRingSize(isLandscape = true, availableHeight = 520.dp, fontScale = 1.0f))
+        assertEquals(108.dp, resolveActiveRingSize(isLandscape = false, availableHeight = 800.dp, fontScale = 1.6f))
+        assertEquals(196.dp, resolveActiveRingSize(isLandscape = false, availableHeight = 800.dp, fontScale = 1.0f))
+    }
+
+    @Test
+    fun sessionConfigScreen_whenMicPermissionBlocked_showsInlineBannerAndOpenSettingsCta() {
+        var openedSettings = false
+        var started = false
+
+        composeRule.setContent {
+            PausaTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    SessionConfigScreen(
+                        config = SessionConfigState(
+                            durationSec = 180,
+                            micPermissionBlocked = true,
+                        ),
+                        onSelectDuration = {},
+                        onTopicChange = {},
+                        onOpenGoal = {},
+                        onOpenMetronome = {},
+                        onStartSession = { started = true },
+                        onOpenAppSettings = { openedSettings = true },
+                        onBack = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Microfone bloqueado").assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir Ajustes").assertIsDisplayed().performClick()
+        assertTrue(openedSettings)
+        assertFalse(started)
     }
 
     private fun assertNoTextOverflow(text: String) {

@@ -1,12 +1,9 @@
 package com.pausa.android.feature.session
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -57,60 +53,38 @@ fun SessionInterruptedScreen(
     val capturedTimeFormatted = formatDurationMsMmSs(elapsedActiveMs)
     val hasRecoverableAudio = elapsedActiveMs > 0L
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background),
-    ) {
-        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
-        val fontScale = LocalDensity.current.fontScale
-        val isCompactPortrait = !isLandscape && (maxHeight < 640.dp || fontScale >= 1.5f)
-
+    AdaptiveSessionScaffold(modifier = modifier) { metrics ->
         when {
-            isLandscape -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = PausaSpacing.ScreenHorizontalPadding,
-                            vertical = PausaSpacing.Md,
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
+            metrics.isLandscape -> {
+                AdaptiveTwoPaneLayout(
+                    leftWeight = 1.2f,
+                    rightWeight = 0.8f,
+                    verticalPadding = PausaSpacing.Md,
                     verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
-                    ) {
+                    leftHorizontalAlignment = Alignment.Start,
+                    rightHorizontalAlignment = Alignment.Start,
+                    leftVerticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                    rightVerticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
+                    leftPane = {
                         InterruptedDetailsContent(
                             safeReason = safeReason,
                             capturedTimeFormatted = capturedTimeFormatted,
                             hasRecoverableAudio = hasRecoverableAudio,
                         )
                         Spacer(modifier = Modifier.height(PausaSpacing.Sm))
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(0.8f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
-                    ) {
+                    },
+                    rightPane = {
                         InterruptedRecoveryActions(
                             hasRecoverableAudio = hasRecoverableAudio,
                             onAnalyzePartial = onAnalyzePartial,
                             onNewSession = onNewSession,
                             onDiscard = onDiscard,
                         )
-                    }
-                }
+                    },
+                )
             }
 
-            isCompactPortrait -> {
+            metrics.isCompactPortrait -> {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

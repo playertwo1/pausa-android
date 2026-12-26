@@ -1,7 +1,6 @@
 package com.pausa.android.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,16 +23,10 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,10 +34,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -51,9 +46,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
 import com.pausa.android.core.design.components.PausaCard
+import com.pausa.android.core.design.components.PausaCheckboxRow
 import com.pausa.android.core.design.components.PausaPrimaryButton
+import com.pausa.android.core.design.components.PausaRadioRow
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
+import com.pausa.android.core.design.components.PausaSwitchRow
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
@@ -76,9 +74,11 @@ fun PrivacyScreen(
     onAuthorizeExport: (includeTranscript: Boolean) -> Unit,
     onDeleteAllSessions: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismissExportFeedback: () -> Unit = {},
+    onDismissDeleteFeedback: () -> Unit = {},
 ) {
     // 0 = fechado, 1 = primeira confirmação, 2 = confirmação final definitiva
-    var deleteConfirmationStep by remember { mutableIntStateOf(0) }
+    var deleteConfirmationStep by rememberSaveable { mutableIntStateOf(0) }
     var previewedIncludeTranscript by remember(state.exportPreviewJson) {
         mutableStateOf(state.includeTranscript)
     }
@@ -124,28 +124,12 @@ fun PrivacyScreen(
             )
         }
 
-        // Selo informativo offline
+        // Selo informativo offline (estático, sem liveRegion)
         PausaStatusBanner(
             title = "Operação local",
             message = OFFLINE_BADGE_LABEL,
             severity = BannerSeverity.INFO,
         )
-
-        if (!state.errorMessage.isNullOrBlank()) {
-            PausaStatusBanner(
-                title = "Não foi possível concluir",
-                message = state.errorMessage,
-                severity = BannerSeverity.ERROR,
-            )
-        }
-
-        if (!state.statusMessage.isNullOrBlank()) {
-            PausaStatusBanner(
-                title = "Atualizado",
-                message = state.statusMessage,
-                severity = BannerSeverity.INFO,
-            )
-        }
 
         // Seção: Retenção de áudio
         RetentionSection(
@@ -164,6 +148,9 @@ fun PrivacyScreen(
             includeTranscript = state.includeTranscript,
             exportPreviewJson = effectivePreviewJson,
             isGeneratingPreview = state.isGeneratingPreview,
+            statusMessage = state.exportStatusMessage ?: state.statusMessage,
+            errorMessage = state.exportErrorMessage ?: state.errorMessage,
+            onDismissFeedback = onDismissExportFeedback,
             onToggleIncludeTranscript = { checked ->
                 previewInvalidated = true
                 onToggleIncludeTranscript(checked)
@@ -177,6 +164,9 @@ fun PrivacyScreen(
         // Seção: Exclusão de dados — AC08
         DeleteDataSection(
             isDeletingAll = state.isDeletingAll,
+            statusMessage = state.deleteStatusMessage,
+            errorMessage = state.deleteErrorMessage,
+            onDismissFeedback = onDismissDeleteFeedback,
             onRequestDeleteAll = { deleteConfirmationStep = 1 },
         )
 
@@ -298,46 +288,25 @@ private fun RetentionSection(
                 )
             }
 
-            RetentionPolicy.entries.forEachIndexed { index, policy ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        thickness = PausaSpacing.BorderWidth,
-                        color = PausaColors.BorderSubtle,
-                    )
-                }
-                val isSelected = policy == selected
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PausaSpacing.MinTouchTarget)
-                        .clickable(
-                            role = Role.RadioButton,
-                            onClick = { onSelect(policy) },
-                        )
-                        .padding(vertical = PausaSpacing.Xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
-                ) {
-                    RadioButton(
-                        selected = isSelected,
-                        onClick = null,
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = PausaColors.MintAccent,
-                            unselectedColor = PausaColors.TextSecondary,
-                        ),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = policy.labelPtBr(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = PausaColors.TextPrimary,
-                        )
-                        Text(
-                            text = policy.descriptionPtBr(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PausaColors.TextSecondary,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                RetentionPolicy.entries.forEachIndexed { index, policy ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            thickness = PausaSpacing.BorderWidth,
+                            color = PausaColors.BorderSubtle,
                         )
                     }
+                    PausaRadioRow(
+                        title = policy.labelPtBr(),
+                        subtitle = policy.descriptionPtBr(),
+                        selected = policy == selected,
+                        onClick = { onSelect(policy) },
+                    )
                 }
             }
         }
@@ -350,45 +319,12 @@ private fun TranscriptDefaultSection(
     onToggle: (Boolean) -> Unit,
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = PausaSpacing.MinTouchTarget)
-                .clickable(
-                    role = Role.Switch,
-                    onClick = { onToggle(!saveTranscriptByDefault) },
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = PausaSpacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Salvar transcrição por padrão",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = PausaColors.TextPrimary,
-                )
-                Text(
-                    text = "Desligado por padrão. Quando ativado, o texto revisável é salvo criptografado neste aparelho.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PausaColors.TextSecondary,
-                )
-            }
-            Switch(
-                checked = saveTranscriptByDefault,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = PausaColors.OnMint,
-                    checkedTrackColor = PausaColors.MintAccent,
-                    uncheckedThumbColor = PausaColors.TextSecondary,
-                    uncheckedTrackColor = PausaColors.SurfaceElevated,
-                ),
-            )
-        }
+        PausaSwitchRow(
+            title = "Salvar transcrição por padrão",
+            subtitle = "Desligado por padrão. Quando ativado, o texto revisável é salvo criptografado neste aparelho.",
+            checked = saveTranscriptByDefault,
+            onCheckedChange = onToggle,
+        )
     }
 }
 
@@ -397,6 +333,9 @@ private fun ExportSection(
     includeTranscript: Boolean,
     exportPreviewJson: String?,
     isGeneratingPreview: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    onDismissFeedback: () -> Unit,
     onToggleIncludeTranscript: (Boolean) -> Unit,
     onGenerateExportPreview: () -> Unit,
     onAuthorizeExport: () -> Unit,
@@ -433,32 +372,11 @@ private fun ExportSection(
                 color = PausaColors.TextSecondary,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(
-                        role = Role.Checkbox,
-                        onClick = { onToggleIncludeTranscript(!includeTranscript) },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
-            ) {
-                Checkbox(
-                    checked = includeTranscript,
-                    onCheckedChange = null,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = PausaColors.MintAccent,
-                        checkmarkColor = PausaColors.OnMint,
-                        uncheckedColor = PausaColors.TextSecondary,
-                    ),
-                )
-                Text(
-                    text = INCLUDE_TRANSCRIPT_LABEL,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PausaColors.TextPrimary,
-                )
-            }
+            PausaCheckboxRow(
+                title = INCLUDE_TRANSCRIPT_LABEL,
+                checked = includeTranscript,
+                onCheckedChange = onToggleIncludeTranscript,
+            )
 
             if (exportPreviewJson != null) {
                 Box(
@@ -479,6 +397,26 @@ private fun ExportSection(
                         color = PausaColors.TextPrimary,
                     )
                 }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Não foi possível exportar",
+                    message = errorMessage,
+                    severity = BannerSeverity.ERROR,
+                    liveRegion = LiveRegionMode.Assertive,
+                    onDismiss = onDismissFeedback,
+                )
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Exportação pronta",
+                    message = statusMessage,
+                    severity = BannerSeverity.INFO,
+                    liveRegion = LiveRegionMode.Polite,
+                    onDismiss = onDismissFeedback,
+                )
             }
 
             PausaSecondaryButton(
@@ -502,6 +440,9 @@ private fun ExportSection(
 @Composable
 private fun DeleteDataSection(
     isDeletingAll: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    onDismissFeedback: () -> Unit,
     onRequestDeleteAll: () -> Unit,
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
@@ -529,6 +470,26 @@ private fun DeleteDataSection(
                 style = MaterialTheme.typography.bodyMedium,
                 color = PausaColors.TextSecondary,
             )
+
+            if (!errorMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Não foi possível apagar",
+                    message = errorMessage,
+                    severity = BannerSeverity.ERROR,
+                    liveRegion = LiveRegionMode.Assertive,
+                    onDismiss = onDismissFeedback,
+                )
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Dados removidos",
+                    message = statusMessage,
+                    severity = BannerSeverity.INFO,
+                    liveRegion = LiveRegionMode.Polite,
+                    onDismiss = onDismissFeedback,
+                )
+            }
 
             PausaSecondaryButton(
                 text = if (isDeletingAll) "Apagando…" else "Apagar todas as sessões",

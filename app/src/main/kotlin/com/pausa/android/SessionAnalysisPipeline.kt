@@ -61,11 +61,25 @@ internal class SessionAnalysisPipeline(
     @Volatile
     private var activeRecognizer: SpeechRecognizer? = null
 
+    private val cachedAudioLock = Any()
+    private var cachedAudioSessionId: String? = null
+    private var cachedAudioAsset: AudioAsset? = null
+
     fun cancelActiveRecognizer() {
         activeRecognizer?.cancel()
     }
 
+    fun clearCachedAudio(sessionId: String? = null) {
+        synchronized(cachedAudioLock) {
+            if (sessionId == null || cachedAudioSessionId == sessionId) {
+                cachedAudioSessionId = null
+                cachedAudioAsset = null
+            }
+        }
+    }
+
     fun resetState() {
+        clearCachedAudio()
         _analysisState.value = AnalysisUiState()
     }
 
@@ -183,6 +197,7 @@ internal class SessionAnalysisPipeline(
         )
 
         pcmBuffer.clear()
+        clearCachedAudio(result.sessionId)
         _analysisState.value = AnalysisUiState(
             isRunning = false,
             progress = 1f,
@@ -279,6 +294,7 @@ internal class SessionAnalysisPipeline(
                 usedModelId = null,
                 sessionStatus = SessionStatus.INTERRUPTED,
             )
+            clearCachedAudio(result.sessionId)
             result.sessionId
         }
 
@@ -365,8 +381,13 @@ internal class SessionAnalysisPipeline(
     private suspend fun findGoal(goalId: String?): TrainingGoal? = goalId?.let { goalRepository.get(it) }
 
     private fun persistAudioIfAvailable(result: SessionCaptureResult): AudioAsset? {
+        synchronized(cachedAudioLock) {
+            if (cachedAudioSessionId == result.sessionId && cachedAudioAsset != null) {
+                return cachedAudioAsset
+            }
+        }
         val store = audioStore ?: return null
-        val snapshot = pcmBuffer.snapshot()
+        val snapshot = pcmBuffer.drain()
         if (snapshot.totalSamples <= 0L) return null
 
         val relPath = store.newRelativePath()
@@ -378,7 +399,7 @@ internal class SessionAnalysisPipeline(
             }
         }.getOrNull() ?: return null
 
-        return AudioAsset(
+        val asset = AudioAsset(
             id = idFactory(),
             privateRelativePath = relPath,
             codec = "PCM_S16LE",
@@ -390,5 +411,10 @@ internal class SessionAnalysisPipeline(
             sha256 = null,
             status = "READY",
         )
+        synchronized(cachedAudioLock) {
+            cachedAudioSessionId = result.sessionId
+            cachedAudioAsset = asset
+        }
+        return asset
     }
 }

@@ -38,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,7 @@ fun ReviewScreen(
     playbackPositionMs: Long = 0L,
     initialSelectedFillerId: String? = null,
     onTogglePlayRange: (PlaybackWindow) -> Unit = {},
+    onStopPlayback: () -> Unit = {},
 ) {
     var localFillers by remember(detail.fillers) { mutableStateOf(detail.fillers) }
     var selectedFillerId by rememberSaveable(detail.session.id, initialSelectedFillerId) {
@@ -108,6 +111,7 @@ fun ReviewScreen(
     }
 
     val hasAudio = detail.audioAsset != null
+    val stackControls = LocalDensity.current.fontScale >= 1.5f
 
     Column(
         modifier = modifier
@@ -134,6 +138,7 @@ fun ReviewScreen(
                 text = "Ouvir trecho",
                 style = MaterialTheme.typography.headlineLarge,
                 color = PausaColors.TextPrimary,
+                modifier = Modifier.semantics { heading() },
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -175,34 +180,65 @@ fun ReviewScreen(
 
         PausaCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
-                ) {
-                    PausaPrimaryButton(
-                        text = if (isPlaying) "Pausar" else "Reproduzir",
-                        onClick = { onTogglePlayRange(window) },
-                        enabled = hasAudio,
-                        icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (hasAudio) "Trecho com margem de 2 s" else "Player indisponível",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (hasAudio) PausaColors.TextPrimary else PausaColors.TextSecondary,
+                if (stackControls) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                    ) {
+                        PausaPrimaryButton(
+                            text = if (isPlaying) "Pausar" else "Reproduzir",
+                            onClick = { onTogglePlayRange(window) },
+                            enabled = hasAudio,
+                            icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Text(
-                            text = "${formatDurationMsMmSs(window.startMs)} até ${formatDurationMsMmSs(window.endMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PausaColors.TextSecondary,
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (hasAudio) "Trecho com margem de 2 s" else "Player indisponível",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (hasAudio) PausaColors.TextPrimary else PausaColors.TextSecondary,
+                            )
+                            Text(
+                                text = "${formatDurationMsMmSs(window.startMs)} até ${formatDurationMsMmSs(window.endMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PausaColors.TextSecondary,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                    ) {
+                        PausaPrimaryButton(
+                            text = if (isPlaying) "Pausar" else "Reproduzir",
+                            onClick = { onTogglePlayRange(window) },
+                            enabled = hasAudio,
+                            icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (hasAudio) "Trecho com margem de 2 s" else "Player indisponível",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (hasAudio) PausaColors.TextPrimary else PausaColors.TextSecondary,
+                            )
+                            Text(
+                                text = "${formatDurationMsMmSs(window.startMs)} até ${formatDurationMsMmSs(window.endMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PausaColors.TextSecondary,
+                            )
+                        }
                     }
                 }
 
                 if (hasAudio && window.durationMs > 0L) {
-                    val progress = ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
-                        .coerceIn(0f, 1f)
+                    val progress = if (isPlaying) {
+                        ((playbackPositionMs - window.startMs).toFloat() / window.durationMs.toFloat())
+                            .coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
@@ -224,13 +260,19 @@ fun ReviewScreen(
                         text = "CANDIDATOS A MULETAS",
                         style = MaterialTheme.typography.labelMedium,
                         color = PausaColors.TextSecondary,
+                        modifier = Modifier.semantics { heading() },
                     )
                     localFillers.forEach { filler ->
                         val isSelected = filler.id == selectedFiller?.id
                         SelectableFillerRow(
                             filler = filler,
                             isSelected = isSelected,
-                            onClick = { selectedFillerId = filler.id },
+                            onClick = {
+                                if (selectedFillerId != filler.id) {
+                                    selectedFillerId = filler.id
+                                    onStopPlayback()
+                                }
+                            },
                         )
                     }
                 }
@@ -254,32 +296,62 @@ fun ReviewScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = PausaColors.TextSecondary,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
-                    ) {
-                        PausaPrimaryButton(
-                            text = "Confirmar muleta",
-                            onClick = {
-                                localFillers = updateFillerState(
-                                    fillers = localFillers,
-                                    targetId = selectedFiller.id,
-                                    newState = FillerState.CONFIRMED,
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PausaSecondaryButton(
-                            text = "Não é muleta (Rejeitar)",
-                            onClick = {
-                                localFillers = updateFillerState(
-                                    fillers = localFillers,
-                                    targetId = selectedFiller.id,
-                                    newState = FillerState.REJECTED,
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                    if (stackControls) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                        ) {
+                            PausaPrimaryButton(
+                                text = "Confirmar muleta",
+                                onClick = {
+                                    localFillers = updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.CONFIRMED,
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            PausaSecondaryButton(
+                                text = "Não é muleta (Rejeitar)",
+                                onClick = {
+                                    localFillers = updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.REJECTED,
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                        ) {
+                            PausaPrimaryButton(
+                                text = "Confirmar muleta",
+                                onClick = {
+                                    localFillers = updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.CONFIRMED,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            PausaSecondaryButton(
+                                text = "Não é muleta (Rejeitar)",
+                                onClick = {
+                                    localFillers = updateFillerState(
+                                        fillers = localFillers,
+                                        targetId = selectedFiller.id,
+                                        newState = FillerState.REJECTED,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -291,6 +363,7 @@ fun ReviewScreen(
                 text = "Transcrição local (editável)",
                 style = MaterialTheme.typography.labelMedium,
                 color = PausaColors.TextSecondary,
+                modifier = Modifier.semantics { heading() },
             )
             OutlinedTextField(
                 value = editedText,

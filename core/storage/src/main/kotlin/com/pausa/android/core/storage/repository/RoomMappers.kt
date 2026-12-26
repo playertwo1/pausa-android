@@ -8,6 +8,7 @@ import com.pausa.android.core.domain.model.Interval
 import com.pausa.android.core.domain.model.MetricResult
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionSummary
+import com.pausa.android.core.domain.model.TimestampQuality
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.core.domain.model.TranscriptRevision
 import com.pausa.android.core.domain.model.Word
@@ -23,15 +24,59 @@ import com.pausa.android.core.storage.db.SpeechIntervalEntity
 import com.pausa.android.core.storage.db.TrainingGoalEntity
 import com.pausa.android.core.storage.db.TranscriptRevisionEntity
 import com.pausa.android.core.storage.db.WordTokenEntity
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.Base64
+
+@Serializable
+private data class StoredWordDto(
+    val t: String,
+    val s: Long? = null,
+    val e: Long? = null,
+    val c: Float? = null,
+    val q: TimestampQuality,
+)
 
 /** Criptografa e descriptografa campos de texto sensível como Base64 do payload AES-GCM. */
 internal class SensitiveTextCodec(private val cipher: PayloadCipher) {
+    private val json = Json {
+        encodeDefaults = false
+        ignoreUnknownKeys = true
+    }
+
     fun seal(text: String): String =
         Base64.getEncoder().encodeToString(cipher.encrypt(text.toByteArray(Charsets.UTF_8)))
 
     fun open(sealed: String): String =
         String(cipher.decrypt(Base64.getDecoder().decode(sealed)), Charsets.UTF_8)
+
+    fun sealWords(words: List<Word>): String {
+        val dtos = words.map { w ->
+            StoredWordDto(
+                t = w.text,
+                s = w.startMs,
+                e = w.endMs,
+                c = w.confidence,
+                q = w.timestampQuality,
+            )
+        }
+        return seal(json.encodeToString(dtos))
+    }
+
+    fun openWords(sealed: String): List<Word> {
+        val raw = open(sealed)
+        val dtos = json.decodeFromString<List<StoredWordDto>>(raw)
+        return dtos.map { dto ->
+            Word(
+                text = dto.t,
+                startMs = dto.s,
+                endMs = dto.e,
+                confidence = dto.c,
+                timestampQuality = dto.q,
+            )
+        }
+    }
 }
 
 internal fun SessionSummaryRow.toDomain(): SessionSummary = SessionSummary(
@@ -135,28 +180,16 @@ internal fun TranscriptRevision.toRevisionEntity(codec: SensitiveTextCodec): Tra
         rawTextEncrypted = codec.seal(rawText),
         modelId = modelId,
         createdAtUtcMs = createdAtUtcMs,
+        wordsEncrypted = codec.sealWords(words),
     )
 
-internal fun TranscriptRevision.toWordEntities(codec: SensitiveTextCodec): List<WordTokenEntity> =
-    words.mapIndexed { position, word ->
-        WordTokenEntity(
-            transcriptId = id,
-            position = position,
-            textEncrypted = codec.seal(word.text),
-            startMs = word.startMs,
-            endMs = word.endMs,
-            confidence = word.confidence,
-            timestampQuality = word.timestampQuality,
-        )
-    }
-
-internal fun TranscriptRevisionEntity.toDomain(codec: SensitiveTextCodec, words: List<Word>): TranscriptRevision =
+internal fun TranscriptRevisionEntity.toDomain(rawText: String, words: List<Word>): TranscriptRevision =
     TranscriptRevision(
         id = id,
         sessionId = sessionId,
         revision = revision,
         origin = origin,
-        rawText = codec.open(rawTextEncrypted),
+        rawText = rawText,
         modelId = modelId,
         createdAtUtcMs = createdAtUtcMs,
         words = words,

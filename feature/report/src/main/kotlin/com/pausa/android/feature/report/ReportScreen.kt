@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -169,6 +171,7 @@ fun ReportScreen(
                 text = "Sessão concluída",
                 style = MaterialTheme.typography.headlineLarge,
                 color = PausaColors.TextPrimary,
+                modifier = Modifier.semantics { heading() },
             )
             val subtitlePrefix = if (acousticOnly) {
                 "Análise acústica"
@@ -206,11 +209,11 @@ fun ReportScreen(
             )
         }
 
-        // Aviso discreto em âmbar quando M03/M04 usam estimativa de VAD ainda não validado (G2)
+        // Aviso discreto em âmbar quando M03/M04 usam estimativa de VAD ainda não validado
         if (hasUnvalidatedVadEstimate) {
             PausaStatusBanner(
                 title = "Estimativa aproximada de fala e pausas",
-                message = "A medida de tempo de fala e pausas é aproximada enquanto a validação do detector de fala (G2) não estiver concluída no aparelho.",
+                message = "A medida de tempo de fala e pausas é aproximada enquanto a calibração do detector de fala não estiver concluída neste aparelho.",
                 severity = BannerSeverity.WARNING,
             )
         }
@@ -301,6 +304,7 @@ fun ReportScreen(
                         text = "OCORRÊNCIAS EM ORDEM",
                         style = MaterialTheme.typography.labelMedium,
                         color = PausaColors.TextSecondary,
+                        modifier = Modifier.semantics { heading() },
                     )
                     detail.fillers
                         .sortedBy { it.startMs ?: it.tokenStart.toLong() }
@@ -461,6 +465,7 @@ private fun GoalResultCard(goal: TrainingGoal, evaluation: GoalEvaluation) {
                 text = "META DESTA SESSÃO",
                 style = MaterialTheme.typography.labelMedium,
                 color = PausaColors.TextSecondary,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = goal.label,
@@ -500,6 +505,7 @@ private fun NextTrainingCard(
                 text = "PRÓXIMO TREINO",
                 style = MaterialTheme.typography.labelMedium,
                 color = PausaColors.TextSecondary,
+                modifier = Modifier.semantics { heading() },
             )
             if (tip != null) {
                 Text(
@@ -561,7 +567,10 @@ private fun MetricInfoDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
                 Text(
                     text = info.formula,
                     style = MaterialTheme.typography.bodyMedium,

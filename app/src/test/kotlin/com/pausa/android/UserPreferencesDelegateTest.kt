@@ -72,6 +72,44 @@ class UserPreferencesDelegateTest {
         delegate.removeModel("failing-model")
         advanceUntilIdle()
         assertEquals(listOf("whisper-tiny-pt"), modelRepo.removedIds)
+        assertEquals("falha ao remover modelo", delegate.modelManagementState.value.errorMessage)
+
+        delegate.dismissModelFeedback()
+        assertEquals(null, delegate.modelManagementState.value.errorMessage)
+    }
+
+    @Test
+    fun setActiveModelAndImportLocalModel_updatePreferencesAndStatusState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefsRepo = InMemoryPreferencesRepository(UserPreferences())
+        val modelRepo = InMemoryModelRepository()
+        val delegate = UserPreferencesDelegate(
+            scope = this,
+            preferencesRepository = prefsRepo,
+            modelRepository = modelRepo,
+            ioDispatcher = dispatcher,
+        )
+        val manifest = ModelManifest(
+            id = "whisper-tiny-pt",
+            version = "1.0",
+            architecture = "ggml",
+            languages = listOf("pt"),
+            url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+            sha256 = "a".repeat(64),
+            sizeBytes = 1024L,
+            license = "MIT",
+            runtime = "whisper.cpp",
+        )
+
+        val importResult = delegate.importLocalModel(manifest, "/tmp/fake.bin")
+        assertTrue(importResult.isSuccess)
+        assertEquals("whisper-tiny-pt", prefsRepo.observe().first().activeModelId)
+        assertTrue(delegate.modelManagementState.value.statusMessage!!.contains("whisper-tiny-pt"))
+
+        delegate.setActiveModel(null)
+        advanceUntilIdle()
+        assertEquals(null, prefsRepo.observe().first().activeModelId)
+        assertEquals("Modo somente acústico ativado.", delegate.modelManagementState.value.statusMessage)
     }
 
     private class InMemoryPreferencesRepository(initial: UserPreferences) : PreferencesRepository {

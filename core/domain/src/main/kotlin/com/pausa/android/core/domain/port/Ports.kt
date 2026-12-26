@@ -21,11 +21,23 @@ import com.pausa.android.core.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * Fonte de captura de áudio PCM.
+ *
+ * Contrato de propriedade de frames: cada [PcmFrame] emitido por [frames] possui um
+ * `ShortArray` exclusivo que o produtor não volta a mutar após a emissão.
+ */
 interface AudioSource {
     fun frames(): Flow<PcmFrame>
     suspend fun stop()
 }
 
+/**
+ * Detector de atividade de voz (VAD).
+ *
+ * Contrato de propriedade de frames: [accept] trata [PcmFrame.samples] como somente leitura
+ * e não muta o array recebido.
+ */
 interface VoiceDetector {
     fun accept(frame: PcmFrame): List<Interval>
     fun finish(): List<Interval>

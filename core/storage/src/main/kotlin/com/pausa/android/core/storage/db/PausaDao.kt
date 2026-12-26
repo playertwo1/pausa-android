@@ -94,11 +94,23 @@ interface PausaDao {
     @Query("SELECT id FROM sessions WHERE status = 'PENDING_DELETE'")
     suspend fun getPendingDeleteIds(): List<String>
 
+    @Query("SELECT id, audioId FROM sessions WHERE status = 'PENDING_DELETE'")
+    suspend fun getPendingDeleteSessionAudioRows(): List<SessionAudioRefRow>
+
     @Query("SELECT id FROM sessions")
     suspend fun getAllSessionIds(): List<String>
 
     @Query("SELECT id FROM audio_assets WHERE status = 'PENDING_DELETE'")
     suspend fun getPendingDeleteAudioIds(): List<String>
+
+    @Query("SELECT * FROM audio_assets WHERE status = 'PENDING_DELETE'")
+    suspend fun getPendingDeleteAudioAssets(): List<AudioAssetEntity>
+
+    @Query("SELECT * FROM audio_assets WHERE id IN (:audioIds)")
+    suspend fun getAudioAssetsByIds(audioIds: List<String>): List<AudioAssetEntity>
+
+    @Query("SELECT * FROM audio_assets")
+    suspend fun getAllAudioAssets(): List<AudioAssetEntity>
 
     @Query("SELECT privateRelativePath FROM audio_assets")
     suspend fun getAllAudioPaths(): List<String>
@@ -109,10 +121,19 @@ interface PausaDao {
     )
     suspend fun getSessionIdsWithExpiredAudio(nowUtcMs: Long): List<String>
 
+    @Query(
+        "SELECT id, audioId FROM sessions " +
+            "WHERE retentionUntilUtcMs IS NOT NULL AND retentionUntilUtcMs <= :nowUtcMs AND audioId IS NOT NULL",
+    )
+    suspend fun getExpiredSessionAudioRows(nowUtcMs: Long): List<SessionAudioRefRow>
+
     // ----- Atualizações de ciclo de vida -----
 
     @Query("UPDATE sessions SET status = 'PENDING_DELETE' WHERE id = :sessionId")
     suspend fun markPendingDelete(sessionId: String)
+
+    @Query("UPDATE sessions SET status = 'PENDING_DELETE'")
+    suspend fun markAllSessionsPendingDelete()
 
     @Query(
         "UPDATE audio_assets SET status = 'PENDING_DELETE' " +
@@ -123,11 +144,20 @@ interface PausaDao {
     @Query("UPDATE audio_assets SET status = 'PENDING_DELETE' WHERE id = :audioId")
     suspend fun markAudioPendingDelete(audioId: String)
 
+    @Query("UPDATE audio_assets SET status = 'PENDING_DELETE'")
+    suspend fun markAllAudioAssetsPendingDelete()
+
+    @Query("UPDATE audio_assets SET status = 'PENDING_DELETE' WHERE id IN (:audioIds)")
+    suspend fun markAudioAssetsPendingDelete(audioIds: List<String>)
+
     @Query(
         "UPDATE export_jobs SET status = 'CANCELLED' " +
             "WHERE sessionId = :sessionId AND status NOT IN ('DONE', 'CANCELLED')",
     )
     suspend fun cancelExportJobsOfSession(sessionId: String)
+
+    @Query("UPDATE export_jobs SET status = 'CANCELLED' WHERE status NOT IN ('DONE', 'CANCELLED')")
+    suspend fun cancelAllActiveExportJobs()
 
     @Query(
         "UPDATE sessions SET revision = :revision, speechMs = :speechMs, " +
@@ -144,10 +174,16 @@ interface PausaDao {
     @Query("UPDATE sessions SET audioId = NULL WHERE audioId = :audioId")
     suspend fun clearAudioReferenceTo(audioId: String)
 
+    @Query("UPDATE sessions SET audioId = NULL WHERE audioId IN (:audioIds)")
+    suspend fun clearAudioReferences(audioIds: List<String>)
+
     // ----- Remoções -----
 
     @Query("DELETE FROM audio_assets WHERE id = :audioId")
     suspend fun deleteAudioAsset(audioId: String)
+
+    @Query("DELETE FROM audio_assets WHERE id IN (:audioIds)")
+    suspend fun deleteAudioAssetsByIds(audioIds: List<String>)
 
     /** Varredura final de "excluir tudo": remove o que restou após a finalização por sessão. */
     @Query("DELETE FROM audio_assets")
@@ -159,6 +195,9 @@ interface PausaDao {
     /** Filhos (segmentos, transcrições, palavras, métricas, fillers, dicas, jobs) saem por CASCADE. */
     @Query("DELETE FROM sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: String)
+
+    @Query("DELETE FROM sessions WHERE id IN (:sessionIds)")
+    suspend fun deleteSessionsByIds(sessionIds: List<String>)
 
     // ----- Observação reativa -----
 
@@ -220,4 +259,9 @@ data class SessionSummaryRow(
     @Embedded val session: SessionEntity,
     val wpmGlobal: Double?,
     val pauseMedianMs: Double?,
+)
+
+data class SessionAudioRefRow(
+    val id: String,
+    val audioId: String?,
 )

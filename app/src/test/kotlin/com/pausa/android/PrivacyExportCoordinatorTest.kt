@@ -120,6 +120,21 @@ class PrivacyExportCoordinatorTest {
             "Sessões e metas locais foram removidas.",
             coordinator.privacyExportState.value.statusMessage,
         )
+        assertEquals(
+            "Sessões e metas locais foram removidas.",
+            coordinator.privacyExportState.value.deleteStatusMessage,
+        )
+
+        coordinator.dismissDeleteFeedback()
+        assertNull(coordinator.privacyExportState.value.deleteStatusMessage)
+
+        coordinator.generateExportPreview()
+        assertNotNull(coordinator.privacyExportState.value.exportErrorMessage)
+        coordinator.clearTransientMessages()
+        assertNull(coordinator.privacyExportState.value.exportErrorMessage)
+        assertNull(coordinator.privacyExportState.value.exportStatusMessage)
+        assertNull(coordinator.privacyExportState.value.deleteStatusMessage)
+        assertNull(coordinator.privacyExportState.value.deleteErrorMessage)
     }
 
     private class FakeSessionExporter : SessionExporter {

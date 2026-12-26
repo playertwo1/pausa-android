@@ -3,10 +3,12 @@ package com.pausa.android.feature.history
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,13 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -38,10 +46,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +82,12 @@ fun EvolutionScreen(
     onSelectSeries: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
+    targetWpmMin: Int = PERSONAL_TARGET_WPM_MIN.roundToInt(),
+    targetWpmMax: Int = PERSONAL_TARGET_WPM_MAX.roundToInt(),
 ) {
+    val safeTargetMin = minOf(targetWpmMin, targetWpmMax).coerceAtLeast(1)
+    val safeTargetMax = maxOf(targetWpmMin, targetWpmMax).coerceAtLeast(safeTargetMin)
     val activeSeries = seriesList.firstOrNull { it.key == selectedSeriesKey }
         ?: seriesList.firstOrNull()
 
@@ -118,75 +132,96 @@ fun EvolutionScreen(
             }
         }
 
-        if (seriesList.size > 1) {
-            PausaStatusBanner(
-                title = "Comparabilidade entre modelos",
-                message = "As séries são separadas por modo, modelo e versão de métricas para evitar comparações incompatíveis.",
-                severity = BannerSeverity.WARNING,
-            )
-
-            Row(
+        if (isLoading) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                    .height(240.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                seriesList.forEach { series ->
-                    val isSelected = series.key == activeSeries?.key
-                    Surface(
-                        modifier = Modifier
-                            .heightIn(min = PausaSpacing.MinTouchTarget)
-                            .semantics { selected = isSelected }
-                            .clickable(
-                                role = Role.Tab,
-                                onClick = { onSelectSeries(series.key) },
+                CircularProgressIndicator(
+                    color = PausaColors.MintAccent,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Carregando evolução"
+                    },
+                )
+            }
+        } else {
+            if (seriesList.size > 1) {
+                PausaStatusBanner(
+                    title = "Comparabilidade entre modelos",
+                    message = "As séries são separadas por modo, modelo e versão de métricas para evitar comparações incompatíveis.",
+                    severity = BannerSeverity.WARNING,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                ) {
+                    seriesList.forEach { series ->
+                        val isSelected = series.key == activeSeries?.key
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = PausaSpacing.MinTouchTarget)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.Tab,
+                                    onClick = { onSelectSeries(series.key) },
+                                ),
+                            shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
+                            color = if (isSelected) PausaColors.MintSubtleContainer else PausaColors.Surface,
+                            border = BorderStroke(
+                                PausaSpacing.BorderWidth,
+                                if (isSelected) PausaColors.MintAccent.copy(alpha = 0.5f) else PausaColors.BorderSubtle,
                             ),
-                        shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
-                        color = if (isSelected) PausaColors.MintSubtleContainer else PausaColors.Surface,
-                        border = BorderStroke(
-                            PausaSpacing.BorderWidth,
-                            if (isSelected) PausaColors.MintAccent.copy(alpha = 0.5f) else PausaColors.BorderSubtle,
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = PausaSpacing.Md, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = series.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) PausaColors.MintAccent else PausaColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = PausaSpacing.Md, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = series.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) PausaColors.MintAccent else PausaColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        val baseline = activeSeries?.baselineMedianWpm
-        if (activeSeries == null || activeSeries.points.size < MIN_BASELINE_SESSIONS || baseline == null) {
-            InsufficientEvolutionState(
-                validCount = activeSeries?.points?.size ?: 0,
-                seriesLabel = activeSeries?.label,
-            )
-        } else {
-            BaselineSummaryCard(
-                baselineMedianWpm = baseline,
-                validCount = activeSeries.points.size,
-                seriesLabel = activeSeries.label,
-            )
+            val baseline = activeSeries?.baselineMedianWpm
+            if (activeSeries == null || activeSeries.points.size < MIN_BASELINE_SESSIONS || baseline == null) {
+                InsufficientEvolutionState(
+                    validCount = activeSeries?.points?.size ?: 0,
+                    seriesLabel = activeSeries?.label,
+                )
+            } else {
+                BaselineSummaryCard(
+                    baselineMedianWpm = baseline,
+                    validCount = activeSeries.points.size,
+                    seriesLabel = activeSeries.label,
+                    targetWpmMin = safeTargetMin,
+                    targetWpmMax = safeTargetMax,
+                )
 
-            EvolutionLineChartCard(
-                points = activeSeries.points,
-                baselineMedianWpm = baseline,
-            )
+                EvolutionLineChartCard(
+                    points = activeSeries.points,
+                    baselineMedianWpm = baseline,
+                    targetWpmMin = safeTargetMin,
+                    targetWpmMax = safeTargetMax,
+                )
 
-            EvolutionTableCard(
-                points = activeSeries.points,
-                baselineMedianWpm = baseline,
-            )
+                EvolutionTableCard(
+                    points = activeSeries.points,
+                    baselineMedianWpm = baseline,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(PausaSpacing.Md))
@@ -216,6 +251,7 @@ private fun InsufficientEvolutionState(
                 text = "Dados insuficientes para evolução",
                 style = MaterialTheme.typography.titleMedium,
                 color = PausaColors.TextPrimary,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = "Faça pelo menos 3 sessões válidas com o mesmo modelo para construir sua linha de base.",
@@ -243,6 +279,8 @@ private fun BaselineSummaryCard(
     baselineMedianWpm: Double,
     validCount: Int,
     seriesLabel: String,
+    targetWpmMin: Int,
+    targetWpmMax: Int,
 ) {
     val baselineRounded = baselineMedianWpm.roundToInt()
     PausaCard(
@@ -254,6 +292,7 @@ private fun BaselineSummaryCard(
                 text = "LINHA DE BASE (MEDIANA DAS 3 PRIMEIRAS)",
                 style = MaterialTheme.typography.labelSmall,
                 color = PausaColors.TextSecondary,
+                modifier = Modifier.semantics { heading() },
             )
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -266,7 +305,7 @@ private fun BaselineSummaryCard(
                 )
             }
             Text(
-                text = "Meta pessoal: ${PERSONAL_TARGET_WPM_MIN.roundToInt()}–${PERSONAL_TARGET_WPM_MAX.roundToInt()} WPM — sem ritmo universal",
+                text = "Meta pessoal: $targetWpmMin–$targetWpmMax WPM — sem ritmo universal",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PausaColors.TextPrimary,
             )
@@ -279,16 +318,26 @@ private fun BaselineSummaryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EvolutionLineChartCard(
     points: List<EvolutionPoint>,
     baselineMedianWpm: Double,
+    targetWpmMin: Int,
+    targetWpmMax: Int,
 ) {
+    val density = LocalDensity.current
+    val chartHeight = if (density.fontScale >= 1.5f) 240.dp else 180.dp
+    var yAxisWidthPx by remember { mutableIntStateOf(0) }
+    val xAxisStartPadding = with(density) { yAxisWidthPx.toDp() }
+
+    val targetMinDouble = targetWpmMin.toDouble()
+    val targetMaxDouble = targetWpmMax.toDouble()
     val rawValues = points.map { it.wpmGlobal } + listOf(baselineMedianWpm)
-    val dataMin = rawValues.minOrNull() ?: PERSONAL_TARGET_WPM_MIN
-    val dataMax = rawValues.maxOrNull() ?: PERSONAL_TARGET_WPM_MAX
-    val yMin = (floor((minOf(dataMin, PERSONAL_TARGET_WPM_MIN) - 10.0) / 10.0) * 10.0).coerceAtLeast(0.0)
-    val yMax = ceil((maxOf(dataMax, PERSONAL_TARGET_WPM_MAX) + 10.0) / 10.0) * 10.0
+    val dataMin = rawValues.minOrNull() ?: targetMinDouble
+    val dataMax = rawValues.maxOrNull() ?: targetMaxDouble
+    val yMin = (floor((minOf(dataMin, targetMinDouble) - 10.0) / 10.0) * 10.0).coerceAtLeast(0.0)
+    val yMax = ceil((maxOf(dataMax, targetMaxDouble) + 10.0) / 10.0) * 10.0
     val yMid = (yMin + yMax) / 2.0
 
     val firstDate = formatHistoryDate(points.first().createdAtUtcMs)
@@ -310,13 +359,14 @@ private fun EvolutionLineChartCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
+                    .height(chartHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Eixo Y com rótulos acessíveis que acompanham o tamanho da fonte
                 Column(
                     modifier = Modifier
-                        .height(180.dp)
+                        .height(chartHeight)
+                        .onSizeChanged { yAxisWidthPx = it.width }
                         .padding(end = PausaSpacing.Sm),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.End,
@@ -341,7 +391,7 @@ private fun EvolutionLineChartCard(
                 Canvas(
                     modifier = Modifier
                         .weight(1f)
-                        .height(180.dp)
+                        .height(chartHeight)
                         .semantics { contentDescription = chartDescription },
                 ) {
                     val range = (yMax - yMin).coerceAtLeast(1.0)
@@ -350,9 +400,9 @@ private fun EvolutionLineChartCard(
                         return (size.height * (1.0 - normalized)).toFloat()
                     }
 
-                    // Faixa pessoal heurística 120–160 WPM
-                    val bandTop = yFor(PERSONAL_TARGET_WPM_MAX)
-                    val bandBottom = yFor(PERSONAL_TARGET_WPM_MIN)
+                    // Faixa pessoal configurada pelo usuário
+                    val bandTop = yFor(targetMaxDouble)
+                    val bandBottom = yFor(targetMinDouble)
                     drawRect(
                         color = PausaColors.MintSubtleContainer.copy(alpha = 0.7f),
                         topLeft = Offset(0f, bandTop),
@@ -427,11 +477,11 @@ private fun EvolutionLineChartCard(
                 }
             }
 
-            // Rótulos do eixo X
+            // Rótulos do eixo X alinhados dinamicamente à largura do eixo Y
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 36.dp),
+                    .padding(start = xAxisStartPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
@@ -446,10 +496,11 @@ private fun EvolutionLineChartCard(
                 )
             }
 
-            // Legenda textual (cor nunca é única informação)
-            Row(
+            // Legenda textual com quebra de linha adaptativa (cor nunca é única informação)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
             ) {
                 LegendItem(
                     symbol = "●",
@@ -463,7 +514,7 @@ private fun EvolutionLineChartCard(
                 )
                 LegendItem(
                     symbol = "▪",
-                    text = "Faixa 120–160",
+                    text = "Faixa $targetWpmMin–$targetWpmMax",
                     color = PausaColors.TextSecondary,
                 )
             }
@@ -503,6 +554,8 @@ private fun EvolutionTableCard(
     points: List<EvolutionPoint>,
     baselineMedianWpm: Double,
 ) {
+    val stackRows = LocalDensity.current.fontScale >= 1.5f
+
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             Text(
@@ -512,34 +565,37 @@ private fun EvolutionTableCard(
                 modifier = Modifier.semantics { heading() },
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Data",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PausaColors.TextSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "WPM",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PausaColors.TextSecondary,
-                    modifier = Modifier.width(64.dp),
-                )
-                Text(
-                    text = "vs Base",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PausaColors.TextSecondary,
-                    modifier = Modifier.width(76.dp),
+            if (!stackRows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                ) {
+                    Text(
+                        text = "Data",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PausaColors.TextSecondary,
+                        modifier = Modifier.weight(1.2f),
+                    )
+                    Text(
+                        text = "WPM",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PausaColors.TextSecondary,
+                        modifier = Modifier.weight(0.9f),
+                    )
+                    Text(
+                        text = "vs Base",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PausaColors.TextSecondary,
+                        modifier = Modifier.weight(0.9f),
+                    )
+                }
+
+                HorizontalDivider(
+                    thickness = PausaSpacing.BorderWidth,
+                    color = PausaColors.BorderSubtle,
                 )
             }
-
-            HorizontalDivider(
-                thickness = PausaSpacing.BorderWidth,
-                color = PausaColors.BorderSubtle,
-            )
 
             points.forEachIndexed { index, point ->
                 val dateLabel = formatHistoryDate(point.createdAtUtcMs)
@@ -547,38 +603,73 @@ private fun EvolutionTableCard(
                 val delta = point.wpmGlobal - baselineMedianWpm
                 val deltaLabel = formatBaselineDelta(delta)
                 val deltaDescription = describeBaselineDelta(delta)
+                val deltaColor = when {
+                    delta.roundToInt() > 0 -> PausaColors.AmberWarning
+                    delta.roundToInt() < 0 -> PausaColors.MintAccent
+                    else -> PausaColors.TextSecondary
+                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "$dateLabel: $wpmRounded palavras por minuto, $deltaDescription"
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PausaColors.TextPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "$wpmRounded",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = PausaColors.TextPrimary,
-                        modifier = Modifier.width(64.dp),
-                    )
-                    Text(
-                        text = deltaLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = when {
-                            delta.roundToInt() > 0 -> PausaColors.AmberWarning
-                            delta.roundToInt() < 0 -> PausaColors.MintAccent
-                            else -> PausaColors.TextSecondary
-                        },
-                        modifier = Modifier.width(76.dp),
-                    )
+                if (stackRows) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "$dateLabel: $wpmRounded palavras por minuto, $deltaDescription"
+                            },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PausaColors.TextPrimary,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "$wpmRounded WPM",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = PausaColors.TextPrimary,
+                            )
+                            Text(
+                                text = "· $deltaLabel vs base",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = deltaColor,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "$dateLabel: $wpmRounded palavras por minuto, $deltaDescription"
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                    ) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PausaColors.TextPrimary,
+                            modifier = Modifier.weight(1.2f),
+                        )
+                        Text(
+                            text = "$wpmRounded",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = PausaColors.TextPrimary,
+                            modifier = Modifier.weight(0.9f),
+                        )
+                        Text(
+                            text = deltaLabel,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = deltaColor,
+                            modifier = Modifier.weight(0.9f),
+                        )
+                    }
                 }
 
                 if (index < points.lastIndex) {

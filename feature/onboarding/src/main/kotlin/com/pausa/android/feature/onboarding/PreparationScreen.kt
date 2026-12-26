@@ -236,7 +236,15 @@ private fun ModelPreparationCard(
                     )
                 }
                 ModelInstallState.INSTALLED -> Unit
-                ModelInstallState.NOT_INSTALLED -> Unit
+                ModelInstallState.NOT_INSTALLED -> {
+                    if (!state.errorMessage.isNullOrBlank()) {
+                        PausaStatusBanner(
+                            title = "Não foi possível importar o modelo",
+                            message = state.errorMessage,
+                            severity = BannerSeverity.ERROR,
+                        )
+                    }
+                }
             }
 
             if (installState == ModelInstallState.NOT_INSTALLED && model != null) {
@@ -248,14 +256,10 @@ private fun ModelPreparationCard(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    PausaStatusBanner(
-                        title = "Versão offline",
-                        message = "Downloads estão desabilitados nesta versão. Importe um arquivo de modelo local compatível ou use só análise acústica.",
-                        severity = BannerSeverity.INFO,
-                    )
-                    PausaSecondaryButton(
+                    PausaPrimaryButton(
                         text = "Importar modelo local",
                         onClick = onImportLocalModel,
+                        icon = Icons.Outlined.FolderOpen,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -263,6 +267,7 @@ private fun ModelPreparationCard(
                 PausaSecondaryButton(
                     text = "Importar modelo local",
                     onClick = onImportLocalModel,
+                    icon = Icons.Outlined.FolderOpen,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

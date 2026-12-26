@@ -3,24 +3,30 @@ package com.pausa.android
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import com.pausa.android.core.design.theme.PausaTheme
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.feature.onboarding.MicPermissionState
+import kotlinx.coroutines.launch
 
 /**
  * Activity principal do Pausa (SPEC §3.1, §9, AC04).
@@ -31,20 +37,44 @@ import com.pausa.android.feature.onboarding.MicPermissionState
  */
 class MainActivity : ComponentActivity() {
     private val micPermissionState = mutableStateOf(MicPermissionState.DENIED)
+    private val micPermissionGrantTick = mutableIntStateOf(0)
     private var permissionRequestedOnce = false
+    private lateinit var appContainer: AppContainer
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionRequestedOnce = true
         micPermissionState.value = resolveMicPermissionState(granted)
+        if (granted) {
+            micPermissionGrantTick.intValue += 1
+        }
+        lifecycleScope.launch {
+            appContainer.preferencesRepository.update {
+                if (it.micPermissionRequestedOnce) it else it.copy(micPermissionRequestedOnce = true)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
 
         val container = (application as PausaApplication).container
+        appContainer = container
         refreshMicPermissionState()
+
+        lifecycleScope.launch {
+            container.preferencesRepository.observe().collect { prefs ->
+                if (prefs.micPermissionRequestedOnce != permissionRequestedOnce) {
+                    permissionRequestedOnce = prefs.micPermissionRequestedOnce
+                    refreshMicPermissionState()
+                }
+            }
+        }
 
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
@@ -79,6 +109,7 @@ class MainActivity : ComponentActivity() {
                 PausaNavHost(
                     container = container,
                     micPermissionState = micPermissionState.value,
+                    micPermissionGrantTick = micPermissionGrantTick.intValue,
                     onRequestMicPermission = {
                         requestMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },

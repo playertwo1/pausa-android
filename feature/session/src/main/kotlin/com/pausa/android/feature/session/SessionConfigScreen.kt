@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -73,6 +74,7 @@ fun SessionConfigScreen(
     onStartSession: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAppSettings: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -279,6 +281,16 @@ fun SessionConfigScreen(
                 }
             }
 
+            // Aviso inline de recuperação quando o microfone foi bloqueado permanentemente
+            if (config.micPermissionBlocked) {
+                PausaStatusBanner(
+                    title = "Microfone bloqueado",
+                    message = "A permissão do microfone foi negada permanentemente. Habilite o acesso nos Ajustes do aparelho para iniciar o ensaio.",
+                    severity = BannerSeverity.ERROR,
+                    liveRegion = LiveRegionMode.Assertive,
+                )
+            }
+
             // Aviso discreto caso esteja no modo acústico (sem modelo)
             if (config.isAcousticOnly) {
                 PausaStatusBanner(
@@ -300,12 +312,20 @@ fun SessionConfigScreen(
                     vertical = PausaSpacing.Md,
                 ),
         ) {
-            PausaPrimaryButton(
-                text = "Iniciar sessão",
-                onClick = onStartSession,
-                icon = Icons.Outlined.PlayArrow,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (config.micPermissionBlocked) {
+                PausaPrimaryButton(
+                    text = "Abrir Ajustes",
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                PausaPrimaryButton(
+                    text = "Iniciar sessão",
+                    onClick = onStartSession,
+                    icon = Icons.Outlined.PlayArrow,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

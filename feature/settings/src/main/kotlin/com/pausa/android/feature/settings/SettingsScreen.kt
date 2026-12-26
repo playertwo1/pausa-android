@@ -21,16 +21,24 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +49,7 @@ import com.pausa.android.core.design.components.BannerSeverity
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
+import com.pausa.android.core.design.components.PausaSwitchRow
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
@@ -63,7 +72,14 @@ fun SettingsScreen(
     onToggleReduceMotion: (Boolean) -> Unit,
     onOpenPrivacy: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectActiveModel: (String?) -> Unit = {},
+    onDismissModelFeedback: () -> Unit = {},
 ) {
+    var pendingRemoveModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingRemoveModel = remember(state.availableModels, pendingRemoveModelId) {
+        pendingRemoveModelId?.let { id -> state.availableModels.firstOrNull { it.id == id } }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -86,7 +102,9 @@ fun SettingsScreen(
         VoiceModelSection(
             state = state,
             onDownloadOrImportModel = onDownloadOrImportModel,
-            onRemoveModel = onRemoveModel,
+            onSelectActiveModel = onSelectActiveModel,
+            onRequestRemoveModel = { model -> pendingRemoveModelId = model.id },
+            onDismissModelFeedback = onDismissModelFeedback,
         )
 
         // Seção: Metrônomo
@@ -116,6 +134,53 @@ fun SettingsScreen(
         )
 
         Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+    }
+
+    pendingRemoveModel?.let { modelToRemove ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoveModelId = null },
+            containerColor = PausaColors.SurfaceElevated,
+            titleContentColor = PausaColors.TextPrimary,
+            textContentColor = PausaColors.TextSecondary,
+            title = {
+                Text(
+                    text = "Remover modelo?",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = "O arquivo local de ${modelToRemove.id} (${formatModelSize(modelToRemove.sizeBytes)}) será apagado deste aparelho.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRemoveModelId = null },
+                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                ) {
+                    Text(
+                        text = "Cancelar",
+                        color = PausaColors.TextPrimary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemoveModelId = null
+                        onRemoveModel(modelToRemove)
+                    },
+                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                ) {
+                    Text(
+                        text = "Remover",
+                        color = PausaColors.CoralError,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -147,7 +212,9 @@ private fun SectionHeader(
 private fun VoiceModelSection(
     state: SettingsUiState,
     onDownloadOrImportModel: (ModelManifest) -> Unit,
-    onRemoveModel: (ModelManifest) -> Unit,
+    onSelectActiveModel: (String?) -> Unit,
+    onRequestRemoveModel: (ModelManifest) -> Unit,
+    onDismissModelFeedback: () -> Unit,
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md)) {
@@ -170,6 +237,26 @@ private fun VoiceModelSection(
                 )
             }
 
+            if (!state.modelErrorMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Erro no modelo local",
+                    message = state.modelErrorMessage,
+                    severity = BannerSeverity.ERROR,
+                    liveRegion = LiveRegionMode.Assertive,
+                    onDismiss = onDismissModelFeedback,
+                )
+            }
+
+            if (!state.modelStatusMessage.isNullOrBlank()) {
+                PausaStatusBanner(
+                    title = "Modelo atualizado",
+                    message = state.modelStatusMessage,
+                    severity = BannerSeverity.INFO,
+                    liveRegion = LiveRegionMode.Polite,
+                    onDismiss = onDismissModelFeedback,
+                )
+            }
+
             if (state.availableModels.isEmpty()) {
                 Text(
                     text = "Nenhum modelo disponível no catálogo local. Você pode usar o modo acústico sem transcrição.",
@@ -189,8 +276,12 @@ private fun VoiceModelSection(
                         inUse = isModelInUse(model, state.preferences.activeModelId),
                         removable = canRemoveModel(model, state.preferences.activeModelId),
                         allowDownload = state.allowModelDownload,
+                        isImporting = state.importingModelId == model.id ||
+                            model.installState == ModelInstallState.VERIFYING,
                         onDownloadOrImport = { onDownloadOrImportModel(model) },
-                        onRemove = { onRemoveModel(model) },
+                        onActivate = { onSelectActiveModel(model.id) },
+                        onDeactivate = { onSelectActiveModel(null) },
+                        onRemove = { onRequestRemoveModel(model) },
                     )
                 }
             }
@@ -204,13 +295,19 @@ private fun ModelManifestRow(
     inUse: Boolean,
     removable: Boolean,
     allowDownload: Boolean,
+    isImporting: Boolean,
     onDownloadOrImport: () -> Unit,
+    onActivate: () -> Unit,
+    onDeactivate: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val actionDownloadLabel = if (allowDownload) "Baixar modelo" else "Importar modelo"
-    val showDownloadOrImport = model.installState == ModelInstallState.NOT_INSTALLED ||
+    val stackActions = LocalDensity.current.fontScale >= 1.5f
+    val actionImportLabel = if (allowDownload) "Baixar modelo" else "Importar modelo local"
+    val showImport = model.installState == ModelInstallState.NOT_INSTALLED ||
         model.installState == ModelInstallState.CORRUPT ||
         model.installState == ModelInstallState.FAILED
+    val showToggleActive = model.installState == ModelInstallState.INSTALLED
+    val showRemove = model.installState != ModelInstallState.NOT_INSTALLED
 
     Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
         Row(
@@ -254,25 +351,80 @@ private fun ModelManifestRow(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
-        ) {
-            if (showDownloadOrImport) {
-                PausaSecondaryButton(
-                    text = actionDownloadLabel,
-                    onClick = onDownloadOrImport,
-                    modifier = Modifier.weight(1f),
-                )
+        if (isImporting) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = PausaColors.MintAccent,
+                trackColor = PausaColors.BorderSubtle,
+            )
+            Text(
+                text = "Verificando integridade do arquivo local…",
+                style = MaterialTheme.typography.bodySmall,
+                color = PausaColors.TextSecondary,
+            )
+        }
+
+        if (stackActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                if (showImport) {
+                    PausaSecondaryButton(
+                        text = actionImportLabel,
+                        onClick = onDownloadOrImport,
+                        enabled = !isImporting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (showToggleActive) {
+                    PausaSecondaryButton(
+                        text = if (inUse) "Desativar" else "Usar este modelo",
+                        onClick = if (inUse) onDeactivate else onActivate,
+                        enabled = !isImporting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (showRemove) {
+                    PausaSecondaryButton(
+                        text = "Remover",
+                        onClick = onRemove,
+                        enabled = removable && !isImporting,
+                        isDestructive = removable,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            if (model.installState != ModelInstallState.NOT_INSTALLED) {
-                PausaSecondaryButton(
-                    text = "Remover",
-                    onClick = onRemove,
-                    enabled = removable,
-                    isDestructive = removable,
-                    modifier = Modifier.weight(1f),
-                )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+            ) {
+                if (showImport) {
+                    PausaSecondaryButton(
+                        text = actionImportLabel,
+                        onClick = onDownloadOrImport,
+                        enabled = !isImporting,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (showToggleActive) {
+                    PausaSecondaryButton(
+                        text = if (inUse) "Desativar" else "Usar este modelo",
+                        onClick = if (inUse) onDeactivate else onActivate,
+                        enabled = !isImporting,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (showRemove) {
+                    PausaSecondaryButton(
+                        text = "Remover",
+                        onClick = onRemove,
+                        enabled = removable && !isImporting,
+                        isDestructive = removable,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -333,44 +485,12 @@ private fun AccessibilitySection(
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             SectionHeader(icon = Icons.Outlined.AccessibilityNew, title = "Acessibilidade")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .clickable(
-                        role = Role.Switch,
-                        onClick = { onToggleReduceMotion(!reduceMotion) },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = PausaSpacing.Sm),
-                ) {
-                    Text(
-                        text = "Reduzir movimento",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = PausaColors.TextPrimary,
-                    )
-                    Text(
-                        text = "Substitui a expansão dos anéis por um indicador discreto.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PausaColors.TextSecondary,
-                    )
-                }
-                Switch(
-                    checked = reduceMotion,
-                    onCheckedChange = onToggleReduceMotion,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = PausaColors.OnMint,
-                        checkedTrackColor = PausaColors.MintAccent,
-                        uncheckedThumbColor = PausaColors.TextSecondary,
-                        uncheckedTrackColor = PausaColors.SurfaceElevated,
-                    ),
-                )
-            }
+            PausaSwitchRow(
+                title = "Reduzir movimento",
+                subtitle = "Substitui a expansão dos anéis por um indicador discreto.",
+                checked = reduceMotion,
+                onCheckedChange = onToggleReduceMotion,
+            )
             Text(
                 text = ACCESSIBILITY_SUPPORT_NOTE,
                 style = MaterialTheme.typography.bodySmall,
@@ -428,41 +548,22 @@ private fun AboutSection(
     appVersion: String,
     flavor: String,
 ) {
+    val stackKeyValues = LocalDensity.current.fontScale >= 1.5f
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             SectionHeader(icon = Icons.Outlined.Info, title = "Sobre e licenças")
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Versão",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PausaColors.TextSecondary,
-                )
-                Text(
-                    text = appVersion,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = PausaColors.TextPrimary,
-                )
-            }
+            AboutKeyValueRow(
+                label = "Versão",
+                value = appVersion,
+                stacked = stackKeyValues,
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Distribuição",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PausaColors.TextSecondary,
-                )
-                Text(
-                    text = formatFlavorLabel(flavor),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = PausaColors.TextPrimary,
-                )
-            }
+            AboutKeyValueRow(
+                label = "Distribuição",
+                value = formatFlavorLabel(flavor),
+                stacked = stackKeyValues,
+            )
 
             HorizontalDivider(
                 thickness = PausaSpacing.BorderWidth,
@@ -479,6 +580,47 @@ private fun AboutSection(
                 title = "Limite de uso",
                 message = CLINICAL_DISCLAIMER,
                 severity = BannerSeverity.INFO,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutKeyValueRow(
+    label: String,
+    value: String,
+    stacked: Boolean,
+) {
+    if (stacked) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = PausaColors.TextSecondary,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = PausaColors.TextPrimary,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = PausaColors.TextSecondary,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = PausaColors.TextPrimary,
             )
         }
     }

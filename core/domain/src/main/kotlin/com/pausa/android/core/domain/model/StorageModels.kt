@@ -48,6 +48,7 @@ data class UserPreferences(
     val activeModelId: String? = null,
     val targetWpmMin: Int = 120,
     val targetWpmMax: Int = 160,
+    val micPermissionRequestedOnce: Boolean = false,
 )
 
 @Serializable

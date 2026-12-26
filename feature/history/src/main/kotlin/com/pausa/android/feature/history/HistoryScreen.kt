@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,8 +83,12 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     selectedMode: SessionMode = SessionMode.FREE_SPEECH,
     nowUtcMs: Long = System.currentTimeMillis(),
+    isLoading: Boolean = false,
 ) {
-    var pendingDelete by remember { mutableStateOf<HistoryItemUi?>(null) }
+    var pendingDeleteSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDelete = remember(items, pendingDeleteSessionId) {
+        pendingDeleteSessionId?.let { id -> items.firstOrNull { it.session.id == id } }
+    }
 
     val filteredItems = remember(items, selectedPeriod, selectedMode, nowUtcMs) {
         filterHistoryItems(
@@ -107,7 +116,7 @@ fun HistoryScreen(
 
         Spacer(modifier = Modifier.height(PausaSpacing.Md))
 
-        // Filtros por período e modo
+        // Filtros por período e badge informativo do modo
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,24 +124,41 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HistoryPeriodFilter.entries.forEach { period ->
-                HistoryFilterChip(
-                    label = period.label,
-                    isSelected = period == selectedPeriod,
-                    onClick = { onSelectPeriod(period) },
-                )
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryPeriodFilter.entries.forEach { period ->
+                    HistoryFilterChip(
+                        label = period.label,
+                        isSelected = period == selectedPeriod,
+                        onClick = { onSelectPeriod(period) },
+                    )
+                }
             }
-            HistoryFilterChip(
-                label = formatModeLabel(selectedMode),
-                isSelected = true,
-                onClick = {},
-                enabled = false,
-            )
+            HistoryModeBadge(label = formatModeLabel(selectedMode))
         }
 
         Spacer(modifier = Modifier.height(PausaSpacing.Md))
 
         when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = PausaColors.MintAccent,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Carregando histórico"
+                        },
+                    )
+                }
+            }
+
             items.isEmpty() -> {
                 EmptyHistoryState(
                     message = "Nenhuma sessão salva ainda.",
@@ -162,7 +188,7 @@ fun HistoryScreen(
                         HistorySessionRow(
                             item = item,
                             onClick = { onOpenReport(item.session.id) },
-                            onRequestDelete = { pendingDelete = item },
+                            onRequestDelete = { pendingDeleteSessionId = item.session.id },
                         )
                     }
                 }
@@ -174,6 +200,7 @@ fun HistoryScreen(
         PausaPrimaryButton(
             text = "Ver evolução",
             onClick = onOpenEvolution,
+            enabled = !isLoading && items.isNotEmpty(),
             icon = Icons.Outlined.ShowChart,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -185,7 +212,7 @@ fun HistoryScreen(
         val dateText = formatHistoryDate(itemToDelete.session.createdAtUtcMs)
         val durationText = formatDurationMsMmSs(itemToDelete.session.durationActiveMs)
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDeleteSessionId = null },
             containerColor = PausaColors.SurfaceElevated,
             titleContentColor = PausaColors.TextPrimary,
             textContentColor = PausaColors.TextSecondary,
@@ -203,7 +230,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { pendingDelete = null },
+                    onClick = { pendingDeleteSessionId = null },
                     modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
                 ) {
                     Text(
@@ -215,7 +242,7 @@ fun HistoryScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        pendingDelete = null
+                        pendingDeleteSessionId = null
                         onDeleteSession(itemToDelete.session.id)
                     },
                     modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
@@ -232,11 +259,32 @@ fun HistoryScreen(
 }
 
 @Composable
+private fun HistoryModeBadge(label: String) {
+    Surface(
+        shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
+        color = PausaColors.SurfaceElevated,
+        border = BorderStroke(PausaSpacing.BorderWidth, PausaColors.BorderSubtle),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = PausaSpacing.Md, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = PausaColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HistoryFilterChip(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
-    enabled: Boolean = true,
 ) {
     val containerColor = if (isSelected) PausaColors.MintSubtleContainer else PausaColors.Surface
     val contentColor = if (isSelected) PausaColors.MintAccent else PausaColors.TextSecondary
@@ -245,13 +293,10 @@ private fun HistoryFilterChip(
     Surface(
         modifier = Modifier
             .heightIn(min = PausaSpacing.MinTouchTarget)
-            .semantics { selected = isSelected }
-            .then(
-                if (enabled) {
-                    Modifier.clickable(role = Role.Tab, onClick = onClick)
-                } else {
-                    Modifier
-                },
+            .selectable(
+                selected = isSelected,
+                role = Role.Tab,
+                onClick = onClick,
             ),
         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
         color = containerColor,
@@ -298,10 +343,7 @@ private fun HistorySessionRow(
     }
 
     PausaCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = rowDescription }
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -309,8 +351,14 @@ private fun HistorySessionRow(
             horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
         ) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = PausaSpacing.MinTouchTarget)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = rowDescription
+                    },
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

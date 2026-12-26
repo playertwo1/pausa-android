@@ -49,6 +49,8 @@ class DataStorePreferencesRepository(
             activeModelId = this[Keys.ACTIVE_MODEL_ID],
             targetWpmMin = this[Keys.TARGET_WPM_MIN] ?: defaults.targetWpmMin,
             targetWpmMax = this[Keys.TARGET_WPM_MAX] ?: defaults.targetWpmMax,
+            micPermissionRequestedOnce = this[Keys.MIC_PERMISSION_REQUESTED_ONCE]
+                ?: defaults.micPermissionRequestedOnce,
         )
     }
 
@@ -64,6 +66,7 @@ class DataStorePreferencesRepository(
         if (modelId != null) this[Keys.ACTIVE_MODEL_ID] = modelId else remove(Keys.ACTIVE_MODEL_ID)
         this[Keys.TARGET_WPM_MIN] = value.targetWpmMin
         this[Keys.TARGET_WPM_MAX] = value.targetWpmMax
+        this[Keys.MIC_PERMISSION_REQUESTED_ONCE] = value.micPermissionRequestedOnce
     }
 
     private object Keys {
@@ -77,5 +80,6 @@ class DataStorePreferencesRepository(
         val ACTIVE_MODEL_ID = stringPreferencesKey("active_model_id")
         val TARGET_WPM_MIN = intPreferencesKey("target_wpm_min")
         val TARGET_WPM_MAX = intPreferencesKey("target_wpm_max")
+        val MIC_PERMISSION_REQUESTED_ONCE = booleanPreferencesKey("mic_permission_requested_once")
     }
 }

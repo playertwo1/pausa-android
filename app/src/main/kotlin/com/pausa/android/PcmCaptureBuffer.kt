@@ -15,7 +15,7 @@ class PcmCaptureBuffer {
     fun append(frame: PcmFrame) {
         synchronized(lock) {
             if (frame.samples.isNotEmpty()) {
-                chunks.add(frame.samples.copyOf())
+                chunks.add(frame.samples)
                 totalSamples += frame.samples.size.toLong()
                 sampleRate = frame.rate
             }
@@ -30,6 +30,21 @@ class PcmCaptureBuffer {
             totalSamples = totalSamples,
             sampleRate = sampleRate,
         )
+    }
+
+    /**
+     * Drena atomicamente todos os quadros acumulados e reinicia o buffer sem copiar os arrays.
+     */
+    fun drain(): Snapshot = synchronized(lock) {
+        val drained = Snapshot(
+            chunks = chunks.toList(),
+            totalSamples = totalSamples,
+            sampleRate = sampleRate,
+        )
+        chunks.clear()
+        totalSamples = 0L
+        sampleRate = 16_000
+        drained
     }
 
     fun clear() {
