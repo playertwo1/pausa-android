@@ -4,8 +4,8 @@
 # exigem revisão de um humano antes de merge. Não aprovar, mesclar nem publicar automaticamente.
 #
 # Verificação de SHA das ações: cada `uses:` abaixo está fixado em um commit SHA obtido da
-# tag indicada no comentário (resolvido via GitHub API em 2026-12-24). Antes de atualizar,
-# confirme o SHA novamente na página oficial da tag e registre a mudança em docs/adr.
+# tag indicada no comentário (resolvido via GitHub API em 2026-12-25; ver ADR-007). Antes de
+# atualizar, confirme o SHA novamente na página oficial da tag e registre a mudança em docs/adr.
 #
 # Fora deste arquivo: teste instrumentado (`connectedDebugAndroidTest`), release (`assembleRelease`)
 # e benchmark são gates manuais com dispositivo/emulador autorizado. Não rodam aqui.
@@ -32,25 +32,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # actions/checkout v4.2.2
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # actions/setup-java v4.7.1
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c
+      # actions/setup-java v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
-      # gradle/actions v4.4.1
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
-      - name: Gradle wrapper (validação)
-        run: ./gradlew --version
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Lint debug (standard e offline)
         run: ./gradlew :app:lintStandardDebug :app:lintOfflineDebug
-      # actions/upload-artifact v4.6.2 — somente relatórios de lint, sem dados pessoais ou corpus privado
+      # actions/upload-artifact v7.0.2 — somente relatórios de lint, sem dados pessoais ou corpus privado
       - name: Upload relatórios de lint
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-lint-reports
           path: |
@@ -64,14 +64,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c
+      # actions/setup-java v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Testes unitários (core, features e app)
         run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :core:design:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
@@ -81,18 +86,23 @@ jobs:
     timeout-minutes: 30
     needs: [lint, unit-test]
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c
+      # actions/setup-java v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Assemble debug
         run: ./gradlew :app:assembleDebug
-      # actions/upload-artifact v4.6.2 — somente APK debug de build, sem dados de teste pessoais
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      # actions/upload-artifact v7.0.2 — somente APK debug de build, sem dados de teste pessoais
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: app-debug-apks
           path: app/build/outputs/apk/*/debug/*.apk

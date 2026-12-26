@@ -1,0 +1,14 @@
+# Atualizações semanais das GitHub Actions fixadas por commit SHA (ver ADR-007).
+# REVISÃO HUMANA OBRIGATÓRIA: não habilitar auto-merge; todo PR gerado pelo Dependabot
+# exige verificação da tag/licença, registro em docs/adr e aprovação humana (AGENTS.md, CONTRIBUTING.md).
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

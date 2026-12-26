@@ -4,6 +4,10 @@
 # exigem revisão de um humano antes de merge. Não aprovar, mesclar nem publicar automaticamente
 # (AGENTS.md, CONTRIBUTING.md).
 #
+# Verificação de SHA das ações: cada `uses:` abaixo está fixado em um commit SHA obtido da
+# tag indicada no comentário (resolvido via GitHub API em 2026-12-25; ver ADR-007). Antes de
+# atualizar, confirme o SHA novamente na página oficial da tag e registre a mudança em docs/adr.
+#
 # Acionado manualmente (workflow_dispatch) ou por tag v*.
 # Fluxo em 3 jobs com isolamento de privilégios:
 #   1. verify        — executa lint e testes unitários sem acesso às secrets de assinatura.
@@ -40,22 +44,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # actions/checkout v4.2.2
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      # actions/setup-java v4.7.1
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c
+
+      # actions/setup-java v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
 
-      # gradle/actions v4.4.1
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
-
-      - name: Gradle wrapper (validação)
-        run: ./gradlew --version
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
 
       - name: Lint debug (standard e offline)
         run: ./gradlew :app:lintStandardDebug :app:lintOfflineDebug
@@ -89,19 +93,22 @@ jobs:
             exit 1
           fi
 
-      # actions/checkout v4.2.2
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      # actions/setup-java v4.7.1
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c
+
+      # actions/setup-java v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
 
-      # gradle/actions v4.4.1
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
+      # gradle/actions v5.0.2 (MIT, Node.js 24)
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
 
       - name: Definir nome do artefato de release
         id: artifact-meta
@@ -153,8 +160,8 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/pausa-release.jks"
 
-      # actions/upload-artifact v4.6.2
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      # actions/upload-artifact v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ${{ steps.artifact-meta.outputs.artifact_name }}
           path: |
@@ -174,9 +181,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # actions/download-artifact v4.3.0
+      # actions/download-artifact v8.0.2
       - name: Baixar artefato de release
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: ${{ needs.build-release.outputs.artifact_name }}
           path: release-dist
@@ -195,9 +202,9 @@ jobs:
             sha256sum -c SHA256SUMS.txt
           )
 
-      # actions/attest-build-provenance v2.4.0
+      # actions/attest-build-provenance v4.2.2
       - name: Gerar atestações de proveniência (SLSA)
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |
             release-dist/app-standard-release.apk
