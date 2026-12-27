@@ -4,9 +4,15 @@ import com.pausa.android.core.domain.model.AudioHandle
 import com.pausa.android.core.domain.model.AudioPlaybackError
 import com.pausa.android.core.domain.model.AudioPlaybackErrorReason
 import com.pausa.android.core.domain.model.PcmLoadResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -384,8 +390,250 @@ class PcmAudioPlayerTest {
             assertEquals(AudioPlaybackErrorReason.CORRUPT_OR_EMPTY, player.playbackError.value?.reason)
         }
 
+    @Test
+    fun `stop during pcmProvider suspension prevents sink creation and playback`() =
+        runTest {
+            val pcmDeferred = CompletableDeferred<PcmLoadResult>()
+            var sinkCreated = false
+            val player =
+                PcmAudioPlayer(
+                    pcmProvider = { _, _, _ -> pcmDeferred.await() },
+                    playbackDispatcher = StandardTestDispatcher(testScheduler),
+                    marginMs = 0L,
+                    sinkFactory = { _, _, _ ->
+                        sinkCreated = true
+                        RecordingPlaybackSink()
+                    },
+                )
+
+            val playJob =
+                launch {
+                    player.playRange(handle(), startMs = 0L, endMs = 100L)
+                }
+            runCurrent()
+
+            player.stop()
+            pcmDeferred.complete(PcmLoadResult.Success(ByteArray(1_024) { 1 }))
+            advanceUntilIdle()
+            playJob.join()
+
+            assertFalse(sinkCreated)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun `pause during pcmProvider suspension prevents sink creation and playback`() =
+        runTest {
+            val pcmDeferred = CompletableDeferred<PcmLoadResult>()
+            var sinkCreated = false
+            val player =
+                PcmAudioPlayer(
+                    pcmProvider = { _, _, _ -> pcmDeferred.await() },
+                    playbackDispatcher = StandardTestDispatcher(testScheduler),
+                    marginMs = 0L,
+                    sinkFactory = { _, _, _ ->
+                        sinkCreated = true
+                        RecordingPlaybackSink()
+                    },
+                )
+
+            val playJob =
+                launch {
+                    player.playRange(handle(), startMs = 0L, endMs = 100L)
+                }
+            runCurrent()
+
+            player.pause()
+            pcmDeferred.complete(PcmLoadResult.Success(ByteArray(1_024) { 1 }))
+            advanceUntilIdle()
+            playJob.join()
+
+            assertFalse(sinkCreated)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun `overlapping playRange calls ignore stale provider result and keep newer playback`() =
+        runTest {
+            val firstDeferred = CompletableDeferred<PcmLoadResult>()
+            val secondDeferred = CompletableDeferred<PcmLoadResult>()
+            var providerCalls = 0
+            val createdSinks = mutableListOf<RecordingPlaybackSink>()
+            val firstBytes = ByteArray(PcmAudioPlayer.CHUNK_FRAMES * 2) { 1 }
+            val secondBytes = ByteArray(PcmAudioPlayer.CHUNK_FRAMES * 2) { 2 }
+
+            val player =
+                PcmAudioPlayer(
+                    pcmProvider = { _, _, _ ->
+                        when (++providerCalls) {
+                            1 -> firstDeferred.await()
+                            else -> secondDeferred.await()
+                        }
+                    },
+                    playbackDispatcher = StandardTestDispatcher(testScheduler),
+                    marginMs = 0L,
+                    sinkFactory = { _, _, _ ->
+                        RecordingPlaybackSink().also { createdSinks.add(it) }
+                    },
+                )
+
+            val firstJob =
+                launch {
+                    player.playRange(handle(), startMs = 0L, endMs = 100L)
+                }
+            runCurrent()
+
+            val secondJob =
+                launch {
+                    player.playRange(handle(), startMs = 1_000L, endMs = 1_100L)
+                }
+            runCurrent()
+
+            secondDeferred.complete(PcmLoadResult.Success(secondBytes))
+            runCurrent()
+
+            // Resolving the stale first provider after the second call must not create a sink.
+            firstDeferred.complete(PcmLoadResult.Success(firstBytes))
+            advanceUntilIdle()
+            firstJob.join()
+            secondJob.join()
+
+            assertEquals(1, createdSinks.size)
+            assertArrayEquals(secondBytes, createdSinks.single().writtenBytes())
+            assertTrue(createdSinks.single().played)
+            assertTrue(createdSinks.single().released)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun `overlapping playRange interrupts active sink and guarded finally preserves newer sink`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val firstBytes = ByteArray(PcmAudioPlayer.CHUNK_FRAMES * 2 * 2) { 1 }
+            val secondBytes = ByteArray(PcmAudioPlayer.CHUNK_FRAMES * 2) { 2 }
+            var providerCalls = 0
+            var activeCount = 0
+            var maxConcurrentSinks = 0
+            var secondObservedPlaying = false
+            var secondJob: Job? = null
+            val createdSinks = mutableListOf<RecordingPlaybackSink>()
+            lateinit var player: PcmAudioPlayer
+
+            player =
+                PcmAudioPlayer(
+                    pcmProvider = { _, _, _ ->
+                        PcmLoadResult.Success(if (++providerCalls == 1) firstBytes else secondBytes)
+                    },
+                    playbackDispatcher = dispatcher,
+                    marginMs = 0L,
+                    sinkFactory = { _, _, _ ->
+                        val index = createdSinks.size
+                        RecordingPlaybackSink(
+                            onPlay = {
+                                activeCount++
+                                if (activeCount > maxConcurrentSinks) {
+                                    maxConcurrentSinks = activeCount
+                                }
+                            },
+                            onWrite = {
+                                if (index == 0 && secondJob == null) {
+                                    // Start second playRange immediately while first sink is mid-write.
+                                    secondJob =
+                                        launch(start = CoroutineStart.UNDISPATCHED) {
+                                            player.playRange(handle(), startMs = 2_000L, endMs = 2_100L)
+                                        }
+                                } else if (index == 1) {
+                                    secondObservedPlaying = player.isPlaying.value
+                                }
+                            },
+                            onRelease = {
+                                activeCount = (activeCount - 1).coerceAtLeast(0)
+                            },
+                        ).also { createdSinks.add(it) }
+                    },
+                )
+
+            val firstJob =
+                launch {
+                    player.playRange(handle(), startMs = 0L, endMs = 100L)
+                }
+            advanceUntilIdle()
+            firstJob.join()
+            secondJob?.join()
+
+            assertEquals(2, createdSinks.size)
+            assertEquals(1, maxConcurrentSinks)
+            // First sink should be interrupted after writing only its first chunk.
+            assertEquals(PcmAudioPlayer.CHUNK_FRAMES * 2, createdSinks[0].writtenBytes().size)
+            assertTrue(createdSinks[0].released)
+            // Second sink should play completely with isPlaying == true and clean up after.
+            assertTrue(secondObservedPlaying)
+            assertArrayEquals(secondBytes, createdSinks[1].writtenBytes())
+            assertTrue(createdSinks[1].played)
+            assertTrue(createdSinks[1].released)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun `stale playRange returning failure from pcmProvider does not clear newer generation state`() =
+        runTest {
+            val firstDeferred = CompletableDeferred<PcmLoadResult>()
+            val secondBytes = ByteArray(PcmAudioPlayer.CHUNK_FRAMES * 2) { 3 }
+            var providerCalls = 0
+            var isPlayingAfterStaleFailure = false
+            lateinit var player: PcmAudioPlayer
+
+            player =
+                PcmAudioPlayer(
+                    pcmProvider = { _, _, _ ->
+                        if (++providerCalls == 1) {
+                            firstDeferred.await()
+                        } else {
+                            PcmLoadResult.Success(secondBytes)
+                        }
+                    },
+                    playbackDispatcher = StandardTestDispatcher(testScheduler),
+                    marginMs = 0L,
+                    sinkFactory = { _, _, _ ->
+                        RecordingPlaybackSink(
+                            onWrite = {
+                                firstDeferred.complete(
+                                    PcmLoadResult.Failure(
+                                        AudioPlaybackError(
+                                            reason = AudioPlaybackErrorReason.DECRYPTION_FAILED,
+                                            message = "Falha simulada",
+                                        ),
+                                    ),
+                                )
+                                isPlayingAfterStaleFailure = player.isPlaying.value
+                            },
+                        )
+                    },
+                )
+
+            val firstJob =
+                launch {
+                    player.playRange(handle(), startMs = 0L, endMs = 100L)
+                }
+            runCurrent()
+
+            val secondJob =
+                launch {
+                    player.playRange(handle(), startMs = 1_000L, endMs = 1_100L)
+                }
+            advanceUntilIdle()
+            firstJob.join()
+            secondJob.join()
+
+            assertTrue(isPlayingAfterStaleFailure)
+            assertFalse(player.isPlaying.value)
+            assertNull(player.playbackError.value)
+        }
+
     private class RecordingPlaybackSink(
+        private val onPlay: () -> Unit = {},
         private val onWrite: () -> Unit = {},
+        private val onRelease: () -> Unit = {},
     ) : PcmAudioPlayer.PlaybackSink {
         var played = false
             private set
@@ -395,6 +643,7 @@ class PcmAudioPlayerTest {
 
         override fun play() {
             played = true
+            onPlay()
         }
 
         override fun write(
@@ -410,7 +659,10 @@ class PcmAudioPlayerTest {
         override fun pause() = Unit
 
         override fun stopAndRelease() {
-            released = true
+            if (!released) {
+                released = true
+                onRelease()
+            }
         }
 
         fun writtenBytes(): ByteArray {
