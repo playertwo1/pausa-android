@@ -5,6 +5,8 @@ import com.pausa.android.core.domain.model.SessionDetail
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.feature.report.PlaybackWindow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal class SessionPlaybackDelegate(
@@ -17,13 +19,16 @@ internal class SessionPlaybackDelegate(
     @Volatile
     private var activeWindow: PlaybackWindow? = null
 
+    private val jobLock = Any()
+    private var activePlaybackJob: Job? = null
+
     fun togglePlayRange(
         detail: SessionDetail,
         window: PlaybackWindow,
     ) {
         val player = audioPlayer ?: return
         val asset = detail.audioAsset ?: return
-        scope.launch {
+        launchPlaybackJob {
             val isSameWindow = activeAssetId == asset.id && activeWindow == window
             if (player.isPlaying.value && isSameWindow) {
                 player.pause()
@@ -50,8 +55,22 @@ internal class SessionPlaybackDelegate(
     fun stopPlayback() {
         activeAssetId = null
         activeWindow = null
-        scope.launch {
-            audioPlayer?.stop()
+        val player = audioPlayer ?: return
+        launchPlaybackJob {
+            player.stop()
         }
+    }
+
+    private fun launchPlaybackJob(block: suspend () -> Unit) {
+        val nextJob: Job
+        synchronized(jobLock) {
+            activePlaybackJob?.cancel()
+            nextJob =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    block()
+                }
+            activePlaybackJob = nextJob
+        }
+        nextJob.start()
     }
 }
