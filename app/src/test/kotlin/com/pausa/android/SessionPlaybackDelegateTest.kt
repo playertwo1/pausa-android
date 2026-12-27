@@ -217,6 +217,41 @@ class SessionPlaybackDelegateTest {
             assertFalse(player.isPlaying.value)
         }
 
+    @Test
+    fun togglePlayRange_whilePlayingDifferentWindowCancelsActiveJobStopsAndPlaysNewWindow() =
+        runTest {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            var callIndex = 0
+            val player =
+                FakeAudioPlayer(
+                    markPlayingBeforeSuspend = true,
+                    onPlayRange = {
+                        if (++callIndex == 1) firstGate.await() else secondGate.await()
+                    },
+                )
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val firstWindow = PlaybackWindow(0L, 2_000L, 500L, 1_500L)
+            val secondWindow = PlaybackWindow(3_000L, 5_000L, 3_500L, 4_500L)
+
+            delegate.togglePlayRange(detail, firstWindow)
+            runCurrent()
+
+            delegate.togglePlayRange(detail, secondWindow)
+            runCurrent()
+
+            assertEquals(1, player.cancelledPlayRangeCalls)
+            assertEquals(1, player.stopCalls)
+            assertEquals(0, player.pauseCalls)
+            assertEquals(2, player.playRangeCalls.size)
+            assertEquals(3_000L, player.playRangeCalls.last().second)
+            assertEquals(5_000L, player.playRangeCalls.last().third)
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+        }
+
     private fun sampleDetail(withAudio: Boolean): SessionDetail {
         val asset =
             if (withAudio) {

@@ -28,49 +28,56 @@ internal class SessionPlaybackDelegate(
     ) {
         val player = audioPlayer ?: return
         val asset = detail.audioAsset ?: return
-        launchPlaybackJob {
-            val isSameWindow = activeAssetId == asset.id && activeWindow == window
-            if (player.isPlaying.value && isSameWindow) {
-                player.pause()
-            } else {
-                if (player.isPlaying.value) {
-                    player.stop()
-                }
-                activeAssetId = asset.id
-                activeWindow = window
-                val handle =
-                    AudioHandle(
-                        assetId = asset.id,
-                        path = asset.privateRelativePath,
-                        sampleRate = asset.sampleRate,
-                        channels = asset.channels,
-                        numSamples = asset.numSamples,
-                        encrypted = asset.encrypted,
-                    )
-                player.playRange(handle, window.startMs, window.endMs)
-            }
-        }
-    }
-
-    fun stopPlayback() {
-        activeAssetId = null
-        activeWindow = null
-        val player = audioPlayer ?: return
-        launchPlaybackJob {
-            player.stop()
-        }
-    }
-
-    private fun launchPlaybackJob(block: suspend () -> Unit) {
         val nextJob: Job
         synchronized(jobLock) {
+            val wasPlaying = player.isPlaying.value
+            val isSameWindow = activeAssetId == asset.id && activeWindow == window
+            val shouldPause = wasPlaying && isSameWindow
+            if (!shouldPause) {
+                activeAssetId = asset.id
+                activeWindow = window
+            }
             activePlaybackJob?.cancel()
             nextJob =
                 scope.launch(start = CoroutineStart.LAZY) {
-                    block()
+                    if (shouldPause) {
+                        player.pause()
+                    } else {
+                        if (wasPlaying) {
+                            player.stop()
+                        }
+                        val handle =
+                            AudioHandle(
+                                assetId = asset.id,
+                                path = asset.privateRelativePath,
+                                sampleRate = asset.sampleRate,
+                                channels = asset.channels,
+                                numSamples = asset.numSamples,
+                                encrypted = asset.encrypted,
+                            )
+                        player.playRange(handle, window.startMs, window.endMs)
+                    }
                 }
             activePlaybackJob = nextJob
         }
         nextJob.start()
+    }
+
+    fun stopPlayback() {
+        val player = audioPlayer
+        val nextJob: Job?
+        synchronized(jobLock) {
+            activeAssetId = null
+            activeWindow = null
+            activePlaybackJob?.cancel()
+            nextJob =
+                player?.let {
+                    scope.launch(start = CoroutineStart.LAZY) {
+                        it.stop()
+                    }
+                }
+            activePlaybackJob = nextJob
+        }
+        nextJob?.start()
     }
 }
