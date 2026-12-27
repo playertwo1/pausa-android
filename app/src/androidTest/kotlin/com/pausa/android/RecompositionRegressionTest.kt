@@ -31,18 +31,18 @@ import org.junit.Test
  * 31.25 Hz playback position ticks do not recompose root/parent scopes.
  */
 class RecompositionRegressionTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
     @Test
     fun recordingSnapshots_doNotRecomposeRootOrNavHostScopes() {
-        val snapshotFlow = MutableStateFlow(
-            SessionControllerSnapshot(
-                state = SessionState.RECORDING,
-                durationActiveMs = 0L,
-            ),
-        )
+        val snapshotFlow =
+            MutableStateFlow(
+                SessionControllerSnapshot(
+                    state = SessionState.RECORDING,
+                    durationActiveMs = 0L,
+                ),
+            )
         var rootCompositions = 0
         var navHostCompositions = 0
         val flagTransitions = mutableListOf<Boolean>()
@@ -71,12 +71,13 @@ class RecompositionRegressionTest {
         assertEquals(listOf(SessionState.RECORDING), routeSyncCalls)
 
         for (i in 1..50) {
-            snapshotFlow.value = snapshotFlow.value.copy(
-                durationActiveMs = i * 20L,
-                currentLevelNormalized = (i % 10) / 10f,
-                recentAmplitudes = List(60) { ((i + it) % 10) / 10f },
-                pulseTick = i.toLong(),
-            )
+            snapshotFlow.value =
+                snapshotFlow.value.copy(
+                    durationActiveMs = i * 20L,
+                    currentLevelNormalized = (i % 10) / 10f,
+                    recentAmplitudes = List(60) { ((i + it) % 10) / 10f },
+                    pulseTick = i.toLong(),
+                )
             composeTestRule.waitForIdle()
         }
 
@@ -108,10 +109,11 @@ class RecompositionRegressionTest {
         assertEquals(1, hostCompositions)
 
         val progressMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
-        val initialRange = composeTestRule
-            .onNode(progressMatcher)
-            .fetchSemanticsNode()
-            .config[SemanticsProperties.ProgressBarRangeInfo]
+        val initialRange =
+            composeTestRule
+                .onNode(progressMatcher)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(0f, initialRange.current, 0.01f)
 
         for (tick in 1..30) {
@@ -125,64 +127,70 @@ class RecompositionRegressionTest {
             hostCompositions,
         )
 
-        val finalRange: ProgressBarRangeInfo = composeTestRule
-            .onNode(progressMatcher)
-            .fetchSemanticsNode()
-            .config[SemanticsProperties.ProgressBarRangeInfo]
+        val finalRange: ProgressBarRangeInfo =
+            composeTestRule
+                .onNode(progressMatcher)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ProgressBarRangeInfo]
         assertTrue(
             "Expected progress indicator to advance smoothly, got ${finalRange.current}",
             finalRange.current > 0.8f,
         )
     }
 
-    private fun sampleReviewDetail(): SessionDetail = SessionDetail(
-        session = Session(
-            id = "s-review-test",
-            createdAtUtcMs = 1_766_500_000_000L,
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 180_000L,
-            speechMs = 120_000L,
-            status = SessionStatus.REVIEW,
-            metricsVersion = "1.0.0",
-            qualityState = QualityState.GOOD,
-        ),
-        audioAsset = AudioAsset(
-            id = "audio-1",
-            privateRelativePath = "private_audio/test.pcm.enc",
-            codec = "pcm_s16le",
-            sampleRate = 16_000,
-            channels = 1,
-            numSamples = 16_000L * 180L,
-            encrypted = true,
-            sizeBytes = 16_000L * 180L * 2L,
-            status = "ACTIVE",
-        ),
-        segments = emptyList(),
-        latestTranscript = TranscriptRevision(
-            id = "tr-1",
-            sessionId = "s-review-test",
-            revision = 1,
-            origin = TranscriptOrigin.ASR_AUTO,
-            rawText = "A proposta busca reduzir o prazo, né, mantendo a qualidade esperada.",
-            modelId = "local-model-example",
-            createdAtUtcMs = 1_766_500_000_000L,
-        ),
-        speechIntervals = emptyList(),
-        metrics = emptyList(),
-        fillers = listOf(
-            FillerEvent(
-                id = "f1",
-                sessionId = "s-review-test",
-                transcriptId = "tr-1",
-                tokenStart = 6,
-                tokenEnd = 6,
-                startMs = 70_000L,
-                endMs = 71_000L,
-                label = "né",
-                state = FillerState.CANDIDATE,
-                source = FillerSource.AUTO_RULE,
-            ),
-        ),
-        tip = null,
-    )
+    private fun sampleReviewDetail(): SessionDetail =
+        SessionDetail(
+            session =
+                Session(
+                    id = "s-review-test",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 180_000L,
+                    speechMs = 120_000L,
+                    status = SessionStatus.REVIEW,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                ),
+            audioAsset =
+                AudioAsset(
+                    id = "audio-1",
+                    privateRelativePath = "private_audio/test.pcm.enc",
+                    codec = "pcm_s16le",
+                    sampleRate = 16_000,
+                    channels = 1,
+                    numSamples = 16_000L * 180L,
+                    encrypted = true,
+                    sizeBytes = 16_000L * 180L * 2L,
+                    status = "ACTIVE",
+                ),
+            segments = emptyList(),
+            latestTranscript =
+                TranscriptRevision(
+                    id = "tr-1",
+                    sessionId = "s-review-test",
+                    revision = 1,
+                    origin = TranscriptOrigin.ASR_AUTO,
+                    rawText = "A proposta busca reduzir o prazo, né, mantendo a qualidade esperada.",
+                    modelId = "local-model-example",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                ),
+            speechIntervals = emptyList(),
+            metrics = emptyList(),
+            fillers =
+                listOf(
+                    FillerEvent(
+                        id = "f1",
+                        sessionId = "s-review-test",
+                        transcriptId = "tr-1",
+                        tokenStart = 6,
+                        tokenEnd = 6,
+                        startMs = 70_000L,
+                        endMs = 71_000L,
+                        label = "né",
+                        state = FillerState.CANDIDATE,
+                        source = FillerSource.AUTO_RULE,
+                    ),
+                ),
+            tip = null,
+        )
 }

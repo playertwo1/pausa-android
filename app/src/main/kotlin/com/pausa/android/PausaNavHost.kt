@@ -168,10 +168,11 @@ private fun PausaNavHostLoaded(
         currentRoute = currentRoute,
         onSyncRoute = { sessionState, reportId ->
             val activeRoute = navController.currentBackStackEntry?.destination?.route
-            val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
-                state = sessionState,
-                isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
-            )
+            val shouldRecoverToConfig =
+                idleRecoveryTracker.onStateChanged(
+                    state = sessionState,
+                    isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+                )
             when (sessionState) {
                 SessionState.PREPARING,
                 SessionState.COUNTDOWN,
@@ -335,11 +336,12 @@ internal fun SessionRouteSynchronizer(
     currentRoute: String? = null,
     onSyncRoute: (sessionState: SessionState, lastReportSessionId: String?) -> Unit,
 ) {
-    val sessionStateFlow = remember(snapshotFlow) {
-        snapshotFlow
-            .map { it.state }
-            .distinctUntilChanged()
-    }
+    val sessionStateFlow =
+        remember(snapshotFlow) {
+            snapshotFlow
+                .map { it.state }
+                .distinctUntilChanged()
+        }
     val initialState = remember(snapshotFlow) { snapshotFlow.value.state }
     val sessionState by sessionStateFlow.collectAsState(initial = initialState)
 

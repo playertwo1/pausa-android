@@ -140,14 +140,16 @@ internal fun KeepScreenOnEffect(
     snapshotFlow: StateFlow<SessionControllerSnapshot>,
     onKeepScreenOnChanged: (Boolean) -> Unit,
 ) {
-    val keepScreenOnFlow = remember(snapshotFlow) {
-        snapshotFlow
-            .map { shouldKeepScreenOn(it.state) }
-            .distinctUntilChanged()
-    }
-    val initialKeepScreenOn = remember(snapshotFlow) {
-        shouldKeepScreenOn(snapshotFlow.value.state)
-    }
+    val keepScreenOnFlow =
+        remember(snapshotFlow) {
+            snapshotFlow
+                .map { shouldKeepScreenOn(it.state) }
+                .distinctUntilChanged()
+        }
+    val initialKeepScreenOn =
+        remember(snapshotFlow) {
+            shouldKeepScreenOn(snapshotFlow.value.state)
+        }
     val keepScreenOn by keepScreenOnFlow.collectAsState(initial = initialKeepScreenOn)
 
     DisposableEffect(keepScreenOn) {

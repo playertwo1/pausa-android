@@ -352,9 +352,10 @@ internal fun PlaybackProgressBar(
                 window = window,
             )
         },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(6.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(6.dp),
         color = PausaColors.MintAccent,
         trackColor = PausaColors.BorderSubtle,
         strokeCap = StrokeCap.Round,
