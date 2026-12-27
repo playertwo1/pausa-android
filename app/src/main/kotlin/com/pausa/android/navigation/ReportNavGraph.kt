@@ -112,14 +112,13 @@ internal fun NavGraphBuilder.reportNavGraph(
         val fillerId = entry.arguments?.getString("fillerId")
         val coroutineScope = rememberCoroutineScope()
         val isPlaying by container.audioPlayer.isPlaying.collectAsState()
-        val playbackPositionMs by container.audioPlayer.currentPositionMs.collectAsState()
         val detail by container.sessionRepository.observe(sessionId).collectAsState(initial = null)
         var isSavingRevision by remember { mutableStateOf(false) }
         detail?.let { currentDetail ->
             ReviewScreen(
                 detail = currentDetail,
                 isPlaying = isPlaying,
-                playbackPositionMs = playbackPositionMs,
+                playbackPositionMsFlow = container.audioPlayer.currentPositionMs,
                 initialSelectedFillerId = fillerId,
                 onTogglePlayRange = { window ->
                     orchestrator.togglePlayRange(currentDetail, window)
