@@ -28,8 +28,37 @@ internal class PrivacyExportCoordinator(
             it.copy(
                 includeTranscript = include,
                 exportPreviewJson = null, // invalida prévia anterior quando a flag muda
-                statusMessage = null,
-                errorMessage = null,
+                exportStatusMessage = null,
+                exportErrorMessage = null,
+            )
+        }
+    }
+
+    fun dismissExportFeedback() {
+        _privacyExportState.update {
+            it.copy(
+                exportStatusMessage = null,
+                exportErrorMessage = null,
+            )
+        }
+    }
+
+    fun dismissDeleteFeedback() {
+        _privacyExportState.update {
+            it.copy(
+                deleteStatusMessage = null,
+                deleteErrorMessage = null,
+            )
+        }
+    }
+
+    fun clearTransientMessages() {
+        _privacyExportState.update {
+            it.copy(
+                exportStatusMessage = null,
+                exportErrorMessage = null,
+                deleteStatusMessage = null,
+                deleteErrorMessage = null,
             )
         }
     }
@@ -37,7 +66,11 @@ internal class PrivacyExportCoordinator(
     suspend fun generateExportPreview(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? =
         withContext(ioDispatcher) {
             _privacyExportState.update {
-                it.copy(isGeneratingPreview = true, errorMessage = null, statusMessage = null)
+                it.copy(
+                    isGeneratingPreview = true,
+                    exportErrorMessage = null,
+                    exportStatusMessage = null,
+                )
             }
             try {
                 val latest =
@@ -50,7 +83,7 @@ internal class PrivacyExportCoordinator(
                                 it.copy(
                                     isGeneratingPreview = false,
                                     exportPreviewJson = null,
-                                    errorMessage = "Nenhuma sessão disponível para exportar.",
+                                    exportErrorMessage = "Nenhuma sessão disponível para exportar.",
                                 )
                             }
                             return@withContext null
@@ -61,7 +94,7 @@ internal class PrivacyExportCoordinator(
                             it.copy(
                                 isGeneratingPreview = false,
                                 exportPreviewJson = null,
-                                errorMessage = "Não foi possível carregar os dados da sessão.",
+                                exportErrorMessage = "Não foi possível carregar os dados da sessão.",
                             )
                         }
                         return@withContext null
@@ -72,7 +105,7 @@ internal class PrivacyExportCoordinator(
                         includeTranscript = includeTranscript,
                         exportPreviewJson = json,
                         isGeneratingPreview = false,
-                        errorMessage = null,
+                        exportErrorMessage = null,
                     )
                 }
                 json
@@ -80,7 +113,7 @@ internal class PrivacyExportCoordinator(
                 _privacyExportState.update {
                     it.copy(
                         isGeneratingPreview = false,
-                        errorMessage = t.message ?: "Não foi possível gerar a prévia JSON.",
+                        exportErrorMessage = t.message ?: "Não foi possível gerar a prévia JSON.",
                     )
                 }
                 null
@@ -97,7 +130,7 @@ internal class PrivacyExportCoordinator(
             }
         if (!json.isNullOrBlank()) {
             _privacyExportState.update {
-                it.copy(statusMessage = "Resumo JSON pronto para compartilhamento.")
+                it.copy(exportStatusMessage = "Resumo JSON pronto para compartilhamento.")
             }
         }
         return json
@@ -111,7 +144,13 @@ internal class PrivacyExportCoordinator(
 
     fun deleteAllSessions() {
         scope.launch(ioDispatcher) {
-            _privacyExportState.update { it.copy(isDeletingAll = true, errorMessage = null, statusMessage = null) }
+            _privacyExportState.update {
+                it.copy(
+                    isDeletingAll = true,
+                    deleteErrorMessage = null,
+                    deleteStatusMessage = null,
+                )
+            }
             try {
                 sessionRepository.deleteAll()
                 goalRepository.deleteAll()
@@ -119,14 +158,14 @@ internal class PrivacyExportCoordinator(
                     it.copy(
                         isDeletingAll = false,
                         exportPreviewJson = null,
-                        statusMessage = "Sessões e metas locais foram removidas.",
+                        deleteStatusMessage = "Sessões e metas locais foram removidas.",
                     )
                 }
             } catch (t: Throwable) {
                 _privacyExportState.update {
                     it.copy(
                         isDeletingAll = false,
-                        errorMessage = t.message ?: "Não foi possível concluir a exclusão agora.",
+                        deleteErrorMessage = t.message ?: "Não foi possível concluir a exclusão agora.",
                     )
                 }
             }

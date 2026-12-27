@@ -166,6 +166,9 @@ internal fun NavGraphBuilder.reportNavGraph(
         val detailState by container.sessionRepository
             .observeDetailState(sessionId)
             .collectAsState(initial = SessionDetailUiState.Loading)
+        DisposableEffect(Unit) {
+            onDispose { orchestrator.stopPlayback() }
+        }
         var isSavingRevision by remember { mutableStateOf(false) }
         when (val state = detailState) {
             SessionDetailUiState.Loading -> {
@@ -198,6 +201,9 @@ internal fun NavGraphBuilder.reportNavGraph(
                     initialSelectedFillerId = fillerId,
                     onTogglePlayRange = { window ->
                         orchestrator.togglePlayRange(currentDetail, window)
+                    },
+                    onStopPlayback = {
+                        orchestrator.stopPlayback()
                     },
                     onRetryPlayback = { window ->
                         orchestrator.togglePlayRange(currentDetail, window)

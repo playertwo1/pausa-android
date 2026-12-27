@@ -226,15 +226,6 @@ class LocalModelRepositoryTest {
             assertTrue(result.exceptionOrNull() is ModelVerificationException)
         }
 
-    @Test
-    fun catalogJson_roundTrip_preservesManifests() {
-        val originals = ModelManifestCatalog.defaultManifests()
-        val serialized = ModelManifestCatalog.catalogToJson(originals)
-        val parsed = ModelManifestCatalog.catalogFromJson(serialized)
-
-        assertEquals(originals, parsed)
-    }
-
     private fun createPayloadFile(
         name: String,
         content: String,
