@@ -51,16 +51,18 @@ internal fun NavGraphBuilder.onboardingNavGraph(
     // S02 — Preparação / Modelo / Permissão
     composable(PausaRoutes.PREPARATION) {
         var useAcousticOnlyInPrep by remember { mutableStateOf(false) }
-        val prepModel = manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
-            ?: manifests.firstOrNull()
+        val prepModel =
+            manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
+                ?: manifests.firstOrNull()
         PreparationScreen(
-            state = PreparationUiState(
-                model = prepModel,
-                allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-                micPermission = micPermissionState,
-                useAcousticOnly = useAcousticOnlyInPrep,
-                reduceMotion = prefs.reduceMotion,
-            ),
+            state =
+                PreparationUiState(
+                    model = prepModel,
+                    allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                    micPermission = micPermissionState,
+                    useAcousticOnly = useAcousticOnlyInPrep,
+                    reduceMotion = prefs.reduceMotion,
+                ),
             onDownloadModel = {
                 // No build sem downloader remoto/NDK, mantém fallback explícito para acústico.
                 useAcousticOnlyInPrep = true
@@ -93,11 +95,12 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
         }.collectAsState(initial = null)
         var showGoalPicker by rememberSaveable { mutableStateOf(false) }
-        val lastSession = remember(summaries) {
-            summaries
-                .maxByOrNull { it.session.createdAtUtcMs }
-                ?.let(LastSessionSummary::fromSessionSummary)
-        }
+        val lastSession =
+            remember(summaries) {
+                summaries
+                    .maxByOrNull { it.session.createdAtUtcMs }
+                    ?.let(LastSessionSummary::fromSessionSummary)
+            }
         if (showGoalPicker) {
             GoalPickerDialog(
                 selected = GoalPreset.of(activeGoal),
@@ -112,13 +115,14 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             )
         }
         TodayScreen(
-            state = TodayUiState(
-                defaultDurationSec = prefs.defaultDurationSec,
-                currentGoal = activeGoal,
-                lastSession = lastSession,
-                isAcousticOnlyMode = isAcousticOnlyMode,
-                reduceMotion = prefs.reduceMotion,
-            ),
+            state =
+                TodayUiState(
+                    defaultDurationSec = prefs.defaultDurationSec,
+                    currentGoal = activeGoal,
+                    lastSession = lastSession,
+                    isAcousticOnlyMode = isAcousticOnlyMode,
+                    reduceMotion = prefs.reduceMotion,
+                ),
             onStartSession = {
                 navController.navigate(PausaRoutes.SESSION_CONFIG)
             },

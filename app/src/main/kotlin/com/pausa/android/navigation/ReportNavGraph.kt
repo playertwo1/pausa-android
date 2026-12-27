@@ -98,14 +98,15 @@ internal fun NavGraphBuilder.reportNavGraph(
     // S09 — Ouvir trecho / Revisão
     composable(
         route = PausaRoutes.REVIEW,
-        arguments = listOf(
-            navArgument("sessionId") { type = NavType.StringType },
-            navArgument("fillerId") {
-                type = NavType.StringType
-                nullable = true
-                defaultValue = null
-            },
-        ),
+        arguments =
+            listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("fillerId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
     ) { entry ->
         val sessionId = entry.arguments?.getString("sessionId").orEmpty()
         val fillerId = entry.arguments?.getString("fillerId")

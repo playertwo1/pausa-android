@@ -47,9 +47,10 @@ internal fun NavGraphBuilder.historyNavGraph(
     // S11 — Evolução
     composable(PausaRoutes.EVOLUTION) {
         val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
-        val seriesList = remember(summaries) {
-            buildEvolutionSeries(summaries.map(HistoryItemUi::fromSessionSummary))
-        }
+        val seriesList =
+            remember(summaries) {
+                buildEvolutionSeries(summaries.map(HistoryItemUi::fromSessionSummary))
+            }
         var selectedEvolutionSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
         EvolutionScreen(
             seriesList = seriesList,

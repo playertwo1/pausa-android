@@ -48,15 +48,19 @@ object PausaRoutes {
     const val INTERRUPTED = "interrupted"
 
     fun report(sessionId: String) = "report/$sessionId"
-    fun review(sessionId: String, fillerId: String? = null): String =
-        if (fillerId.isNullOrBlank()) "review/$sessionId" else "review/$sessionId?fillerId=$fillerId"
+
+    fun review(
+        sessionId: String,
+        fillerId: String? = null,
+    ): String = if (fillerId.isNullOrBlank()) "review/$sessionId" else "review/$sessionId?fillerId=$fillerId"
 }
 
-private val ROOT_TABS = setOf(
-    PausaRoutes.TODAY,
-    PausaRoutes.HISTORY,
-    PausaRoutes.SETTINGS,
-)
+private val ROOT_TABS =
+    setOf(
+        PausaRoutes.TODAY,
+        PausaRoutes.HISTORY,
+        PausaRoutes.SETTINGS,
+    )
 
 /**
  * Rastreia se `SESSION_RUN` já entrou em `PREPARING` ou `COUNTDOWN` para que uma
@@ -109,9 +113,10 @@ fun PausaNavHost(
     if (loadedPrefs == null) {
         // Aguarda DataStore carregar antes de montar o NavHost para manter startDestination estável em rotações.
         Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(PausaColors.Background),
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(PausaColors.Background),
         )
         return
     }
@@ -142,15 +147,18 @@ private fun PausaNavHostLoaded(
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
     val controllerState by remember(container.sessionController) {
-        container.sessionController.snapshot.map { it.state }.distinctUntilChanged()
+        container.sessionController.snapshot
+            .map { it.state }
+            .distinctUntilChanged()
     }.collectAsState(initial = SessionState.IDLE)
     val lastReportSessionId by remember(orchestrator) {
         orchestrator.analysisState.map { it.lastReportSessionId }.distinctUntilChanged()
     }.collectAsState(initial = null)
 
-    val startDestination = remember {
-        if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
-    }
+    val startDestination =
+        remember {
+            if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
+        }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -159,10 +167,11 @@ private fun PausaNavHostLoaded(
     // Sincroniza a tela visível com o estado ativo do controlador (incl. recriação por rotação).
     LaunchedEffect(controllerState, lastReportSessionId, currentRoute) {
         val activeRoute = navController.currentBackStackEntry?.destination?.route
-        val shouldRecoverToConfig = idleRecoveryTracker.onStateChanged(
-            state = controllerState,
-            isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
-        )
+        val shouldRecoverToConfig =
+            idleRecoveryTracker.onStateChanged(
+                state = controllerState,
+                isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
+            )
         when (controllerState) {
             SessionState.PREPARING,
             SessionState.COUNTDOWN,
@@ -231,15 +240,17 @@ private fun PausaNavHostLoaded(
 
     val showBottomBar = currentRoute in ROOT_TABS
 
-    val selectedTab = when (currentRoute) {
-        PausaRoutes.HISTORY -> PausaTab.HISTORY
-        PausaRoutes.SETTINGS -> PausaTab.SETTINGS
-        else -> PausaTab.TODAY
-    }
+    val selectedTab =
+        when (currentRoute) {
+            PausaRoutes.HISTORY -> PausaTab.HISTORY
+            PausaRoutes.SETTINGS -> PausaTab.SETTINGS
+            else -> PausaTab.TODAY
+        }
 
-    val activeInstalledModel = prefs.activeModelId?.let { activeId ->
-        manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
-    }
+    val activeInstalledModel =
+        prefs.activeModelId?.let { activeId ->
+            manifests.firstOrNull { it.id == activeId && it.installState == ModelInstallState.INSTALLED }
+        }
     val isAcousticOnlyMode = activeInstalledModel == null
 
     Scaffold(
@@ -250,11 +261,12 @@ private fun PausaNavHostLoaded(
                 PausaBottomBar(
                     selected = selectedTab,
                     onSelect = { tab ->
-                        val targetRoute = when (tab) {
-                            PausaTab.TODAY -> PausaRoutes.TODAY
-                            PausaTab.HISTORY -> PausaRoutes.HISTORY
-                            PausaTab.SETTINGS -> PausaRoutes.SETTINGS
-                        }
+                        val targetRoute =
+                            when (tab) {
+                                PausaTab.TODAY -> PausaRoutes.TODAY
+                                PausaTab.HISTORY -> PausaRoutes.HISTORY
+                                PausaTab.SETTINGS -> PausaRoutes.SETTINGS
+                            }
                         navController.navigate(targetRoute) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
@@ -268,10 +280,11 @@ private fun PausaNavHostLoaded(
         },
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
         ) {
             NavHost(
                 navController = navController,

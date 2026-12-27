@@ -148,11 +148,14 @@ dependencies {
     robolectricAndroidAll(libs.robolectric.android.all)
 }
 
-class RobolectricOfflineArgs(@get:Classpath val androidAll: FileCollection) : CommandLineArgumentProvider {
-    override fun asArguments() = listOf(
-        "-Drobolectric.offline=true",
-        "-Drobolectric.dependency.dir=${androidAll.singleFile.parent}",
-    )
+class RobolectricOfflineArgs(
+    @get:Classpath val androidAll: FileCollection,
+) : CommandLineArgumentProvider {
+    override fun asArguments() =
+        listOf(
+            "-Drobolectric.offline=true",
+            "-Drobolectric.dependency.dir=${androidAll.singleFile.parent}",
+        )
 }
 
 tasks.withType<Test>().configureEach {
