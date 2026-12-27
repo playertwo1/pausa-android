@@ -20,6 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 interface PayloadCipher {
     fun encrypt(plaintext: ByteArray): ByteArray
+
     fun decrypt(ciphertext: ByteArray): ByteArray
 }
 
@@ -50,7 +51,6 @@ class KeyUnavailableException(
 class AndroidKeystoreAesGcmCipher internal constructor(
     private val keyLoader: () -> SecretKey,
 ) : PayloadCipher {
-
     constructor(alias: String = DEFAULT_ALIAS) : this(
         keyLoader = { loadOrCreateKey(alias) },
     )
@@ -58,11 +58,9 @@ class AndroidKeystoreAesGcmCipher internal constructor(
     @Volatile
     private var cachedKey: SecretKey? = null
 
-    override fun encrypt(plaintext: ByteArray): ByteArray =
-        withKey { key -> AesGcmFormat.seal(key, plaintext) }
+    override fun encrypt(plaintext: ByteArray): ByteArray = withKey { key -> AesGcmFormat.seal(key, plaintext) }
 
-    override fun decrypt(ciphertext: ByteArray): ByteArray =
-        withKey { key -> AesGcmFormat.open(key, ciphertext) }
+    override fun decrypt(ciphertext: ByteArray): ByteArray = withKey { key -> AesGcmFormat.open(key, ciphertext) }
 
     private inline fun <T> withKey(operation: (SecretKey) -> T): T {
         val key = getOrLoadKey()
@@ -117,16 +115,18 @@ class AndroidKeystoreAesGcmCipher internal constructor(
         }
 
         private fun createKey(alias: String): SecretKey {
-            val spec = KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setKeySize(AesGcmFormat.KEY_BITS)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            val spec =
+                KeyGenParameterSpec
+                    .Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    ).setKeySize(AesGcmFormat.KEY_BITS)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            return KeyGenerator
+                .getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
                 .apply { init(spec) }
                 .generateKey()
         }
@@ -140,7 +140,6 @@ class AndroidKeystoreAesGcmCipher internal constructor(
 class InMemoryAesGcmCipher(
     private val key: SecretKey = generateKey(),
 ) : PayloadCipher {
-
     init {
         require(key.algorithm.equals("AES", ignoreCase = true)) { "chave deve ser AES" }
         val encoded = requireNotNull(key.encoded) { "chave AES precisa ser exportável em memória" }
@@ -152,8 +151,7 @@ class InMemoryAesGcmCipher(
     override fun decrypt(ciphertext: ByteArray): ByteArray = AesGcmFormat.open(key, ciphertext)
 
     companion object {
-        fun generateKey(): SecretKey =
-            KeyGenerator.getInstance("AES").apply { init(AesGcmFormat.KEY_BITS) }.generateKey()
+        fun generateKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(AesGcmFormat.KEY_BITS) }.generateKey()
     }
 }
 
@@ -166,16 +164,23 @@ internal object AesGcmFormat {
     const val OVERHEAD_BYTES = IV_BYTES + TAG_BYTES
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun seal(key: SecretKey, plaintext: ByteArray): ByteArray = mapKeyErrors {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        // No Keystore o IV é gerado pelo provedor (randomizado); em JCE também é aleatório de 96 bits.
-        val iv = cipher.iv
-        check(iv.size == IV_BYTES) { "IV GCM inesperado" }
-        iv + cipher.doFinal(plaintext)
-    }
+    fun seal(
+        key: SecretKey,
+        plaintext: ByteArray,
+    ): ByteArray =
+        mapKeyErrors {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            // No Keystore o IV é gerado pelo provedor (randomizado); em JCE também é aleatório de 96 bits.
+            val iv = cipher.iv
+            check(iv.size == IV_BYTES) { "IV GCM inesperado" }
+            iv + cipher.doFinal(plaintext)
+        }
 
-    fun open(key: SecretKey, payload: ByteArray): ByteArray {
+    fun open(
+        key: SecretKey,
+        payload: ByteArray,
+    ): ByteArray {
         if (payload.size < OVERHEAD_BYTES) {
             throw KeyUnavailableException(
                 KeyUnavailableException.Reason.AUTHENTICATION_FAILED,
@@ -192,31 +197,32 @@ internal object AesGcmFormat {
     }
 
     /** Traduz falhas do provedor em [KeyUnavailableException] sem expor conteúdo. */
-    inline fun <T> mapKeyErrors(block: () -> T): T = try {
-        block()
-    } catch (e: KeyPermanentlyInvalidatedException) {
-        throw KeyUnavailableException(
-            KeyUnavailableException.Reason.KEY_INVALIDATED,
-            "chave do Keystore invalidada; material criptografado perdido",
-            e,
-        )
-    } catch (e: AEADBadTagException) {
-        throw KeyUnavailableException(
-            KeyUnavailableException.Reason.AUTHENTICATION_FAILED,
-            "autenticação AES-GCM falhou: conteúdo adulterado ou chave incorreta",
-            e,
-        )
-    } catch (e: GeneralSecurityException) {
-        throw KeyUnavailableException(
-            KeyUnavailableException.Reason.KEY_UNAVAILABLE,
-            "operação criptográfica indisponível",
-            e,
-        )
-    } catch (e: ProviderException) {
-        throw KeyUnavailableException(
-            KeyUnavailableException.Reason.KEY_UNAVAILABLE,
-            "provedor criptográfico indisponível",
-            e,
-        )
-    }
+    inline fun <T> mapKeyErrors(block: () -> T): T =
+        try {
+            block()
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            throw KeyUnavailableException(
+                KeyUnavailableException.Reason.KEY_INVALIDATED,
+                "chave do Keystore invalidada; material criptografado perdido",
+                e,
+            )
+        } catch (e: AEADBadTagException) {
+            throw KeyUnavailableException(
+                KeyUnavailableException.Reason.AUTHENTICATION_FAILED,
+                "autenticação AES-GCM falhou: conteúdo adulterado ou chave incorreta",
+                e,
+            )
+        } catch (e: GeneralSecurityException) {
+            throw KeyUnavailableException(
+                KeyUnavailableException.Reason.KEY_UNAVAILABLE,
+                "operação criptográfica indisponível",
+                e,
+            )
+        } catch (e: ProviderException) {
+            throw KeyUnavailableException(
+                KeyUnavailableException.Reason.KEY_UNAVAILABLE,
+                "provedor criptográfico indisponível",
+                e,
+            )
+        }
 }

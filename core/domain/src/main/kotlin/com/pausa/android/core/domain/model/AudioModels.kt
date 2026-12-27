@@ -16,11 +16,12 @@ data class PcmFrame(
         require(rate > 0) { "rate deve ser > 0 (recebido: $rate)" }
     }
 
-    fun snapshot(): PcmFrame = PcmFrame(
-        startSample = startSample,
-        samples = samples.copyOf(),
-        rate = rate,
-    )
+    fun snapshot(): PcmFrame =
+        PcmFrame(
+            startSample = startSample,
+            samples = samples.copyOf(),
+            rate = rate,
+        )
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

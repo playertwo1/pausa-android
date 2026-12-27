@@ -26,24 +26,27 @@ enum class GoalPreset(
         wpmMin: Int,
         wpmMax: Int,
         mode: SessionMode = SessionMode.FREE_SPEECH,
-    ): TrainingGoal = TrainingGoal(
-        id = id,
-        mode = mode,
-        metricKey = metricKey,
-        targetMin = when (this) {
-            PAUSE_BETWEEN_IDEAS -> PAUSE_MEDIAN_TARGET_MS
-            PACE_IN_RANGE -> wpmMin.toDouble()
-            FEWER_FILLERS -> null
-        },
-        targetMax = when (this) {
-            PAUSE_BETWEEN_IDEAS -> null
-            PACE_IN_RANGE -> wpmMax.toDouble()
-            FEWER_FILLERS -> FILLERS_PER_MIN_TARGET
-        },
-        label = label,
-        createdAtUtcMs = createdAtUtcMs,
-        active = true,
-    )
+    ): TrainingGoal =
+        TrainingGoal(
+            id = id,
+            mode = mode,
+            metricKey = metricKey,
+            targetMin =
+                when (this) {
+                    PAUSE_BETWEEN_IDEAS -> PAUSE_MEDIAN_TARGET_MS
+                    PACE_IN_RANGE -> wpmMin.toDouble()
+                    FEWER_FILLERS -> null
+                },
+            targetMax =
+                when (this) {
+                    PAUSE_BETWEEN_IDEAS -> null
+                    PACE_IN_RANGE -> wpmMax.toDouble()
+                    FEWER_FILLERS -> FILLERS_PER_MIN_TARGET
+                },
+            label = label,
+            createdAtUtcMs = createdAtUtcMs,
+            active = true,
+        )
 
     companion object {
         const val PAUSE_MEDIAN_TARGET_MS = 700.0
@@ -102,22 +105,24 @@ fun TrainingGoal.evaluate(
 
     val min = targetMin
     val max = targetMax
-    val status = when {
-        min != null && value < min -> GoalStatus.BELOW
-        max != null && value > max -> GoalStatus.ABOVE
-        else -> GoalStatus.MET
-    }
+    val status =
+        when {
+            min != null && value < min -> GoalStatus.BELOW
+            max != null && value > max -> GoalStatus.ABOVE
+            else -> GoalStatus.MET
+        }
     return GoalEvaluation(status, value, isEstimate = metric.state == MetricState.ESTIMATED)
 }
 
 /** Alvo por extenso, por exemplo "Pausa mediana de 0,70 s ou mais". */
 fun TrainingGoal.targetDescription(): String {
-    val name = when (metricKey) {
-        MetricKey.PAUSE_MEDIAN_MS -> "Pausa mediana"
-        MetricKey.WPM_GLOBAL -> "Ritmo"
-        MetricKey.FILLER_PER_MIN -> "Candidatos a muletas"
-        else -> label
-    }
+    val name =
+        when (metricKey) {
+            MetricKey.PAUSE_MEDIAN_MS -> "Pausa mediana"
+            MetricKey.WPM_GLOBAL -> "Ritmo"
+            MetricKey.FILLER_PER_MIN -> "Candidatos a muletas"
+            else -> label
+        }
     val min = targetMin
     val max = targetMax
     return when {
@@ -132,7 +137,10 @@ fun TrainingGoal.targetDescription(): String {
  * Formata um valor na unidade da meta. O arredondamento segue o [status] para nunca exibir
  * um número que pareça cumprir a meta quando ela não foi cumprida.
  */
-fun TrainingGoal.formatGoalValue(value: Double, status: GoalStatus = GoalStatus.MET): String {
+fun TrainingGoal.formatGoalValue(
+    value: Double,
+    status: GoalStatus = GoalStatus.MET,
+): String {
     val number = formatGoalNumber(value, status)
     return when (metricKey) {
         MetricKey.PAUSE_MEDIAN_MS, MetricKey.PAUSE_MEAN_MS, MetricKey.PAUSE_P90_MS -> "$number s"
@@ -143,12 +151,16 @@ fun TrainingGoal.formatGoalValue(value: Double, status: GoalStatus = GoalStatus.
 }
 
 /** Só o número de [formatGoalValue], para telas que já mostram a unidade (pausas em segundos). */
-fun TrainingGoal.formatGoalNumber(value: Double, status: GoalStatus): String {
-    val rounding = when (status) {
-        GoalStatus.BELOW -> RoundingMode.FLOOR
-        GoalStatus.ABOVE -> RoundingMode.CEILING
-        else -> RoundingMode.HALF_UP
-    }
+fun TrainingGoal.formatGoalNumber(
+    value: Double,
+    status: GoalStatus,
+): String {
+    val rounding =
+        when (status) {
+            GoalStatus.BELOW -> RoundingMode.FLOOR
+            GoalStatus.ABOVE -> RoundingMode.CEILING
+            else -> RoundingMode.HALF_UP
+        }
     return when (metricKey) {
         MetricKey.PAUSE_MEDIAN_MS, MetricKey.PAUSE_MEAN_MS, MetricKey.PAUSE_P90_MS ->
             formatPtBr(value / 1_000.0, 2, rounding)
@@ -157,11 +169,13 @@ fun TrainingGoal.formatGoalNumber(value: Double, status: GoalStatus): String {
     }
 }
 
-private fun formatPtBr(value: Double, decimals: Int, rounding: RoundingMode = RoundingMode.HALF_UP): String =
-    String.format(PT_BR, "%.${decimals}f", BigDecimal.valueOf(value).setScale(decimals, rounding))
+private fun formatPtBr(
+    value: Double,
+    decimals: Int,
+    rounding: RoundingMode = RoundingMode.HALF_UP,
+): String = String.format(PT_BR, "%.${decimals}f", BigDecimal.valueOf(value).setScale(decimals, rounding))
 
-private fun notEvaluated(reason: GoalNotEvaluatedReason) =
-    GoalEvaluation(GoalStatus.NOT_EVALUATED, notEvaluatedReason = reason)
+private fun notEvaluated(reason: GoalNotEvaluatedReason) = GoalEvaluation(GoalStatus.NOT_EVALUATED, notEvaluatedReason = reason)
 
 private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 
@@ -171,10 +185,11 @@ private val LOW_QUALITY_STATES =
 private val PAUSE_DURATION_KEYS =
     setOf(MetricKey.PAUSE_MEDIAN_MS, MetricKey.PAUSE_MEAN_MS, MetricKey.PAUSE_P90_MS)
 
-private val TRANSCRIPT_KEYS = setOf(
-    MetricKey.WPM_GLOBAL,
-    MetricKey.WPM_SPOKEN,
-    MetricKey.FILLER_CANDIDATES,
-    MetricKey.FILLER_PER_MIN,
-    MetricKey.FILLER_PER_100_WORDS,
-)
+private val TRANSCRIPT_KEYS =
+    setOf(
+        MetricKey.WPM_GLOBAL,
+        MetricKey.WPM_SPOKEN,
+        MetricKey.FILLER_CANDIDATES,
+        MetricKey.FILLER_PER_MIN,
+        MetricKey.FILLER_PER_100_WORDS,
+    )

@@ -12,7 +12,10 @@ import com.pausa.android.core.domain.model.RetentionPolicy
 object RetentionCalculator {
     const val DAY_MS: Long = 86_400_000L
 
-    fun retentionUntilUtcMs(policy: RetentionPolicy, createdAtUtcMs: Long): Long {
+    fun retentionUntilUtcMs(
+        policy: RetentionPolicy,
+        createdAtUtcMs: Long,
+    ): Long {
         val days = policy.days ?: 1
         return createdAtUtcMs + days * DAY_MS
     }

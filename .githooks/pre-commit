@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+echo "[pre-commit] Verificando formatação Kotlin com Spotless (ktlint)..."
+
+run_spotless() {
+    case "$(uname -s 2>/dev/null || echo unknown)" in
+        MINGW*|MSYS*|CYGWIN*)
+            if command -v cmd.exe >/dev/null 2>&1; then
+                cmd.exe //c gradlew.bat spotlessCheck
+            else
+                sh "$REPO_ROOT/gradlew" spotlessCheck
+            fi
+            ;;
+        *)
+            if [ -x "$REPO_ROOT/gradlew" ]; then
+                "$REPO_ROOT/gradlew" spotlessCheck
+            else
+                sh "$REPO_ROOT/gradlew" spotlessCheck
+            fi
+            ;;
+    esac
+}
+
+if ! run_spotless; then
+    echo ""
+    echo "[pre-commit] Falha de formatação Kotlin detectada pelo Spotless."
+    echo "Corrija automaticamente executando:"
+    echo "  Linux/macOS: ./gradlew spotlessApply"
+    echo "  Windows:     .\\gradlew.bat spotlessApply"
+    echo "Depois, adicione novamente os arquivos ajustados (git add) e repita o commit."
+    exit 1
+fi

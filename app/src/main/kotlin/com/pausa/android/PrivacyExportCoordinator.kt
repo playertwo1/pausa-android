@@ -40,28 +40,32 @@ internal class PrivacyExportCoordinator(
                 it.copy(isGeneratingPreview = true, errorMessage = null, statusMessage = null)
             }
             try {
-                val latest = sessionRepository.observeAll().first()
-                    .maxByOrNull { it.createdAtUtcMs }
-                    ?: run {
+                val latest =
+                    sessionRepository
+                        .observeAll()
+                        .first()
+                        .maxByOrNull { it.createdAtUtcMs }
+                        ?: run {
+                            _privacyExportState.update {
+                                it.copy(
+                                    isGeneratingPreview = false,
+                                    exportPreviewJson = null,
+                                    errorMessage = "Nenhuma sessão disponível para exportar.",
+                                )
+                            }
+                            return@withContext null
+                        }
+                val detail =
+                    sessionRepository.observe(latest.id).first() ?: run {
                         _privacyExportState.update {
                             it.copy(
                                 isGeneratingPreview = false,
                                 exportPreviewJson = null,
-                                errorMessage = "Nenhuma sessão disponível para exportar.",
+                                errorMessage = "Não foi possível carregar os dados da sessão.",
                             )
                         }
                         return@withContext null
                     }
-                val detail = sessionRepository.observe(latest.id).first() ?: run {
-                    _privacyExportState.update {
-                        it.copy(
-                            isGeneratingPreview = false,
-                            exportPreviewJson = null,
-                            errorMessage = "Não foi possível carregar os dados da sessão.",
-                        )
-                    }
-                    return@withContext null
-                }
                 val json = sessionExporter.exportSummaryJson(detail, includeTranscript = includeTranscript)
                 _privacyExportState.update {
                     it.copy(
@@ -85,11 +89,12 @@ internal class PrivacyExportCoordinator(
 
     suspend fun authorizeExport(includeTranscript: Boolean = _privacyExportState.value.includeTranscript): String? {
         val current = _privacyExportState.value
-        val json = if (current.includeTranscript == includeTranscript && !current.exportPreviewJson.isNullOrBlank()) {
-            current.exportPreviewJson
-        } else {
-            generateExportPreview(includeTranscript)
-        }
+        val json =
+            if (current.includeTranscript == includeTranscript && !current.exportPreviewJson.isNullOrBlank()) {
+                current.exportPreviewJson
+            } else {
+                generateExportPreview(includeTranscript)
+            }
         if (!json.isNullOrBlank()) {
             _privacyExportState.update {
                 it.copy(statusMessage = "Resumo JSON pronto para compartilhamento.")

@@ -74,18 +74,20 @@ fun EvolutionScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeSeries = seriesList.firstOrNull { it.key == selectedSeriesKey }
-        ?: seriesList.firstOrNull()
+    val activeSeries =
+        seriesList.firstOrNull { it.key == selectedSeriesKey }
+            ?: seriesList.firstOrNull()
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Md,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Md,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         Row(
@@ -126,27 +128,30 @@ fun EvolutionScreen(
             )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             ) {
                 seriesList.forEach { series ->
                     val isSelected = series.key == activeSeries?.key
                     Surface(
-                        modifier = Modifier
-                            .heightIn(min = PausaSpacing.MinTouchTarget)
-                            .semantics { selected = isSelected }
-                            .clickable(
-                                role = Role.Tab,
-                                onClick = { onSelectSeries(series.key) },
-                            ),
+                        modifier =
+                            Modifier
+                                .heightIn(min = PausaSpacing.MinTouchTarget)
+                                .semantics { selected = isSelected }
+                                .clickable(
+                                    role = Role.Tab,
+                                    onClick = { onSelectSeries(series.key) },
+                                ),
                         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
                         color = if (isSelected) PausaColors.MintSubtleContainer else PausaColors.Surface,
-                        border = BorderStroke(
-                            PausaSpacing.BorderWidth,
-                            if (isSelected) PausaColors.MintAccent.copy(alpha = 0.5f) else PausaColors.BorderSubtle,
-                        ),
+                        border =
+                            BorderStroke(
+                                PausaSpacing.BorderWidth,
+                                if (isSelected) PausaColors.MintAccent.copy(alpha = 0.5f) else PausaColors.BorderSubtle,
+                            ),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = PausaSpacing.Md, vertical = 10.dp),
@@ -200,9 +205,10 @@ private fun InsufficientEvolutionState(
 ) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = PausaSpacing.Md),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = PausaSpacing.Md),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
             horizontalAlignment = Alignment.Start,
         ) {
@@ -308,16 +314,18 @@ private fun EvolutionLineChartCard(
             )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Eixo Y com rótulos acessíveis que acompanham o tamanho da fonte
                 Column(
-                    modifier = Modifier
-                        .height(180.dp)
-                        .padding(end = PausaSpacing.Sm),
+                    modifier =
+                        Modifier
+                            .height(180.dp)
+                            .padding(end = PausaSpacing.Sm),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.End,
                 ) {
@@ -339,12 +347,14 @@ private fun EvolutionLineChartCard(
                 }
 
                 Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(180.dp)
-                        .semantics { contentDescription = chartDescription },
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .height(180.dp)
+                            .semantics { contentDescription = chartDescription },
                 ) {
                     val range = (yMax - yMin).coerceAtLeast(1.0)
+
                     fun yFor(value: Double): Float {
                         val normalized = ((value - yMin) / range).coerceIn(0.0, 1.0)
                         return (size.height * (1.0 - normalized)).toFloat()
@@ -387,12 +397,13 @@ private fun EvolutionLineChartCard(
                     val stepX = if (points.size > 1) usableWidth / (points.size - 1) else 0f
 
                     val linePath = Path()
-                    val coords = points.mapIndexed { index, point ->
-                        Offset(
-                            x = horizontalPadding + index * stepX,
-                            y = yFor(point.wpmGlobal),
-                        )
-                    }
+                    val coords =
+                        points.mapIndexed { index, point ->
+                            Offset(
+                                x = horizontalPadding + index * stepX,
+                                y = yFor(point.wpmGlobal),
+                            )
+                        }
 
                     coords.forEachIndexed { index, offset ->
                         if (index == 0) {
@@ -405,11 +416,12 @@ private fun EvolutionLineChartCard(
                     drawPath(
                         path = linePath,
                         color = PausaColors.MintAccent,
-                        style = Stroke(
-                            width = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round,
-                        ),
+                        style =
+                            Stroke(
+                                width = 2.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
                     )
 
                     coords.forEach { offset ->
@@ -429,9 +441,10 @@ private fun EvolutionLineChartCard(
 
             // Rótulos do eixo X
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 36.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 36.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
@@ -549,12 +562,13 @@ private fun EvolutionTableCard(
                 val deltaDescription = describeBaselineDelta(delta)
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "$dateLabel: $wpmRounded palavras por minuto, $deltaDescription"
-                        },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "$dateLabel: $wpmRounded palavras por minuto, $deltaDescription"
+                            },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -572,11 +586,12 @@ private fun EvolutionTableCard(
                     Text(
                         text = deltaLabel,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = when {
-                            delta.roundToInt() > 0 -> PausaColors.AmberWarning
-                            delta.roundToInt() < 0 -> PausaColors.MintAccent
-                            else -> PausaColors.TextSecondary
-                        },
+                        color =
+                            when {
+                                delta.roundToInt() > 0 -> PausaColors.AmberWarning
+                                delta.roundToInt() < 0 -> PausaColors.MintAccent
+                                else -> PausaColors.TextSecondary
+                            },
                         modifier = Modifier.width(76.dp),
                     )
                 }
@@ -596,21 +611,23 @@ private fun EvolutionTableCard(
 @Composable
 private fun EvolutionScreenPreview() {
     val baseTime = 1_766_000_000_000L
-    val series = listOf(
-        EvolutionSeries(
-            key = "FREE_SPEECH|whisper-base-q5|1.0.0",
-            label = "Fala livre · whisper-base-q5 · v1.0.0",
-            modelId = "whisper-base-q5",
-            metricsVersion = "1.0.0",
-            points = listOf(
-                EvolutionPoint("1", baseTime, 172.0, "whisper-base-q5", "1.0.0"),
-                EvolutionPoint("2", baseTime + 2 * 86_400_000L, 154.0, "whisper-base-q5", "1.0.0"),
-                EvolutionPoint("3", baseTime + 4 * 86_400_000L, 160.0, "whisper-base-q5", "1.0.0"),
-                EvolutionPoint("4", baseTime + 6 * 86_400_000L, 142.0, "whisper-base-q5", "1.0.0"),
+    val series =
+        listOf(
+            EvolutionSeries(
+                key = "FREE_SPEECH|whisper-base-q5|1.0.0",
+                label = "Fala livre · whisper-base-q5 · v1.0.0",
+                modelId = "whisper-base-q5",
+                metricsVersion = "1.0.0",
+                points =
+                    listOf(
+                        EvolutionPoint("1", baseTime, 172.0, "whisper-base-q5", "1.0.0"),
+                        EvolutionPoint("2", baseTime + 2 * 86_400_000L, 154.0, "whisper-base-q5", "1.0.0"),
+                        EvolutionPoint("3", baseTime + 4 * 86_400_000L, 160.0, "whisper-base-q5", "1.0.0"),
+                        EvolutionPoint("4", baseTime + 6 * 86_400_000L, 142.0, "whisper-base-q5", "1.0.0"),
+                    ),
+                baselineMedianWpm = 160.0,
             ),
-            baselineMedianWpm = 160.0,
-        ),
-    )
+        )
 
     PausaTheme {
         EvolutionScreen(
@@ -625,19 +642,21 @@ private fun EvolutionScreenPreview() {
 @Preview(showBackground = true, backgroundColor = 0xFF080909)
 @Composable
 private fun EvolutionScreenInsufficientPreview() {
-    val series = listOf(
-        EvolutionSeries(
-            key = "FREE_SPEECH|whisper-base-q5|1.0.0",
-            label = "Fala livre · whisper-base-q5 · v1.0.0",
-            modelId = "whisper-base-q5",
-            metricsVersion = "1.0.0",
-            points = listOf(
-                EvolutionPoint("1", 1_766_000_000_000L, 150.0, "whisper-base-q5", "1.0.0"),
-                EvolutionPoint("2", 1_766_100_000_000L, 145.0, "whisper-base-q5", "1.0.0"),
+    val series =
+        listOf(
+            EvolutionSeries(
+                key = "FREE_SPEECH|whisper-base-q5|1.0.0",
+                label = "Fala livre · whisper-base-q5 · v1.0.0",
+                modelId = "whisper-base-q5",
+                metricsVersion = "1.0.0",
+                points =
+                    listOf(
+                        EvolutionPoint("1", 1_766_000_000_000L, 150.0, "whisper-base-q5", "1.0.0"),
+                        EvolutionPoint("2", 1_766_100_000_000L, 145.0, "whisper-base-q5", "1.0.0"),
+                    ),
+                baselineMedianWpm = null,
             ),
-            baselineMedianWpm = null,
-        ),
-    )
+        )
 
     PausaTheme {
         EvolutionScreen(

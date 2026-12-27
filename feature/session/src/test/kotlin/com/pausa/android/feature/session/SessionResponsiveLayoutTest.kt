@@ -33,7 +33,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h800dp-xhdpi")
 class SessionResponsiveLayoutTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -63,14 +62,15 @@ class SessionResponsiveLayoutTest {
         }
 
         val labels = listOf("60s (1m)", "180s (3m)", "300s (5m)")
-        val bounds = labels.map { label ->
-            val node = composeRule.onNodeWithText(label)
-            node.assertIsDisplayed()
-            assertNoTextOverflow(label)
-            val rect = node.getUnclippedBoundsInRoot()
-            assertTrue("Expected '$label' to fit within 360dp width", rect.right <= 360.dp)
-            rect
-        }
+        val bounds =
+            labels.map { label ->
+                val node = composeRule.onNodeWithText(label)
+                node.assertIsDisplayed()
+                assertNoTextOverflow(label)
+                val rect = node.getUnclippedBoundsInRoot()
+                assertTrue("Expected '$label' to fit within 360dp width", rect.right <= 360.dp)
+                rect
+            }
 
         // At 200% font scale on 360dp width, FlowRow wraps chips across multiple rows.
         val distinctRows = bounds.map { it.top.value.toInt() / 10 }.distinct()
@@ -82,7 +82,8 @@ class SessionResponsiveLayoutTest {
         composeRule.onNodeWithText("300s (5m)").performClick()
         assertEquals(300, selectedDuration)
 
-        composeRule.onNodeWithText("Iniciar sessão")
+        composeRule
+            .onNodeWithText("Iniciar sessão")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
     }
@@ -99,13 +100,14 @@ class SessionResponsiveLayoutTest {
                 PausaTheme {
                     Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
                         SessionRunScreen(
-                            uiState = SessionRunUiState(
-                                state = SessionState.COUNTDOWN,
-                                countdownSec = 3,
-                                metronomeEnabled = true,
-                                metronomeBpm = 45,
-                                reduceMotion = true,
-                            ),
+                            uiState =
+                                SessionRunUiState(
+                                    state = SessionState.COUNTDOWN,
+                                    countdownSec = 3,
+                                    metronomeEnabled = true,
+                                    metronomeBpm = 45,
+                                    reduceMotion = true,
+                                ),
                             onCancelCountdown = { cancelled = true },
                             onPause = {},
                             onResume = {},
@@ -118,7 +120,8 @@ class SessionResponsiveLayoutTest {
         }
 
         composeRule.onNodeWithText("3").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancelar")
+        composeRule
+            .onNodeWithText("Cancelar")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -135,16 +138,17 @@ class SessionResponsiveLayoutTest {
                 PausaTheme {
                     Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
                         SessionRunScreen(
-                            uiState = SessionRunUiState(
-                                state = SessionState.RECORDING,
-                                elapsedActiveMs = 12_000L,
-                                durationLimitSec = 180,
-                                amplitudes = listOf(0.2f, 0.5f, 0.8f, 0.4f),
-                                metronomeEnabled = true,
-                                metronomeBpm = 45,
-                                reduceMotion = true,
-                                microphoneActive = true,
-                            ),
+                            uiState =
+                                SessionRunUiState(
+                                    state = SessionState.RECORDING,
+                                    elapsedActiveMs = 12_000L,
+                                    durationLimitSec = 180,
+                                    amplitudes = listOf(0.2f, 0.5f, 0.8f, 0.4f),
+                                    metronomeEnabled = true,
+                                    metronomeBpm = 45,
+                                    reduceMotion = true,
+                                    microphoneActive = true,
+                                ),
                             onCancelCountdown = {},
                             onPause = {},
                             onResume = {},
@@ -175,16 +179,17 @@ class SessionResponsiveLayoutTest {
             PausaTheme {
                 Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
                     SessionRunScreen(
-                        uiState = SessionRunUiState(
-                            state = SessionState.RECORDING,
-                            elapsedActiveMs = 78_000L,
-                            durationLimitSec = 180,
-                            amplitudes = listOf(0.2f, 0.5f, 0.8f, 0.4f),
-                            metronomeEnabled = true,
-                            metronomeBpm = 45,
-                            reduceMotion = true,
-                            microphoneActive = true,
-                        ),
+                        uiState =
+                            SessionRunUiState(
+                                state = SessionState.RECORDING,
+                                elapsedActiveMs = 78_000L,
+                                durationLimitSec = 180,
+                                amplitudes = listOf(0.2f, 0.5f, 0.8f, 0.4f),
+                                metronomeEnabled = true,
+                                metronomeBpm = 45,
+                                reduceMotion = true,
+                                microphoneActive = true,
+                            ),
                         onCancelCountdown = {},
                         onPause = {},
                         onResume = {},
@@ -197,9 +202,10 @@ class SessionResponsiveLayoutTest {
 
         val timerBounds = composeRule.onNodeWithText("01:42").assertIsDisplayed().getUnclippedBoundsInRoot()
         val stopBounds = composeRule.onNodeWithText("Encerrar").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val ringsBounds = composeRule
-            .onNodeWithContentDescription("Pulso visual discreto, 45 BPM")
-            .getUnclippedBoundsInRoot()
+        val ringsBounds =
+            composeRule
+                .onNodeWithContentDescription("Pulso visual discreto, 45 BPM")
+                .getUnclippedBoundsInRoot()
 
         assertTrue(
             "Expected side-by-side two-pane layout with Encerrar (${stopBounds.left}) to the right of timer (${timerBounds.right})",
@@ -218,15 +224,16 @@ class SessionResponsiveLayoutTest {
             PausaTheme {
                 Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
                     SessionRunScreen(
-                        uiState = SessionRunUiState(
-                            state = SessionState.USER_PAUSED,
-                            elapsedActiveMs = 78_000L,
-                            durationLimitSec = 180,
-                            metronomeEnabled = true,
-                            metronomeBpm = 45,
-                            reduceMotion = true,
-                            microphoneActive = false,
-                        ),
+                        uiState =
+                            SessionRunUiState(
+                                state = SessionState.USER_PAUSED,
+                                elapsedActiveMs = 78_000L,
+                                durationLimitSec = 180,
+                                metronomeEnabled = true,
+                                metronomeBpm = 45,
+                                reduceMotion = true,
+                                microphoneActive = false,
+                            ),
                         onCancelCountdown = {},
                         onPause = {},
                         onResume = {},
@@ -240,9 +247,10 @@ class SessionResponsiveLayoutTest {
         val timerBounds = composeRule.onNodeWithText("01:42").assertIsDisplayed().getUnclippedBoundsInRoot()
         val resumeBounds = composeRule.onNodeWithText("Retomar").assertIsDisplayed().getUnclippedBoundsInRoot()
         val stopBounds = composeRule.onNodeWithText("Encerrar").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val ringsBounds = composeRule
-            .onNodeWithContentDescription("Pulso pausado, 45 BPM")
-            .getUnclippedBoundsInRoot()
+        val ringsBounds =
+            composeRule
+                .onNodeWithContentDescription("Pulso pausado, 45 BPM")
+                .getUnclippedBoundsInRoot()
 
         assertTrue(
             "Expected Retomar (${resumeBounds.left}) on right pane beside timer (${timerBounds.right})",
@@ -273,10 +281,11 @@ class SessionResponsiveLayoutTest {
             }
         }
 
-        val ringsBounds = composeRule
-            .onNodeWithContentDescription("Pulso visual discreto, 45 BPM")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
+        val ringsBounds =
+            composeRule
+                .onNodeWithContentDescription("Pulso visual discreto, 45 BPM")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
         val bpmBounds = composeRule.onNodeWithText("45 BPM").assertIsDisplayed().getUnclippedBoundsInRoot()
         val applyNode = composeRule.onNodeWithText("Aplicar")
         applyNode.performScrollTo().assertIsDisplayed()

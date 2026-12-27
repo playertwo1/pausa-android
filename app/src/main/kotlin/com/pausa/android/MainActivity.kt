@@ -33,12 +33,13 @@ class MainActivity : ComponentActivity() {
     private val micPermissionState = mutableStateOf(MicPermissionState.DENIED)
     private var permissionRequestedOnce = false
 
-    private val requestMicPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        permissionRequestedOnce = true
-        micPermissionState.value = resolveMicPermissionState(granted)
-    }
+    private val requestMicPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            permissionRequestedOnce = true
+            micPermissionState.value = resolveMicPermissionState(granted)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,9 +63,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val sessionSnapshot by container.sessionController.snapshot.collectAsState()
-            val keepScreenOn = sessionSnapshot.state == SessionState.COUNTDOWN ||
-                sessionSnapshot.state == SessionState.RECORDING ||
-                sessionSnapshot.state == SessionState.USER_PAUSED
+            val keepScreenOn =
+                sessionSnapshot.state == SessionState.COUNTDOWN ||
+                    sessionSnapshot.state == SessionState.RECORDING ||
+                    sessionSnapshot.state == SessionState.USER_PAUSED
             DisposableEffect(keepScreenOn) {
                 if (keepScreenOn) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -83,17 +85,19 @@ class MainActivity : ComponentActivity() {
                         requestMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
                     onOpenAppSettings = {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", packageName, null)
-                        }
+                        val intent =
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                            }
                         startActivity(intent)
                     },
                     onShareJson = { json ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "Resumo de sessão Pausa (JSON)")
-                            putExtra(Intent.EXTRA_TEXT, json)
-                        }
+                        val shareIntent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_SUBJECT, "Resumo de sessão Pausa (JSON)")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
                         startActivity(Intent.createChooser(shareIntent, "Exportar resumo Pausa"))
                     },
                 )
@@ -102,19 +106,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshMicPermissionState() {
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
+        val granted =
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
         micPermissionState.value = resolveMicPermissionState(granted)
     }
 
     private fun resolveMicPermissionState(granted: Boolean): MicPermissionState {
         if (granted) return MicPermissionState.GRANTED
-        val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
-            this,
-            Manifest.permission.RECORD_AUDIO,
-        )
+        val shouldShowRationale =
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                Manifest.permission.RECORD_AUDIO,
+            )
         return if (permissionRequestedOnce && !shouldShowRationale) {
             MicPermissionState.PERMANENTLY_DENIED
         } else {

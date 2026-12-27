@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * for a 4-second snippet (64,000 samples at 16 kHz) on 5-minute and 30-minute recordings.
  */
 class EncryptedPcmFileStoreRangeBenchmarkTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -64,11 +63,12 @@ class EncryptedPcmFileStoreRangeBenchmarkTest {
         val startSample = totalSamples / 2L // Middle of the recording
         val countingCipher = CountingPayloadCipher(InMemoryAesGcmCipher())
         val root = File(tmp.root, "audio_${durationMinutes}m")
-        val store = EncryptedPcmFileStore(
-            rootDir = root,
-            cipher = countingCipher,
-            chunkSamples = EncryptedPcmFileStore.DEFAULT_CHUNK_SAMPLES,
-        )
+        val store =
+            EncryptedPcmFileStore(
+                rootDir = root,
+                cipher = countingCipher,
+                chunkSamples = EncryptedPcmFileStore.DEFAULT_CHUNK_SAMPLES,
+            )
         val path = store.newRelativePath()
 
         // Write synthetic recording in chunk-sized batches to avoid huge temporary allocations.
@@ -89,14 +89,15 @@ class EncryptedPcmFileStoreRangeBenchmarkTest {
         countingCipher.resetDecryptCount()
         val beforeStartNs = System.nanoTime()
         var beforeAllocatedBytes = 0L
-        val beforeSliceBytes = store.read(path) { reader ->
-            val allSamples = reader.readSamples(0L, reader.numSamples.toInt())
-            val allBytes = shortsToLittleEndianBytes(allSamples)
-            beforeAllocatedBytes = allSamples.size.toLong() * 2L + allBytes.size.toLong()
-            val startByte = (startSample * 2L).toInt()
-            val endByte = ((startSample + SNIPPET_SAMPLES) * 2L).toInt()
-            allBytes.copyOfRange(startByte, endByte)
-        }
+        val beforeSliceBytes =
+            store.read(path) { reader ->
+                val allSamples = reader.readSamples(0L, reader.numSamples.toInt())
+                val allBytes = shortsToLittleEndianBytes(allSamples)
+                beforeAllocatedBytes = allSamples.size.toLong() * 2L + allBytes.size.toLong()
+                val startByte = (startSample * 2L).toInt()
+                val endByte = ((startSample + SNIPPET_SAMPLES) * 2L).toInt()
+                allBytes.copyOfRange(startByte, endByte)
+            }
         val beforeWallMs = (System.nanoTime() - beforeStartNs) / 1_000_000.0
         val beforeDecryptCalls = countingCipher.decryptCalls.get()
 
@@ -104,12 +105,13 @@ class EncryptedPcmFileStoreRangeBenchmarkTest {
         countingCipher.resetDecryptCount()
         val afterStartNs = System.nanoTime()
         var afterAllocatedBytes = 0L
-        val afterBytes = store.read(path) { reader ->
-            val snippetSamples = reader.readSamples(startSample, SNIPPET_SAMPLES)
-            val snippetBytes = shortsToLittleEndianBytes(snippetSamples)
-            afterAllocatedBytes = snippetSamples.size.toLong() * 2L + snippetBytes.size.toLong()
-            snippetBytes
-        }
+        val afterBytes =
+            store.read(path) { reader ->
+                val snippetSamples = reader.readSamples(startSample, SNIPPET_SAMPLES)
+                val snippetBytes = shortsToLittleEndianBytes(snippetSamples)
+                afterAllocatedBytes = snippetSamples.size.toLong() * 2L + snippetBytes.size.toLong()
+                snippetBytes
+            }
         val afterWallMs = (System.nanoTime() - afterStartNs) / 1_000_000.0
         val afterDecryptCalls = countingCipher.decryptCalls.get()
 

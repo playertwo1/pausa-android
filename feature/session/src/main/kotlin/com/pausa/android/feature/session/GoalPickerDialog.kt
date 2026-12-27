@@ -44,9 +44,10 @@ fun GoalPickerDialog(
         title = { Text(text = "Escolher meta") },
         text = {
             Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .selectableGroup(),
+                modifier =
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs),
             ) {
                 Text(
@@ -85,21 +86,23 @@ private fun GoalOption(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = PausaSpacing.Sm),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                .padding(vertical = PausaSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
     ) {
         RadioButton(
             selected = isSelected,
             onClick = null,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = PausaColors.MintAccent,
-                unselectedColor = PausaColors.TextSecondary,
-            ),
+            colors =
+                RadioButtonDefaults.colors(
+                    selectedColor = PausaColors.MintAccent,
+                    unselectedColor = PausaColors.TextSecondary,
+                ),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

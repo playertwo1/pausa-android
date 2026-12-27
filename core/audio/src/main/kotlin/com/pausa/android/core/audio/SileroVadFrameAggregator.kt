@@ -72,12 +72,13 @@ class SileroVadFrameAggregator(
             offset += toCopy
 
             if (bufferedCount == windowSizeSamples) {
-                windows += VadWindow(
-                    startSample = currentWindowStartSample!!,
-                    samples = buffer.copyOf(),
-                    rate = expectedSampleRate,
-                    validSamples = windowSizeSamples,
-                )
+                windows +=
+                    VadWindow(
+                        startSample = currentWindowStartSample!!,
+                        samples = buffer.copyOf(),
+                        rate = expectedSampleRate,
+                        validSamples = windowSizeSamples,
+                    )
                 bufferedCount = 0
                 currentWindowStartSample = null
             }
@@ -93,12 +94,13 @@ class SileroVadFrameAggregator(
         if (bufferedCount == 0 || currentWindowStartSample == null) return null
         val padded = ShortArray(windowSizeSamples)
         System.arraycopy(buffer, 0, padded, 0, bufferedCount)
-        val window = VadWindow(
-            startSample = currentWindowStartSample!!,
-            samples = padded,
-            rate = expectedSampleRate,
-            validSamples = bufferedCount,
-        )
+        val window =
+            VadWindow(
+                startSample = currentWindowStartSample!!,
+                samples = padded,
+                rate = expectedSampleRate,
+                validSamples = bufferedCount,
+            )
         reset()
         return window
     }

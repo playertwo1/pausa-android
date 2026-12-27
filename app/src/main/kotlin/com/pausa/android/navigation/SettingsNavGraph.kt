@@ -29,13 +29,14 @@ internal fun NavGraphBuilder.settingsNavGraph(
     // S12 — Ajustes (tab raiz)
     composable(PausaRoutes.SETTINGS) {
         SettingsScreen(
-            state = SettingsUiState(
-                preferences = prefs,
-                availableModels = manifests,
-                appVersion = BuildConfig.VERSION_NAME,
-                flavor = BuildConfig.FLAVOR,
-                allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
-            ),
+            state =
+                SettingsUiState(
+                    preferences = prefs,
+                    availableModels = manifests,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    flavor = BuildConfig.FLAVOR,
+                    allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                ),
             onDownloadOrImportModel = {
                 navController.navigate(PausaRoutes.PREPARATION)
             },
@@ -59,15 +60,16 @@ internal fun NavGraphBuilder.settingsNavGraph(
         val coroutineScope = rememberCoroutineScope()
         val privacyExportState by orchestrator.privacyExportState.collectAsState()
         PrivacyScreen(
-            state = PrivacyUiState(
-                preferences = prefs,
-                includeTranscript = privacyExportState.includeTranscript,
-                exportPreviewJson = privacyExportState.exportPreviewJson,
-                isGeneratingPreview = privacyExportState.isGeneratingPreview,
-                isDeletingAll = privacyExportState.isDeletingAll,
-                statusMessage = privacyExportState.statusMessage,
-                errorMessage = privacyExportState.errorMessage,
-            ),
+            state =
+                PrivacyUiState(
+                    preferences = prefs,
+                    includeTranscript = privacyExportState.includeTranscript,
+                    exportPreviewJson = privacyExportState.exportPreviewJson,
+                    isGeneratingPreview = privacyExportState.isGeneratingPreview,
+                    isDeletingAll = privacyExportState.isDeletingAll,
+                    statusMessage = privacyExportState.statusMessage,
+                    errorMessage = privacyExportState.errorMessage,
+                ),
             onNavigateBack = { navController.popBackStack() },
             onSelectRetentionPolicy = { policy ->
                 orchestrator.updateRetentionPolicy(policy)

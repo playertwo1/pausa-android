@@ -24,13 +24,14 @@ class PcmCaptureBuffer {
 
     fun hasSamples(): Boolean = synchronized(lock) { totalSamples > 0L }
 
-    fun snapshot(): Snapshot = synchronized(lock) {
-        Snapshot(
-            chunks = chunks.map { it.copyOf() },
-            totalSamples = totalSamples,
-            sampleRate = sampleRate,
-        )
-    }
+    fun snapshot(): Snapshot =
+        synchronized(lock) {
+            Snapshot(
+                chunks = chunks.map { it.copyOf() },
+                totalSamples = totalSamples,
+                sampleRate = sampleRate,
+            )
+        }
 
     fun clear() {
         synchronized(lock) {

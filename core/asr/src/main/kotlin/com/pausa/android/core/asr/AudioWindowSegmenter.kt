@@ -57,9 +57,10 @@ class AudioWindowSegmenter(
         speechIntervals: List<Interval>,
         totalDurationMs: Long? = null,
     ): List<AudioWindow> {
-        val validIntervals = speechIntervals
-            .filter { it.durationMs > 0L }
-            .sortedBy { it.startMs }
+        val validIntervals =
+            speechIntervals
+                .filter { it.durationMs > 0L }
+                .sortedBy { it.startMs }
         if (validIntervals.isEmpty()) return emptyList()
 
         val windows = mutableListOf<AudioWindow>()
@@ -69,11 +70,12 @@ class AudioWindowSegmenter(
         validIntervals.forEachIndexed { segmentIndex, interval ->
             val paddedStart = max(0L, interval.startMs - marginMs)
             val paddedEndRaw = interval.endMs + marginMs
-            val paddedEnd = if (totalDurationMs != null) {
-                min(totalDurationMs, paddedEndRaw)
-            } else {
-                paddedEndRaw
-            }
+            val paddedEnd =
+                if (totalDurationMs != null) {
+                    min(totalDurationMs, paddedEndRaw)
+                } else {
+                    paddedEndRaw
+                }
 
             if (paddedEnd <= paddedStart) return@forEachIndexed
 

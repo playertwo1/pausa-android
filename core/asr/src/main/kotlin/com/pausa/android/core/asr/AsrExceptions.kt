@@ -39,5 +39,5 @@ class InsufficientStorageException(
     val requiredBytes: Long,
     val availableBytes: Long,
 ) : IllegalStateException(
-    "Espaço insuficiente para instalar o modelo: necessário=$requiredBytes bytes, disponível=$availableBytes bytes.",
-)
+        "Espaço insuficiente para instalar o modelo: necessário=$requiredBytes bytes, disponível=$availableBytes bytes.",
+    )

@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionStateMachineTest {
-
     @Test
     fun `happy path transitions are allowed`() {
         assertTrue(SessionStateMachine.canTransition(SessionState.IDLE, SessionState.PREPARING))

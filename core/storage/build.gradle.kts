@@ -10,10 +10,16 @@ plugins {
 
 android {
     namespace = "com.pausa.android.core.storage"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
 
     defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
+        minSdk =
+            libs.versions.minSdk
+                .get()
+                .toInt()
     }
 
     compileOptions {
@@ -62,11 +68,14 @@ dependencies {
     robolectricAndroidAll(libs.robolectric.android.all)
 }
 
-class RobolectricOfflineArgs(@get:Classpath val androidAll: FileCollection) : CommandLineArgumentProvider {
-    override fun asArguments() = listOf(
-        "-Drobolectric.offline=true",
-        "-Drobolectric.dependency.dir=${androidAll.singleFile.parent}",
-    )
+class RobolectricOfflineArgs(
+    @get:Classpath val androidAll: FileCollection,
+) : CommandLineArgumentProvider {
+    override fun asArguments() =
+        listOf(
+            "-Drobolectric.offline=true",
+            "-Drobolectric.dependency.dir=${androidAll.singleFile.parent}",
+        )
 }
 
 tasks.withType<Test>().configureEach {

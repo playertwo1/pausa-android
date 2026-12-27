@@ -16,17 +16,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GoalEvaluationTest {
-
     private fun goal(preset: GoalPreset) = preset.toGoal("g-1", 0L, wpmMin = 120, wpmMax = 160)
 
-    private fun metric(key: MetricKey, value: Double?, state: MetricState = MetricState.MEASURED) =
-        MetricResult(key, value, unit = "", coverage = 1.0, state = if (value == null) MetricState.UNAVAILABLE else state)
+    private fun metric(
+        key: MetricKey,
+        value: Double?,
+        state: MetricState = MetricState.MEASURED,
+    ) = MetricResult(key, value, unit = "", coverage = 1.0, state = if (value == null) MetricState.UNAVAILABLE else state)
 
     @Test
     fun `limites da meta sao inclusivos`() {
         val pace = goal(GoalPreset.PACE_IN_RANGE)
-        fun statusOf(wpm: Double) =
-            pace.evaluate(QualityState.GOOD, SPEECH_MS, listOf(metric(MetricKey.WPM_GLOBAL, wpm))).status
+
+        fun statusOf(wpm: Double) = pace.evaluate(QualityState.GOOD, SPEECH_MS, listOf(metric(MetricKey.WPM_GLOBAL, wpm))).status
         assertEquals(GoalStatus.BELOW, statusOf(119.9))
         assertEquals(GoalStatus.MET, statusOf(120.0))
         assertEquals(GoalStatus.MET, statusOf(160.0))
@@ -35,14 +37,15 @@ class GoalEvaluationTest {
 
     @Test
     fun `nenhuma pausa fica abaixo da meta sem inventar zero`() {
-        val result = goal(GoalPreset.PAUSE_BETWEEN_IDEAS).evaluate(
-            QualityState.GOOD,
-            SPEECH_MS,
-            listOf(
-                metric(MetricKey.PAUSE_COUNT, 0.0, MetricState.ESTIMATED),
-                metric(MetricKey.PAUSE_MEDIAN_MS, null),
-            ),
-        )
+        val result =
+            goal(GoalPreset.PAUSE_BETWEEN_IDEAS).evaluate(
+                QualityState.GOOD,
+                SPEECH_MS,
+                listOf(
+                    metric(MetricKey.PAUSE_COUNT, 0.0, MetricState.ESTIMATED),
+                    metric(MetricKey.PAUSE_MEDIAN_MS, null),
+                ),
+            )
         assertEquals(GoalStatus.BELOW, result.status)
         assertNull(result.value)
         assertTrue(result.isEstimate)
@@ -50,8 +53,9 @@ class GoalEvaluationTest {
 
     @Test
     fun `sem transcricao ou com qualidade baixa a meta nao e avaliada`() {
-        val noTranscript = goal(GoalPreset.PACE_IN_RANGE)
-            .evaluate(QualityState.GOOD, SPEECH_MS, listOf(metric(MetricKey.WPM_GLOBAL, null)))
+        val noTranscript =
+            goal(GoalPreset.PACE_IN_RANGE)
+                .evaluate(QualityState.GOOD, SPEECH_MS, listOf(metric(MetricKey.WPM_GLOBAL, null)))
         assertEquals(GoalStatus.NOT_EVALUATED, noTranscript.status)
         assertEquals(GoalNotEvaluatedReason.NO_TRANSCRIPT, noTranscript.notEvaluatedReason)
 

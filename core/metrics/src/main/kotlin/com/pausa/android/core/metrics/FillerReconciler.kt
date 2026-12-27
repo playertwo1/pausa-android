@@ -16,7 +16,6 @@ val FillerEvent.isUserDecision: Boolean
  * continuam lá mantêm a decisão do usuário e o tempo; as que sumiram do texto são descartadas.
  */
 object FillerReconciler {
-
     /** Acima disso o alinhamento do trecho alterado é pulado, e ele volta a ter só candidatos. */
     private const val MAX_ALIGNMENT_CELLS = 4_000_000L
 
@@ -27,19 +26,22 @@ object FillerReconciler {
         detected: List<FillerEvent>,
     ): List<FillerEvent> {
         if (previous == null || reviewed.isEmpty()) return detected
-        val oldTokens = previous.words.takeIf { it.isNotEmpty() }?.let(PtBrTokenizer::tokenizeWords)
-            ?: PtBrTokenizer.tokenize(previous.rawText)
-        val newIndexOf = align(
-            oldTokens.map { it.normalized },
-            PtBrTokenizer.tokenize(editedText).map { it.normalized },
-        )
+        val oldTokens =
+            previous.words.takeIf { it.isNotEmpty() }?.let(PtBrTokenizer::tokenizeWords)
+                ?: PtBrTokenizer.tokenize(previous.rawText)
+        val newIndexOf =
+            align(
+                oldTokens.map { it.normalized },
+                PtBrTokenizer.tokenize(editedText).map { it.normalized },
+            )
         val moved = reviewed.mapNotNull { it.movedTo(newIndexOf) }
         val movedByRange = moved.associateBy { it.tokenStart to it.tokenEnd }
 
         val merged = detected.map { movedByRange[it.tokenStart to it.tokenEnd] ?: it }
-        val extra = moved.filter { old ->
-            old.isUserDecision && detected.none { it.tokenStart < old.tokenEnd && old.tokenStart < it.tokenEnd }
-        }
+        val extra =
+            moved.filter { old ->
+                old.isUserDecision && detected.none { it.tokenStart < old.tokenEnd && old.tokenStart < it.tokenEnd }
+            }
         return (merged + extra).sortedBy { it.tokenStart }
     }
 
@@ -52,7 +54,10 @@ object FillerReconciler {
     }
 
     /** Índice de cada palavra antiga no texto novo, ou -1 (maior subsequência comum). */
-    private fun align(old: List<String>, new: List<String>): IntArray {
+    private fun align(
+        old: List<String>,
+        new: List<String>,
+    ): IntArray {
         val result = IntArray(old.size) { -1 }
         var prefix = 0
         while (prefix < old.size && prefix < new.size && old[prefix] == new[prefix]) {
@@ -71,11 +76,12 @@ object FillerReconciler {
         val length = Array(rows + 1) { IntArray(cols + 1) }
         for (i in rows - 1 downTo 0) {
             for (j in cols - 1 downTo 0) {
-                length[i][j] = if (old[prefix + i] == new[prefix + j]) {
-                    length[i + 1][j + 1] + 1
-                } else {
-                    maxOf(length[i + 1][j], length[i][j + 1])
-                }
+                length[i][j] =
+                    if (old[prefix + i] == new[prefix + j]) {
+                        length[i + 1][j + 1] + 1
+                    } else {
+                        maxOf(length[i + 1][j], length[i][j + 1])
+                    }
             }
         }
         var i = 0

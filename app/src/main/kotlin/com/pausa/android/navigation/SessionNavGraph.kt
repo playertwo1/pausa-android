@@ -69,15 +69,16 @@ internal fun NavGraphBuilder.sessionNavGraph(
             )
         }
         SessionConfigScreen(
-            config = SessionConfigState(
-                durationSec = prefs.defaultDurationSec,
-                topic = currentTopic,
-                goal = activeGoal,
-                metronomeEnabled = prefs.metronomeEnabled,
-                metronomeBpm = prefs.metronomeBpm,
-                reduceMotion = prefs.reduceMotion,
-                isAcousticOnly = isAcousticOnlyMode,
-            ),
+            config =
+                SessionConfigState(
+                    durationSec = prefs.defaultDurationSec,
+                    topic = currentTopic,
+                    goal = activeGoal,
+                    metronomeEnabled = prefs.metronomeEnabled,
+                    metronomeBpm = prefs.metronomeBpm,
+                    reduceMotion = prefs.reduceMotion,
+                    isAcousticOnly = isAcousticOnlyMode,
+                ),
             onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
             onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
             onOpenGoal = { showGoalPicker = true },
@@ -143,22 +144,23 @@ internal fun NavGraphBuilder.sessionNavGraph(
             }
         }
         SessionRunScreen(
-            uiState = SessionRunUiState(
-                state = controllerSnapshot.state,
-                countdownSec = controllerSnapshot.countdownRemainingSec,
-                elapsedActiveMs = controllerSnapshot.durationActiveMs,
-                durationLimitSec = controllerSnapshot.durationLimitSec,
-                levelNormalized = controllerSnapshot.currentLevelNormalized,
-                amplitudes = controllerSnapshot.recentAmplitudes,
-                metronomeEnabled = controllerSnapshot.metronomeEnabled,
-                metronomeBpm = controllerSnapshot.bpm,
-                reduceMotion = prefs.reduceMotion,
-                pulseTick = controllerSnapshot.pulseTick,
-                microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
-                isAcousticOnly = isAcousticOnlyMode,
-                topic = controllerSnapshot.topic,
-                interruptionReason = controllerSnapshot.interruptionReason,
-            ),
+            uiState =
+                SessionRunUiState(
+                    state = controllerSnapshot.state,
+                    countdownSec = controllerSnapshot.countdownRemainingSec,
+                    elapsedActiveMs = controllerSnapshot.durationActiveMs,
+                    durationLimitSec = controllerSnapshot.durationLimitSec,
+                    levelNormalized = controllerSnapshot.currentLevelNormalized,
+                    amplitudes = controllerSnapshot.recentAmplitudes,
+                    metronomeEnabled = controllerSnapshot.metronomeEnabled,
+                    metronomeBpm = controllerSnapshot.bpm,
+                    reduceMotion = prefs.reduceMotion,
+                    pulseTick = controllerSnapshot.pulseTick,
+                    microphoneActive = controllerSnapshot.state == SessionState.RECORDING,
+                    isAcousticOnly = isAcousticOnlyMode,
+                    topic = controllerSnapshot.topic,
+                    interruptionReason = controllerSnapshot.interruptionReason,
+                ),
             onCancelCountdown = {
                 orchestrator.cancelCountdown()
                 returnToSessionConfig()
@@ -172,8 +174,10 @@ internal fun NavGraphBuilder.sessionNavGraph(
         )
 
         if (showExitConfirmDialog &&
-            (controllerSnapshot.state == SessionState.RECORDING ||
-                controllerSnapshot.state == SessionState.USER_PAUSED)
+            (
+                controllerSnapshot.state == SessionState.RECORDING ||
+                    controllerSnapshot.state == SessionState.USER_PAUSED
+            )
         ) {
             AlertDialog(
                 onDismissRequest = { showExitConfirmDialog = false },

@@ -28,7 +28,6 @@ import org.junit.Test
  * - Média e mediana das pausas = 1000.0 ms
  */
 class SpecFixture52Test {
-
     private val engine = DeterministicMetricsEngine()
 
     private fun buildFixtureReport(
@@ -43,54 +42,57 @@ class SpecFixture52Test {
             // Pausa 2: 1_000 ms (70_500 -> 71_500)
             // Pausa 3: 1_500 ms (101_500 -> 103_000)
             // Silêncio inicial: 10_000 ms (não elegível); silêncio final: 47_000 ms (não elegível).
-            speechIntervals = listOf(
-                Interval(10_000L, 40_000L),
-                Interval(40_500L, 70_500L),
-                Interval(71_500L, 101_500L),
-                Interval(103_000L, 133_000L),
-            ),
-            captureSegments = if (includeManualPauseSegment) {
-                // 210 s parede = segmento 1 [0..90s] + 30s pausa manual + segmento 2 [90s..180s] no tempo ativo.
-                // A pausa manual cai dentro de um intervalo de fala contínua (ou no limite 90_000), não criando pausa de fala.
+            speechIntervals =
                 listOf(
-                    CaptureSegment(
-                        id = "seg-1",
-                        sessionId = sessionId,
-                        mediaStartMs = 0L,
-                        mediaEndMs = 90_000L,
-                        elapsedStartMs = 0L,
-                        route = "MIC",
-                    ),
-                    CaptureSegment(
-                        id = "seg-2",
-                        sessionId = sessionId,
-                        mediaStartMs = 90_000L,
-                        mediaEndMs = 180_000L,
-                        elapsedStartMs = 120_000L, // +30s pausa manual
-                        route = "MIC",
-                    ),
-                )
-            } else {
-                listOf(
-                    CaptureSegment(
-                        id = "seg-1",
-                        sessionId = sessionId,
-                        mediaStartMs = 0L,
-                        mediaEndMs = 180_000L,
-                        elapsedStartMs = 0L,
-                        route = "MIC",
-                    ),
-                )
-            },
+                    Interval(10_000L, 40_000L),
+                    Interval(40_500L, 70_500L),
+                    Interval(71_500L, 101_500L),
+                    Interval(103_000L, 133_000L),
+                ),
+            captureSegments =
+                if (includeManualPauseSegment) {
+                    // 210 s parede = segmento 1 [0..90s] + 30s pausa manual + segmento 2 [90s..180s] no tempo ativo.
+                    // A pausa manual cai dentro de um intervalo de fala contínua (ou no limite 90_000), não criando pausa de fala.
+                    listOf(
+                        CaptureSegment(
+                            id = "seg-1",
+                            sessionId = sessionId,
+                            mediaStartMs = 0L,
+                            mediaEndMs = 90_000L,
+                            elapsedStartMs = 0L,
+                            route = "MIC",
+                        ),
+                        CaptureSegment(
+                            id = "seg-2",
+                            sessionId = sessionId,
+                            mediaStartMs = 90_000L,
+                            mediaEndMs = 180_000L,
+                            elapsedStartMs = 120_000L, // +30s pausa manual
+                            route = "MIC",
+                        ),
+                    )
+                } else {
+                    listOf(
+                        CaptureSegment(
+                            id = "seg-1",
+                            sessionId = sessionId,
+                            mediaStartMs = 0L,
+                            mediaEndMs = 180_000L,
+                            elapsedStartMs = 0L,
+                            route = "MIC",
+                        ),
+                    )
+                },
             transcript = build240WordsTranscriptWith6Fillers(),
-            audioQuality = AudioQualityMetrics(
-                rmsDbfs = -18.0,
-                clippingRatio = 0.0,
-                droppedFrames = 0,
-                isSilent = false,
-                isNoisy = false,
-                qualityState = QualityState.GOOD,
-            ),
+            audioQuality =
+                AudioQualityMetrics(
+                    rmsDbfs = -18.0,
+                    clippingRatio = 0.0,
+                    droppedFrames = 0,
+                    isSilent = false,
+                    isNoisy = false,
+                    qualityState = QualityState.GOOD,
+                ),
             pauseThresholdMs = 300L,
             vadGateApproved = true,
         ),

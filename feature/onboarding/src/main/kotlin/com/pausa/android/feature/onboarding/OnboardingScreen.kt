@@ -43,14 +43,15 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Lg,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Lg,
+                ),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
@@ -61,9 +62,10 @@ fun OnboardingScreen(
                 text = "Pausa.",
                 style = MaterialTheme.typography.displayLarge,
                 color = PausaColors.TextPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { heading() },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { heading() },
             )
 
             Spacer(modifier = Modifier.height(PausaSpacing.Xl))
@@ -99,9 +101,10 @@ fun OnboardingScreen(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = PausaSpacing.Xl),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = PausaSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
         ) {
             PausaCard(modifier = Modifier.fillMaxWidth()) {
@@ -113,9 +116,10 @@ fun OnboardingScreen(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = "Privacidade local",
                         tint = PausaColors.MintAccent,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(20.dp),
+                        modifier =
+                            Modifier
+                                .padding(top = 2.dp)
+                                .size(20.dp),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
