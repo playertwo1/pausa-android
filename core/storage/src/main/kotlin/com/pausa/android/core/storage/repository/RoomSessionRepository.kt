@@ -79,7 +79,11 @@ class RoomSessionRepository(
         dao
             .observeSession(id)
             .flatMapLatest { row ->
-                if (row == null || row.status == SessionStatus.PENDING_DELETE) flowOf(null) else observeDetail(row)
+                if (row == null || row.status == SessionStatus.PENDING_DELETE) {
+                    flowOf(null)
+                } else {
+                    observeDetailFromDao(dao = dao, codec = codec, session = row)
+                }
             }.flowOn(ioDispatcher)
 
     override fun observeDetailState(id: String): Flow<SessionDetailUiState> =
@@ -329,50 +333,6 @@ class RoomSessionRepository(
 
     // ----- Internos -----
 
-    private fun observeDetail(session: SessionEntity): Flow<SessionDetail> =
-        dao.observeLatestTranscript(session.id).flatMapLatest { transcript ->
-            val transcriptId = transcript?.id
-            val decryptedRawText = transcript?.let { codec.open(it.rawTextEncrypted) }
-            val wordsFlow: Flow<List<Word>> =
-                when {
-                    transcript == null -> flowOf(emptyList())
-                    transcript.wordsEncrypted != null -> flowOf(codec.openWords(transcript.wordsEncrypted))
-                    else -> dao.observeWords(transcript.id).map { rows -> rows.map { it.toDomain(codec) } }
-                }
-
-            val head =
-                combine(
-                    observeAudio(session.audioId),
-                    dao.observeSegments(session.id),
-                    wordsFlow,
-                ) { audio, segments, words -> Triple(audio, segments, words) }
-
-            val analysis =
-                combine(
-                    dao.observeSpeechIntervals(session.id),
-                    dao.observeMetrics(session.id, session.revision),
-                    observeFillers(transcriptId),
-                    dao.observeLatestTip(session.id),
-                ) { intervals, metrics, fillers, tip -> Analysis(intervals, metrics, fillers, tip) }
-
-            combine(head, analysis) { (audio, segments, words), a ->
-                SessionDetail(
-                    session = session.toDomain(),
-                    audioAsset = audio?.toDomain(),
-                    segments = segments.map { it.toDomain() },
-                    latestTranscript = transcript?.toDomain(decryptedRawText!!, words),
-                    speechIntervals = a.intervals.map { it.toDomain() },
-                    metrics = a.metrics.map { it.toDomain() },
-                    fillers = a.fillers.map { it.toDomain() },
-                    tip = a.tip?.toDomain(),
-                )
-            }
-        }
-
-    private fun observeAudio(audioId: String?): Flow<AudioAssetEntity?> = if (audioId == null) flowOf(null) else dao.observeAudioAsset(audioId)
-
-    private fun observeFillers(transcriptId: String?): Flow<List<FillerEventEntity>> = if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
-
     private suspend fun insertAnalysis(
         sessionId: String,
         revision: Int,
@@ -415,13 +375,6 @@ class RoomSessionRepository(
             dao.deleteAudioAsset(audioId)
         }
     }
-
-    private data class Analysis(
-        val intervals: List<SpeechIntervalEntity>,
-        val metrics: List<MetricEntity>,
-        val fillers: List<FillerEventEntity>,
-        val tip: CoachTipEntity?,
-    )
 
     companion object {
         private const val SQLITE_BIND_CHUNK_SIZE = 500
@@ -466,12 +419,13 @@ private fun observeDetailFromDao(
 ): Flow<SessionDetail> =
     dao.observeLatestTranscript(session.id).flatMapLatest { transcript ->
         val transcriptId = transcript?.id
+        val decryptedRawText = transcript?.let { codec.open(it.rawTextEncrypted) }
         val audioFlow = if (session.audioId == null) flowOf(null) else dao.observeAudioAsset(session.audioId)
-        val wordsFlow =
-            if (transcriptId == null) {
-                flowOf(emptyList())
-            } else {
-                dao.observeWords(transcriptId).map { rows -> rows.map { it.toDomain(codec) } }
+        val wordsFlow: Flow<List<Word>> =
+            when {
+                transcript == null -> flowOf(emptyList())
+                transcript.wordsEncrypted != null -> flowOf(codec.openWords(transcript.wordsEncrypted))
+                else -> dao.observeWords(transcript.id).map { rows -> rows.map { it.toDomain(codec) } }
             }
         val fillersFlow = if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
 
@@ -497,7 +451,7 @@ private fun observeDetailFromDao(
                 session = session.toDomain(),
                 audioAsset = audio?.toDomain(),
                 segments = segments.map { it.toDomain() },
-                latestTranscript = transcript?.toDomain(codec, words),
+                latestTranscript = transcript?.toDomain(decryptedRawText!!, words),
                 speechIntervals = a.intervals.map { it.toDomain() },
                 metrics = a.metrics.map { it.toDomain() },
                 fillers = a.fillers.map { it.toDomain() },
