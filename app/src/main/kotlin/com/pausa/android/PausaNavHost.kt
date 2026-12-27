@@ -148,6 +148,9 @@ private fun PausaNavHostLoaded(
     val orchestrator = container.sessionOrchestrator
 
     val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
+    val analysisPhase by remember(orchestrator) {
+        orchestrator.analysisState.map { it.phase }.distinctUntilChanged()
+    }.collectAsState(initial = AnalysisPhase.Idle)
     val lastReportSessionId by remember(orchestrator) {
         orchestrator.analysisState.map { it.lastReportSessionId }.distinctUntilChanged()
     }.collectAsState(initial = null)
@@ -166,6 +169,7 @@ private fun PausaNavHostLoaded(
         snapshotFlow = container.sessionController.snapshot,
         lastReportSessionId = lastReportSessionId,
         currentRoute = currentRoute,
+        analysisPhase = analysisPhase,
         onSyncRoute = { sessionState, reportId ->
             val activeRoute = navController.currentBackStackEntry?.destination?.route
             val shouldRecoverToConfig =
@@ -173,11 +177,20 @@ private fun PausaNavHostLoaded(
                     state = sessionState,
                     isOnSessionRun = activeRoute == PausaRoutes.SESSION_RUN,
                 )
-            when (sessionState) {
-                SessionState.PREPARING,
-                SessionState.COUNTDOWN,
-                SessionState.RECORDING,
-                SessionState.USER_PAUSED,
+            val isAnalysisFailed = analysisPhase is AnalysisPhase.Failed
+            when {
+                isAnalysisFailed || sessionState == SessionState.FAILED -> {
+                    if (activeRoute != PausaRoutes.PROCESSING) {
+                        navController.navigate(PausaRoutes.PROCESSING) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                sessionState == SessionState.PREPARING ||
+                    sessionState == SessionState.COUNTDOWN ||
+                    sessionState == SessionState.RECORDING ||
+                    sessionState == SessionState.USER_PAUSED
                 -> {
                     if (activeRoute != PausaRoutes.SESSION_RUN) {
                         navController.navigate(PausaRoutes.SESSION_RUN) {
@@ -194,7 +207,7 @@ private fun PausaNavHostLoaded(
                     }
                 }
 
-                SessionState.RECOVER_OR_DISCARD -> {
+                sessionState == SessionState.RECOVER_OR_DISCARD -> {
                     if (activeRoute != PausaRoutes.INTERRUPTED) {
                         navController.navigate(PausaRoutes.INTERRUPTED) {
                             popUpTo(PausaRoutes.TODAY) { inclusive = false }
@@ -203,7 +216,9 @@ private fun PausaNavHostLoaded(
                     }
                 }
 
-                SessionState.FINALIZING, SessionState.ANALYZING -> {
+                sessionState == SessionState.FINALIZING ||
+                    sessionState == SessionState.ANALYZING
+                -> {
                     if (activeRoute != PausaRoutes.PROCESSING) {
                         navController.navigate(PausaRoutes.PROCESSING) {
                             launchSingleTop = true
@@ -211,7 +226,7 @@ private fun PausaNavHostLoaded(
                     }
                 }
 
-                SessionState.REVIEW -> {
+                sessionState == SessionState.REVIEW -> {
                     if (reportId != null &&
                         activeRoute != PausaRoutes.REPORT &&
                         activeRoute != PausaRoutes.REVIEW
@@ -223,13 +238,19 @@ private fun PausaNavHostLoaded(
                     }
                 }
 
-                SessionState.IDLE -> {
+                sessionState == SessionState.IDLE -> {
                     if (shouldRecoverToConfig) {
                         if (!navController.popBackStack(PausaRoutes.SESSION_CONFIG, inclusive = false)) {
                             navController.navigate(PausaRoutes.SESSION_CONFIG) {
                                 popUpTo(PausaRoutes.TODAY) { inclusive = false }
                                 launchSingleTop = true
                             }
+                        }
+                    } else if (activeRoute == PausaRoutes.PROCESSING &&
+                        analysisPhase is AnalysisPhase.Idle
+                    ) {
+                        navController.navigate(PausaRoutes.TODAY) {
+                            popUpTo(PausaRoutes.TODAY) { inclusive = true }
                         }
                     }
                 }
@@ -334,6 +355,7 @@ internal fun SessionRouteSynchronizer(
     snapshotFlow: StateFlow<SessionControllerSnapshot>,
     lastReportSessionId: String?,
     currentRoute: String? = null,
+    analysisPhase: AnalysisPhase = AnalysisPhase.Idle,
     onSyncRoute: (sessionState: SessionState, lastReportSessionId: String?) -> Unit,
 ) {
     val sessionStateFlow =
@@ -345,7 +367,7 @@ internal fun SessionRouteSynchronizer(
     val initialState = remember(snapshotFlow) { snapshotFlow.value.state }
     val sessionState by sessionStateFlow.collectAsState(initial = initialState)
 
-    LaunchedEffect(sessionState, lastReportSessionId, currentRoute) {
+    LaunchedEffect(sessionState, analysisPhase, lastReportSessionId, currentRoute) {
         onSyncRoute(sessionState, lastReportSessionId)
     }
 }
