@@ -26,7 +26,8 @@ No Windows, substitua `./gradlew` por `.\gradlew.bat`.
 # Ativar hooks de pré-commit versionados (uma vez por clone)
 git config core.hooksPath .githooks
 
-# Validar wrapper
+# Validar wrapper (integridade do JAR em paridade com o CI e versão)
+sha256sum gradle/wrapper/gradle-wrapper.jar
 ./gradlew --version
 
 # Formatação Kotlin e scripts Gradle (.kt / .kts) — verificar e corrigir

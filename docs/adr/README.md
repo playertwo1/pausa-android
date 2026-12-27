@@ -1,6 +1,6 @@
 # Registro de decisões arquiteturais (ADRs)
 
-Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026** sobre a base `main` em `24c6b3d`. O ADR-006 foi acrescentado em 25/12/2026 pela B11. [Fonte normativa: SPEC §§3–6, 12.1 e 13](../SPEC.md).
+Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026** sobre a base `main` em `24c6b3d`. O ADR-006 foi acrescentado em 25/12/2026 pela B11, o ADR-007 para formatação com Spotless/ktlint e o ADR-008 em 25/12/2026 para atualização de CI/CD. [Fonte normativa: SPEC §§3–6, 9, 12.1, 12.2 e 13](../SPEC.md).
 
 ## Ambiente inventariado em 24/12/2026
 
@@ -22,6 +22,7 @@ Os cinco ADRs obrigatórios da fase **B01-ADRs** foram redigidos em **24/12/2026
 | [ADR-005](ADR-005-metricas-qualidade.md) | Motor de métricas determinísticas, versionamento e qualidade | **Proposto** | `M01`–`M06` versionadas (`1.0.0`), limiar 15 s fala e 20 palavras, fixture §5.2, valores `null` com motivo (nunca zero), revisões `USER_EDITED` sem sobrescrever original, separação de séries por modo/modelo/versão | **G4/G5** bloqueados sem corpus/ASR físico; confirmar heurística 120–160 WPM e lista inicial de muletas |
 | [ADR-006](ADR-006-meta-de-treino.md) | Meta de treino escolhida, persistida e avaliada | **Proposto** | Porta `GoalRepository` sobre a tabela já existente (sem migração), alvo gravado não muda, nenhuma meta ativa por padrão, avaliação única para treinador e relatório, exclusão total inclui metas | Confirmar alvos 0,70 s, 1,5/min e 120–160 WPM; rever após G2/G4/G5 e piloto |
 | [ADR-007](ADR-007-formatacao-spotless-ktlint.md) | Formatação Kotlin com Spotless + ktlint e hook `.githooks/pre-commit` | **Proposto** | Spotless `7.0.4` + ktlint `1.5.0` pinados no Version Catalog, `.editorconfig` na raiz, `spotlessCheck` no CI `lint`, hook `.githooks/pre-commit` sem Python e paridade em `AGENTS.md`/`CONTRIBUTING.md` | Aguarda revisão humana do workflow `.github/workflows/ci.yml` antes de merge |
+| [ADR-008](ADR-008-atualizacao-acoes-ci-node24.md) | Atualização das GitHub Actions para Node.js 24, validação do Gradle wrapper e Dependabot | **Aceito** | Todas as ações em `ci.yml` e `release.yml` fixadas por SHA em versões Node.js 24 (MIT), incluindo `gradle/actions` `v5.0.2` (`setup-gradle` e `wrapper-validation`) em vez de `v6.x` (termos proprietários), registro da mudança padrão `problem-matcher: false` em `setup-java` `v6.3.0`, e `.github/dependabot.yml` semanal agrupado sem auto-merge | Revisão humana obrigatória em todo PR do Dependabot e reavaliação de licença antes de adotar `gradle/actions` `v6.x` |
 
 ## Contrato entre equipes
 
