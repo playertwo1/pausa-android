@@ -10,7 +10,6 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
-import com.pausa.android.BuildConfig
 import com.pausa.android.PausaRoutes
 import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.ModelInstallState
@@ -35,6 +34,7 @@ internal fun NavGraphBuilder.onboardingNavGraph(
     micPermissionState: MicPermissionState,
     onRequestMicPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onLaunchModelImport: (ModelManifest) -> Unit,
 ) {
     val orchestrator = container.sessionOrchestrator
 
@@ -50,7 +50,8 @@ internal fun NavGraphBuilder.onboardingNavGraph(
 
     // S02 — Preparação / Modelo / Permissão
     composable(PausaRoutes.PREPARATION) {
-        var useAcousticOnlyInPrep by remember { mutableStateOf(false) }
+        val modelManagementState by orchestrator.modelManagementState.collectAsState()
+        var useAcousticOnlyInPrep by rememberSaveable { mutableStateOf(false) }
         val prepModel =
             manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
                 ?: manifests.firstOrNull()
@@ -58,23 +59,24 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             state =
                 PreparationUiState(
                     model = prepModel,
-                    allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                    allowModelDownload = false,
+                    errorMessage = modelManagementState.errorMessage,
                     micPermission = micPermissionState,
                     useAcousticOnly = useAcousticOnlyInPrep,
                     reduceMotion = prefs.reduceMotion,
                 ),
             onDownloadModel = {
-                // No build sem downloader remoto/NDK, mantém fallback explícito para acústico.
-                useAcousticOnlyInPrep = true
+                prepModel?.let(onLaunchModelImport)
             },
             onImportLocalModel = {
-                useAcousticOnlyInPrep = true
+                prepModel?.let(onLaunchModelImport)
             },
             onRetryModel = {
-                useAcousticOnlyInPrep = true
+                prepModel?.let(onLaunchModelImport)
             },
             onUseAcousticOnly = {
                 useAcousticOnlyInPrep = true
+                orchestrator.dismissModelFeedback()
             },
             onRequestMicPermission = onRequestMicPermission,
             onOpenSettings = onOpenAppSettings,

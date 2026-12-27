@@ -35,6 +35,7 @@ class DataStorePreferencesRepositoryTest {
                     retentionPolicy = RetentionPolicy.DAYS_7,
                     activeModelId = "modelo-local",
                     onboardingCompleted = true,
+                    micPermissionRequestedOnce = true,
                 )
             }
             val saved = repo.observe().first()
@@ -42,6 +43,7 @@ class DataStorePreferencesRepositoryTest {
             assertEquals(RetentionPolicy.DAYS_7, saved.retentionPolicy)
             assertEquals("modelo-local", saved.activeModelId)
             assertEquals(true, saved.onboardingCompleted)
+            assertEquals(true, saved.micPermissionRequestedOnce)
 
             repo.update { it.copy(activeModelId = null) }
             assertNull(repo.observe().first().activeModelId)

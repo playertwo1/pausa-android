@@ -44,7 +44,9 @@ internal fun NavGraphBuilder.sessionNavGraph(
     prefs: UserPreferences,
     isAcousticOnlyMode: Boolean,
     micPermissionState: MicPermissionState,
+    micPermissionGrantTick: Int,
     onRequestMicPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val orchestrator = container.sessionOrchestrator
 
@@ -55,6 +57,21 @@ internal fun NavGraphBuilder.sessionNavGraph(
             container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
         }.collectAsState(initial = null)
         var showGoalPicker by rememberSaveable { mutableStateOf(false) }
+        var pendingStartAfterPermission by rememberSaveable { mutableStateOf(false) }
+
+        LaunchedEffect(micPermissionGrantTick, micPermissionState) {
+            if (pendingStartAfterPermission && micPermissionState == MicPermissionState.GRANTED) {
+                pendingStartAfterPermission = false
+                orchestrator.startSession(
+                    durationSec = prefs.defaultDurationSec,
+                    bpm = prefs.metronomeBpm,
+                    metronomeEnabled = prefs.metronomeEnabled,
+                    topic = currentTopic.takeIf { it.isNotBlank() },
+                )
+                navController.navigate(PausaRoutes.SESSION_RUN)
+            }
+        }
+
         if (showGoalPicker) {
             GoalPickerDialog(
                 selected = GoalPreset.of(activeGoal),
@@ -78,22 +95,33 @@ internal fun NavGraphBuilder.sessionNavGraph(
                     metronomeBpm = prefs.metronomeBpm,
                     reduceMotion = prefs.reduceMotion,
                     isAcousticOnly = isAcousticOnlyMode,
+                    micPermissionBlocked = micPermissionState == MicPermissionState.PERMANENTLY_DENIED,
                 ),
             onSelectDuration = { sec -> orchestrator.updateDuration(sec) },
             onTopicChange = { topic -> orchestrator.setCurrentTopic(topic) },
             onOpenGoal = { showGoalPicker = true },
             onOpenMetronome = { navController.navigate(PausaRoutes.METRONOME) },
+            onOpenAppSettings = onOpenAppSettings,
             onStartSession = {
-                if (micPermissionState != MicPermissionState.GRANTED) {
-                    onRequestMicPermission()
-                } else {
-                    orchestrator.startSession(
-                        durationSec = prefs.defaultDurationSec,
-                        bpm = prefs.metronomeBpm,
-                        metronomeEnabled = prefs.metronomeEnabled,
-                        topic = currentTopic.takeIf { it.isNotBlank() },
-                    )
-                    navController.navigate(PausaRoutes.SESSION_RUN)
+                when (micPermissionState) {
+                    MicPermissionState.PERMANENTLY_DENIED -> {
+                        pendingStartAfterPermission = false
+                        onOpenAppSettings()
+                    }
+                    MicPermissionState.DENIED -> {
+                        pendingStartAfterPermission = true
+                        onRequestMicPermission()
+                    }
+                    MicPermissionState.GRANTED -> {
+                        pendingStartAfterPermission = false
+                        orchestrator.startSession(
+                            durationSec = prefs.defaultDurationSec,
+                            bpm = prefs.metronomeBpm,
+                            metronomeEnabled = prefs.metronomeEnabled,
+                            topic = currentTopic.takeIf { it.isNotBlank() },
+                        )
+                        navController.navigate(PausaRoutes.SESSION_RUN)
+                    }
                 }
             },
             onBack = { navController.popBackStack() },

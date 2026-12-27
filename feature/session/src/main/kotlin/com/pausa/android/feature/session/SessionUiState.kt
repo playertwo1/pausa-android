@@ -23,6 +23,7 @@ data class SessionConfigState(
     val metronomeBpm: Int = DEFAULT_METRONOME_BPM,
     val reduceMotion: Boolean = false,
     val isAcousticOnly: Boolean = false,
+    val micPermissionBlocked: Boolean = false,
 ) {
     val sanitizedBpm: Int
         get() = clampMetronomeBpm(metronomeBpm)
