@@ -47,11 +47,12 @@ class TranscriptReconciler(
             )
         }
 
-        val ordered = windows.sortedWith(
-            compareBy<WindowTranscript> { it.segmentIndex }
-                .thenBy { it.segmentOffsetMs }
-                .thenBy { it.windowStartMs },
-        )
+        val ordered =
+            windows.sortedWith(
+                compareBy<WindowTranscript> { it.segmentIndex }
+                    .thenBy { it.segmentOffsetMs }
+                    .thenBy { it.windowStartMs },
+            )
 
         val accumulatedWords = mutableListOf<Word>()
         val fallbackRawParts = mutableListOf<String>()
@@ -69,19 +70,21 @@ class TranscriptReconciler(
                 continue
             }
 
-            val shouldDeduplicateOverlap = previous != null &&
-                !window.isAfterManualPause &&
-                window.segmentIndex == previous.segmentIndex
+            val shouldDeduplicateOverlap =
+                previous != null &&
+                    !window.isAfterManualPause &&
+                    window.segmentIndex == previous.segmentIndex
 
-            val dropPrefixCount = if (shouldDeduplicateOverlap) {
-                findOverlapPrefixLength(
-                    existing = accumulatedWords,
-                    incoming = shiftedWords,
-                    boundaryMs = window.segmentOffsetMs,
-                )
-            } else {
-                0
-            }
+            val dropPrefixCount =
+                if (shouldDeduplicateOverlap) {
+                    findOverlapPrefixLength(
+                        existing = accumulatedWords,
+                        incoming = shiftedWords,
+                        boundaryMs = window.segmentOffsetMs,
+                    )
+                } else {
+                    0
+                }
 
             for (i in dropPrefixCount until shiftedWords.size) {
                 accumulatedWords.add(shiftedWords[i])
@@ -89,12 +92,15 @@ class TranscriptReconciler(
             previous = window
         }
 
-        val finalRawText = when {
-            accumulatedWords.isNotEmpty() -> accumulatedWords.joinToString(" ") { it.text.trim() }
-                .replace(MULTI_SPACE_REGEX, " ")
-                .trim()
-            else -> fallbackRawParts.joinToString(" ").trim()
-        }
+        val finalRawText =
+            when {
+                accumulatedWords.isNotEmpty() ->
+                    accumulatedWords
+                        .joinToString(" ") { it.text.trim() }
+                        .replace(MULTI_SPACE_REGEX, " ")
+                        .trim()
+                else -> fallbackRawParts.joinToString(" ").trim()
+            }
 
         return Transcript(
             rawText = finalRawText,
@@ -110,7 +116,10 @@ class TranscriptReconciler(
      * Nunca promove [TimestampQuality.SEGMENT_ONLY], [TimestampQuality.NONE] ou
      * [TimestampQuality.APPROXIMATE] para uma precisão superior.
      */
-    private fun shiftWord(word: Word, offsetMs: Long): Word {
+    private fun shiftWord(
+        word: Word,
+        offsetMs: Long,
+    ): Word {
         val shiftedStart = word.startMs?.let { it + offsetMs }
         val shiftedEnd = word.endMs?.let { it + offsetMs }
         return Word(
@@ -167,7 +176,8 @@ class TranscriptReconciler(
     }
 
     private fun normalizeToken(token: String): String =
-        token.lowercase(Locale.ROOT)
+        token
+            .lowercase(Locale.ROOT)
             .replace(NON_ALNUM_REGEX, "")
             .trim()
 

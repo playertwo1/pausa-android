@@ -7,7 +7,6 @@ import org.junit.Test
 import java.util.Locale
 
 class DomainFormattersTest {
-
     @Test
     fun `formatDurationMmSs handles zero negative sub-minute exact minute and multi-hour values`() {
         assertEquals("00:00", formatDurationMmSs(0))
@@ -66,14 +65,15 @@ class DomainFormattersTest {
 
     @Test
     fun `formatModelStateLabel maps every ModelInstallState entry`() {
-        val expected = mapOf(
-            ModelInstallState.NOT_INSTALLED to "Não instalado",
-            ModelInstallState.DOWNLOADING to "Baixando…",
-            ModelInstallState.VERIFYING to "Verificando integridade…",
-            ModelInstallState.INSTALLED to "Instalado",
-            ModelInstallState.CORRUPT to "Arquivo corrompido",
-            ModelInstallState.FAILED to "Falha na instalação",
-        )
+        val expected =
+            mapOf(
+                ModelInstallState.NOT_INSTALLED to "Não instalado",
+                ModelInstallState.DOWNLOADING to "Baixando…",
+                ModelInstallState.VERIFYING to "Verificando integridade…",
+                ModelInstallState.INSTALLED to "Instalado",
+                ModelInstallState.CORRUPT to "Arquivo corrompido",
+                ModelInstallState.FAILED to "Falha na instalação",
+            )
         assertEquals(ModelInstallState.entries.size, expected.size)
         for (state in ModelInstallState.entries) {
             assertEquals(expected.getValue(state), formatModelStateLabel(state))
@@ -82,9 +82,10 @@ class DomainFormattersTest {
 
     @Test
     fun `formatModeLabel maps every SessionMode entry`() {
-        val expected = mapOf(
-            SessionMode.FREE_SPEECH to "Fala livre",
-        )
+        val expected =
+            mapOf(
+                SessionMode.FREE_SPEECH to "Fala livre",
+            )
         assertEquals(SessionMode.entries.size, expected.size)
         for (mode in SessionMode.entries) {
             assertEquals(expected.getValue(mode), formatModeLabel(mode))
@@ -94,11 +95,12 @@ class DomainFormattersTest {
     @Test
     fun `formatters remain deterministic under non-Latin and US default JVM locales`() {
         val originalLocale = Locale.getDefault()
-        val alternateLocales = listOf(
-            Locale.forLanguageTag("ar-EG-u-nu-arab"),
-            Locale.forLanguageTag("hi-IN-u-nu-deva"),
-            Locale.US,
-        )
+        val alternateLocales =
+            listOf(
+                Locale.forLanguageTag("ar-EG-u-nu-arab"),
+                Locale.forLanguageTag("hi-IN-u-nu-deva"),
+                Locale.US,
+            )
         try {
             for (locale in alternateLocales) {
                 Locale.setDefault(locale)

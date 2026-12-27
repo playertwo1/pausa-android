@@ -98,15 +98,17 @@ fun MetronomeScreen(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background),
     ) {
         // Cabeçalho
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -130,34 +132,38 @@ fun MetronomeScreen(
         }
 
         BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
         ) {
             val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
             val fontScale = LocalDensity.current.fontScale
 
             if (isLandscape) {
-                val ringSize: Dp = when {
-                    maxHeight < 340.dp -> 80.dp
-                    maxHeight < 420.dp -> 104.dp
-                    else -> 132.dp
-                }
+                val ringSize: Dp =
+                    when {
+                        maxHeight < 340.dp -> 80.dp
+                        maxHeight < 420.dp -> 104.dp
+                        else -> 132.dp
+                    }
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = PausaSpacing.ScreenHorizontalPadding,
-                            vertical = PausaSpacing.Sm,
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                vertical = PausaSpacing.Sm,
+                            ),
                     horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm, Alignment.CenterVertically),
                     ) {
@@ -171,10 +177,11 @@ fun MetronomeScreen(
                     }
 
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
                     ) {
                         MetronomeControlsPane(
@@ -197,10 +204,11 @@ fun MetronomeScreen(
                 val ringSize: Dp = if (fontScale >= 1.5f) 120.dp else 180.dp
                 Column(modifier = Modifier.fillMaxSize()) {
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
                     ) {
@@ -226,12 +234,13 @@ fun MetronomeScreen(
 
                     // Botão Aplicar
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                                vertical = PausaSpacing.Md,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                                    vertical = PausaSpacing.Md,
+                                ),
                     ) {
                         PausaPrimaryButton(
                             text = "Aplicar",
@@ -267,9 +276,10 @@ private fun MetronomePreviewPane(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "$bpm BPM",
-            style = PausaTextStyles.MetricValueStyle.copy(
-                color = PausaColors.TextPrimary,
-            ),
+            style =
+                PausaTextStyles.MetricValueStyle.copy(
+                    color = PausaColors.TextPrimary,
+                ),
         )
         Spacer(modifier = Modifier.height(PausaSpacing.Xs))
         Text(
@@ -302,21 +312,23 @@ private fun MetronomeControlsPane(
             },
             valueRange = MIN_METRONOME_BPM.toFloat()..MAX_METRONOME_BPM.toFloat(),
             enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = PausaSpacing.MinTouchTarget)
-                .semantics {
-                    contentDescription = "Frequência do pulso visual em batidas por minuto"
-                    stateDescription = "$bpm BPM"
-                },
-            colors = SliderDefaults.colors(
-                thumbColor = PausaColors.MintAccent,
-                activeTrackColor = PausaColors.MintAccent,
-                inactiveTrackColor = PausaColors.BorderSubtle,
-                disabledThumbColor = PausaColors.DisabledContent,
-                disabledActiveTrackColor = PausaColors.DisabledContainer,
-                disabledInactiveTrackColor = PausaColors.BorderSubtle.copy(alpha = 0.5f),
-            ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PausaSpacing.MinTouchTarget)
+                    .semantics {
+                        contentDescription = "Frequência do pulso visual em batidas por minuto"
+                        stateDescription = "$bpm BPM"
+                    },
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = PausaColors.MintAccent,
+                    activeTrackColor = PausaColors.MintAccent,
+                    inactiveTrackColor = PausaColors.BorderSubtle,
+                    disabledThumbColor = PausaColors.DisabledContent,
+                    disabledActiveTrackColor = PausaColors.DisabledContainer,
+                    disabledInactiveTrackColor = PausaColors.BorderSubtle.copy(alpha = 0.5f),
+                ),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -365,11 +377,12 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .padding(vertical = PausaSpacing.Xs),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+                .padding(vertical = PausaSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
@@ -391,13 +404,14 @@ private fun SwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = PausaColors.OnMint,
-                checkedTrackColor = PausaColors.MintAccent,
-                uncheckedThumbColor = PausaColors.TextSecondary,
-                uncheckedTrackColor = PausaColors.SurfaceElevated,
-                uncheckedBorderColor = PausaColors.BorderSubtle,
-            ),
+            colors =
+                SwitchDefaults.colors(
+                    checkedThumbColor = PausaColors.OnMint,
+                    checkedTrackColor = PausaColors.MintAccent,
+                    uncheckedThumbColor = PausaColors.TextSecondary,
+                    uncheckedTrackColor = PausaColors.SurfaceElevated,
+                    uncheckedBorderColor = PausaColors.BorderSubtle,
+                ),
         )
     }
 }

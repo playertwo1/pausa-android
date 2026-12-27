@@ -11,21 +11,25 @@ internal class SessionPlaybackDelegate(
     private val scope: CoroutineScope,
     private val audioPlayer: AudioPlayer?,
 ) {
-    fun togglePlayRange(detail: SessionDetail, window: PlaybackWindow) {
+    fun togglePlayRange(
+        detail: SessionDetail,
+        window: PlaybackWindow,
+    ) {
         val player = audioPlayer ?: return
         val asset = detail.audioAsset ?: return
         scope.launch {
             if (player.isPlaying.value) {
                 player.pause()
             } else {
-                val handle = AudioHandle(
-                    assetId = asset.id,
-                    path = asset.privateRelativePath,
-                    sampleRate = asset.sampleRate,
-                    channels = asset.channels,
-                    numSamples = asset.numSamples,
-                    encrypted = asset.encrypted,
-                )
+                val handle =
+                    AudioHandle(
+                        assetId = asset.id,
+                        path = asset.privateRelativePath,
+                        sampleRate = asset.sampleRate,
+                        channels = asset.channels,
+                        numSamples = asset.numSamples,
+                        encrypted = asset.encrypted,
+                    )
                 player.playRange(handle, window.startMs, window.endMs)
             }
         }

@@ -43,17 +43,21 @@ class EncryptedPcmFileStore(
      * Grava um arquivo novo de forma atômica. [block] recebe um [PcmSink] para anexar amostras.
      * Em falha, o temporário é removido em `finally` e nenhum arquivo final é criado.
      */
-    fun write(relativePath: String, block: (PcmSink) -> Unit): WrittenPcm {
+    fun write(
+        relativePath: String,
+        block: (PcmSink) -> Unit,
+    ): WrittenPcm {
         val target = resolve(relativePath)
         val temp = File(target.parentFile, target.name + TEMP_SUFFIX)
         target.parentFile?.mkdirs()
         var committed = false
         try {
-            val written = FileOutputStream(temp).use { fos ->
-                val sink = PcmSink(BufferedOutputStream(fos), cipher, chunkSamples)
-                block(sink)
-                sink.finish().also { fos.fd.sync() }
-            }
+            val written =
+                FileOutputStream(temp).use { fos ->
+                    val sink = PcmSink(BufferedOutputStream(fos), cipher, chunkSamples)
+                    block(sink)
+                    sink.finish().also { fos.fd.sync() }
+                }
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             committed = true
             return written
@@ -66,7 +70,10 @@ class EncryptedPcmFileStore(
      * Abre um arquivo para leitura descriptografando somente os chunks necessários.
      * Valida a estrutura inteira ao abrir (sequência de índices, flag final e truncamento).
      */
-    fun <R> read(relativePath: String, block: (PcmReader) -> R): R {
+    fun <R> read(
+        relativePath: String,
+        block: (PcmReader) -> R,
+    ): R {
         val file = resolve(relativePath)
         if (!file.isFile) throw FileNotFoundException("áudio privado ausente")
         RandomAccessFile(file, "r").use { raf ->
@@ -219,7 +226,10 @@ class PcmReader private constructor(
     }
 
     /** Lê até [count] amostras a partir de [startSample], cruzando chunks quando necessário. */
-    fun readSamples(startSample: Long, count: Int): ShortArray {
+    fun readSamples(
+        startSample: Long,
+        count: Int,
+    ): ShortArray {
         require(startSample >= 0 && count >= 0) { "intervalo inválido" }
         val end = minOf(startSample + count, numSamples)
         if (end <= startSample) return ShortArray(0)
@@ -231,8 +241,10 @@ class PcmReader private constructor(
             val from = maxOf(startSample, chunkStart) - chunkStart
             val to = minOf(end, chunkStartSamples[chunk + 1]) - chunkStart
             System.arraycopy(
-                samples, from.toInt(),
-                result, (chunkStart + from - startSample).toInt(),
+                samples,
+                from.toInt(),
+                result,
+                (chunkStart + from - startSample).toInt(),
                 (to - from).toInt(),
             )
             chunk++
@@ -257,7 +269,10 @@ class PcmReader private constructor(
         private const val MIN_PAYLOAD = AesGcmFormat.OVERHEAD_BYTES + HEADER_BYTES
 
         /** Varre os tamanhos de registro sem descriptografar, então o custo é proporcional ao número de chunks. */
-        internal fun open(raf: RandomAccessFile, cipher: PayloadCipher): PcmReader {
+        internal fun open(
+            raf: RandomAccessFile,
+            cipher: PayloadCipher,
+        ): PcmReader {
             val offsets = ArrayList<Long>()
             val lengths = ArrayList<Int>()
             val starts = ArrayList<Long>()
@@ -282,13 +297,14 @@ class PcmReader private constructor(
             }
             if (offsets.isEmpty()) throw truncated()
             starts.add(samples)
-            val reader = PcmReader(
-                raf = raf,
-                cipher = cipher,
-                payloadOffsets = offsets.toLongArray(),
-                payloadLengths = lengths.toIntArray(),
-                chunkStartSamples = starts.toLongArray(),
-            )
+            val reader =
+                PcmReader(
+                    raf = raf,
+                    cipher = cipher,
+                    payloadOffsets = offsets.toLongArray(),
+                    payloadLengths = lengths.toIntArray(),
+                    chunkStartSamples = starts.toLongArray(),
+                )
             // Valida a flag LAST e a sequência do último chunk: detecta truncamento em fronteira de chunk.
             reader.readChunk(reader.chunkCount - 1)
             return reader
@@ -299,4 +315,6 @@ class PcmReader private constructor(
 }
 
 /** Estrutura do arquivo de áudio inválida (truncado, reordenado ou sem chunk final). */
-class PrivateFileCorruptedException(message: String) : IllegalStateException(message)
+class PrivateFileCorruptedException(
+    message: String,
+) : IllegalStateException(message)

@@ -25,7 +25,6 @@ val Context.pausaPreferencesStore: DataStore<Preferences> by preferencesDataStor
 class DataStorePreferencesRepository(
     private val dataStore: DataStore<Preferences>,
 ) : PreferencesRepository {
-
     override fun observe(): Flow<UserPreferences> = dataStore.data.map { it.toUserPreferences() }
 
     override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
@@ -42,9 +41,10 @@ class DataStorePreferencesRepository(
             metronomeBpm = this[Keys.METRONOME_BPM] ?: defaults.metronomeBpm,
             metronomeEnabled = this[Keys.METRONOME_ENABLED] ?: defaults.metronomeEnabled,
             reduceMotion = this[Keys.REDUCE_MOTION] ?: defaults.reduceMotion,
-            retentionPolicy = this[Keys.RETENTION_POLICY]
-                ?.let { name -> RetentionPolicy.entries.firstOrNull { it.name == name } }
-                ?: defaults.retentionPolicy,
+            retentionPolicy =
+                this[Keys.RETENTION_POLICY]
+                    ?.let { name -> RetentionPolicy.entries.firstOrNull { it.name == name } }
+                    ?: defaults.retentionPolicy,
             saveTranscriptByDefault = this[Keys.SAVE_TRANSCRIPT_BY_DEFAULT] ?: defaults.saveTranscriptByDefault,
             activeModelId = this[Keys.ACTIVE_MODEL_ID],
             targetWpmMin = this[Keys.TARGET_WPM_MIN] ?: defaults.targetWpmMin,

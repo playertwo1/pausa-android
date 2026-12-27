@@ -52,14 +52,15 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = PausaSpacing.ScreenHorizontalPadding,
-                vertical = PausaSpacing.Lg,
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = PausaSpacing.ScreenHorizontalPadding,
+                    vertical = PausaSpacing.Lg,
+                ),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
@@ -231,11 +232,12 @@ private fun LastSessionCard(
                 )
             } else {
                 val stackMetricsVertically = LocalDensity.current.fontScale >= 1.5f
-                val metricColor = if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
-                    PausaColors.AmberWarning
-                } else {
-                    PausaColors.MintAccent
-                }
+                val metricColor =
+                    if (lastSession.isAcousticOnly || lastSession.wpmGlobal == null) {
+                        PausaColors.AmberWarning
+                    } else {
+                        PausaColors.MintAccent
+                    }
                 if (stackMetricsVertically) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

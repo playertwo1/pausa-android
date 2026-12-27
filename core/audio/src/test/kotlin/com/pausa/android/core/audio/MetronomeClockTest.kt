@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetronomeClockTest {
-
     @Test
     fun `intervalo nominal para 45 BPM e 1333_33 ms`() {
         val interval = MetronomeClock.nominalIntervalMs(45)

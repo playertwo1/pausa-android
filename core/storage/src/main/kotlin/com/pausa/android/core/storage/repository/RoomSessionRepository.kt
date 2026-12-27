@@ -56,24 +56,27 @@ class RoomSessionRepository(
     private val idFactory: () -> String = { UUID.randomUUID().toString() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SessionRepository {
-
     private val dao: PausaDao = database.dao()
     private val codec = SensitiveTextCodec(cipher)
 
     override fun observeAll(): Flow<List<Session>> =
-        dao.observeSessions()
+        dao
+            .observeSessions()
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(ioDispatcher)
 
     override fun observeSummaries(): Flow<List<SessionSummary>> =
-        dao.observeSessionSummaries()
+        dao
+            .observeSessionSummaries()
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(ioDispatcher)
 
     override fun observe(id: String): Flow<SessionDetail?> =
-        dao.observeSession(id).flatMapLatest { row ->
-            if (row == null || row.status == SessionStatus.PENDING_DELETE) flowOf(null) else observeDetail(row)
-        }.flowOn(ioDispatcher)
+        dao
+            .observeSession(id)
+            .flatMapLatest { row ->
+                if (row == null || row.status == SessionStatus.PENDING_DELETE) flowOf(null) else observeDetail(row)
+            }.flowOn(ioDispatcher)
 
     override suspend fun commit(
         session: Session,
@@ -194,12 +197,13 @@ class RoomSessionRepository(
 
     /** Remove apenas o áudio de uma sessão (revisão concluída ou "apagar agora"); o histórico permanece. */
     override suspend fun deleteAudio(sessionId: String) {
-        val audioId = database.withTransaction {
-            val session = dao.getSession(sessionId) ?: return@withTransaction null
-            val id = session.audioId ?: return@withTransaction null
-            dao.markAudioPendingDelete(id)
-            id
-        }
+        val audioId =
+            database.withTransaction {
+                val session = dao.getSession(sessionId) ?: return@withTransaction null
+                val id = session.audioId ?: return@withTransaction null
+                dao.markAudioPendingDelete(id)
+                id
+            }
         if (audioId != null) finalizeAudio(audioId)
     }
 
@@ -215,18 +219,20 @@ class RoomSessionRepository(
     private fun observeDetail(session: SessionEntity): Flow<SessionDetail> =
         dao.observeLatestTranscript(session.id).flatMapLatest { transcript ->
             val transcriptId = transcript?.id
-            val head = combine(
-                observeAudio(session.audioId),
-                dao.observeSegments(session.id),
-                observeWords(transcriptId),
-            ) { audio, segments, words -> Triple(audio, segments, words) }
+            val head =
+                combine(
+                    observeAudio(session.audioId),
+                    dao.observeSegments(session.id),
+                    observeWords(transcriptId),
+                ) { audio, segments, words -> Triple(audio, segments, words) }
 
-            val analysis = combine(
-                dao.observeSpeechIntervals(session.id),
-                dao.observeMetrics(session.id, session.revision),
-                observeFillers(transcriptId),
-                dao.observeLatestTip(session.id),
-            ) { intervals, metrics, fillers, tip -> Analysis(intervals, metrics, fillers, tip) }
+            val analysis =
+                combine(
+                    dao.observeSpeechIntervals(session.id),
+                    dao.observeMetrics(session.id, session.revision),
+                    observeFillers(transcriptId),
+                    dao.observeLatestTip(session.id),
+                ) { intervals, metrics, fillers, tip -> Analysis(intervals, metrics, fillers, tip) }
 
             combine(head, analysis) { (audio, segments, words), a ->
                 SessionDetail(
@@ -242,8 +248,7 @@ class RoomSessionRepository(
             }
         }
 
-    private fun observeAudio(audioId: String?): Flow<AudioAssetEntity?> =
-        if (audioId == null) flowOf(null) else dao.observeAudioAsset(audioId)
+    private fun observeAudio(audioId: String?): Flow<AudioAssetEntity?> = if (audioId == null) flowOf(null) else dao.observeAudioAsset(audioId)
 
     private fun observeWords(transcriptId: String?): Flow<List<Word>> =
         if (transcriptId == null) {
@@ -252,8 +257,7 @@ class RoomSessionRepository(
             dao.observeWords(transcriptId).map { rows -> rows.map { it.toDomain(codec) } }
         }
 
-    private fun observeFillers(transcriptId: String?): Flow<List<FillerEventEntity>> =
-        if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
+    private fun observeFillers(transcriptId: String?): Flow<List<FillerEventEntity>> = if (transcriptId == null) flowOf(emptyList()) else dao.observeFillers(transcriptId)
 
     private suspend fun insertTranscript(transcript: TranscriptRevision) {
         dao.insertTranscriptRevision(transcript.toRevisionEntity(codec))
@@ -261,7 +265,11 @@ class RoomSessionRepository(
         if (words.isNotEmpty()) dao.insertWords(words)
     }
 
-    private suspend fun insertAnalysis(sessionId: String, revision: Int, report: AnalysisReport) {
+    private suspend fun insertAnalysis(
+        sessionId: String,
+        revision: Int,
+        report: AnalysisReport,
+    ) {
         val intervals: List<SpeechIntervalEntity> =
             report.speechIntervals.map { it.toSpeechEntity(sessionId, report.metricsVersion) }
         if (intervals.isNotEmpty()) dao.insertSpeechIntervals(intervals)

@@ -10,7 +10,6 @@ import kotlin.math.roundToInt
  * de 5 taps para atenuação antialiasing antes da decimação (SPEC §4.1, ADR-003).
  */
 class PcmResampler {
-
     /**
      * Reamostra [samples] de [inputRate] Hz para [outputRate] Hz.
      * Quando [inputRate] == [outputRate], retorna o próprio array (ou uma cópia se [copyIfUnchanged]).
@@ -66,7 +65,10 @@ class PcmResampler {
     /**
      * Decimação genérica por fator inteiro com média móvel simples (filtro box antialias).
      */
-    private fun downsampleIntegerFactor(samples: ShortArray, factor: Int): ShortArray {
+    private fun downsampleIntegerFactor(
+        samples: ShortArray,
+        factor: Int,
+    ): ShortArray {
         val outputLength = samples.size / factor
         if (outputLength == 0) return ShortArray(0)
 
@@ -86,11 +88,16 @@ class PcmResampler {
     /**
      * Reamostragem genérica por interpolação linear (upsampling ou razões não inteiras).
      */
-    private fun resampleLinear(samples: ShortArray, inputRate: Int, outputRate: Int): ShortArray {
+    private fun resampleLinear(
+        samples: ShortArray,
+        inputRate: Int,
+        outputRate: Int,
+    ): ShortArray {
         val ratio = inputRate.toDouble() / outputRate.toDouble()
-        val outputLength = ((samples.size.toDouble() * outputRate.toDouble()) / inputRate.toDouble())
-            .toInt()
-            .coerceAtLeast(1)
+        val outputLength =
+            ((samples.size.toDouble() * outputRate.toDouble()) / inputRate.toDouble())
+                .toInt()
+                .coerceAtLeast(1)
 
         val output = ShortArray(outputLength)
         val lastIndex = samples.lastIndex
@@ -101,9 +108,11 @@ class PcmResampler {
             val i1 = (i0 + 1).coerceIn(0, lastIndex)
             val frac = srcPos - i0
             val interpolated = samples[i0] + (samples[i1] - samples[i0]) * frac
-            output[outIndex] = interpolated.roundToInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                .toShort()
+            output[outIndex] =
+                interpolated
+                    .roundToInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
         }
         return output
     }
@@ -114,12 +123,13 @@ class PcmResampler {
         /**
          * Filtro passa-baixas FIR simétrico de 5 taps (janela binomial, soma = 1.0).
          */
-        private val FIR_5_TAPS_48K_TO_16K = doubleArrayOf(
-            0.06136,
-            0.24477,
-            0.38774,
-            0.24477,
-            0.06136,
-        )
+        private val FIR_5_TAPS_48K_TO_16K =
+            doubleArrayOf(
+                0.06136,
+                0.24477,
+                0.38774,
+                0.24477,
+                0.06136,
+            )
     }
 }

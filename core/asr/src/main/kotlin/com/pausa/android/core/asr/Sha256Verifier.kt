@@ -27,13 +27,15 @@ object Sha256Verifier {
         return toLowerHex(digest.digest())
     }
 
-    fun isValidSha256Format(hex: String): Boolean =
-        HEX_REGEX.matches(hex.trim().lowercase(Locale.ROOT))
+    fun isValidSha256Format(hex: String): Boolean = HEX_REGEX.matches(hex.trim().lowercase(Locale.ROOT))
 
     /**
      * Compara duas strings hexadecimais em tempo constante após normalização para lowercase.
      */
-    fun constantTimeEquals(expectedHex: String, actualHex: String): Boolean {
+    fun constantTimeEquals(
+        expectedHex: String,
+        actualHex: String,
+    ): Boolean {
         val normalizedExpected = expectedHex.trim().lowercase(Locale.ROOT)
         val normalizedActual = actualHex.trim().lowercase(Locale.ROOT)
         if (normalizedExpected.length != SHA256_HEX_LENGTH || normalizedActual.length != SHA256_HEX_LENGTH) {
@@ -45,7 +47,10 @@ object Sha256Verifier {
         )
     }
 
-    fun matches(file: File, expectedSha256: String): Boolean {
+    fun matches(
+        file: File,
+        expectedSha256: String,
+    ): Boolean {
         if (!isValidSha256Format(expectedSha256)) return false
         val actual = computeSha256(file)
         return constantTimeEquals(expectedSha256, actual)

@@ -26,105 +26,112 @@ import com.pausa.android.core.storage.db.WordTokenEntity
 import java.util.Base64
 
 /** Criptografa e descriptografa campos de texto sensível como Base64 do payload AES-GCM. */
-internal class SensitiveTextCodec(private val cipher: PayloadCipher) {
-    fun seal(text: String): String =
-        Base64.getEncoder().encodeToString(cipher.encrypt(text.toByteArray(Charsets.UTF_8)))
+internal class SensitiveTextCodec(
+    private val cipher: PayloadCipher,
+) {
+    fun seal(text: String): String = Base64.getEncoder().encodeToString(cipher.encrypt(text.toByteArray(Charsets.UTF_8)))
 
-    fun open(sealed: String): String =
-        String(cipher.decrypt(Base64.getDecoder().decode(sealed)), Charsets.UTF_8)
+    fun open(sealed: String): String = String(cipher.decrypt(Base64.getDecoder().decode(sealed)), Charsets.UTF_8)
 }
 
-internal fun SessionSummaryRow.toDomain(): SessionSummary = SessionSummary(
-    session = session.toDomain(),
-    wpmGlobal = wpmGlobal,
-    pauseMedianMs = pauseMedianMs,
-)
+internal fun SessionSummaryRow.toDomain(): SessionSummary =
+    SessionSummary(
+        session = session.toDomain(),
+        wpmGlobal = wpmGlobal,
+        pauseMedianMs = pauseMedianMs,
+    )
 
-internal fun SessionEntity.toDomain(): Session = Session(
-    id = id,
-    createdAtUtcMs = createdAtUtcMs,
-    mode = mode,
-    topic = topic,
-    goalId = goalId,
-    durationActiveMs = durationActiveMs,
-    speechMs = speechMs,
-    status = status,
-    inputType = inputType,
-    language = language,
-    modelId = modelId,
-    metricsVersion = metricsVersion,
-    qualityState = qualityState,
-    audioId = audioId,
-    revision = revision,
-    retentionUntilUtcMs = retentionUntilUtcMs,
-    isAcousticOnly = isAcousticOnly,
-)
+internal fun SessionEntity.toDomain(): Session =
+    Session(
+        id = id,
+        createdAtUtcMs = createdAtUtcMs,
+        mode = mode,
+        topic = topic,
+        goalId = goalId,
+        durationActiveMs = durationActiveMs,
+        speechMs = speechMs,
+        status = status,
+        inputType = inputType,
+        language = language,
+        modelId = modelId,
+        metricsVersion = metricsVersion,
+        qualityState = qualityState,
+        audioId = audioId,
+        revision = revision,
+        retentionUntilUtcMs = retentionUntilUtcMs,
+        isAcousticOnly = isAcousticOnly,
+    )
 
-internal fun Session.toEntity(): SessionEntity = SessionEntity(
-    id = id,
-    createdAtUtcMs = createdAtUtcMs,
-    mode = mode,
-    topic = topic,
-    goalId = goalId,
-    durationActiveMs = durationActiveMs,
-    speechMs = speechMs,
-    status = status,
-    inputType = inputType,
-    language = language,
-    modelId = modelId,
-    metricsVersion = metricsVersion,
-    qualityState = qualityState,
-    audioId = audioId,
-    revision = revision,
-    retentionUntilUtcMs = retentionUntilUtcMs,
-    isAcousticOnly = isAcousticOnly,
-)
+internal fun Session.toEntity(): SessionEntity =
+    SessionEntity(
+        id = id,
+        createdAtUtcMs = createdAtUtcMs,
+        mode = mode,
+        topic = topic,
+        goalId = goalId,
+        durationActiveMs = durationActiveMs,
+        speechMs = speechMs,
+        status = status,
+        inputType = inputType,
+        language = language,
+        modelId = modelId,
+        metricsVersion = metricsVersion,
+        qualityState = qualityState,
+        audioId = audioId,
+        revision = revision,
+        retentionUntilUtcMs = retentionUntilUtcMs,
+        isAcousticOnly = isAcousticOnly,
+    )
 
-internal fun AudioAssetEntity.toDomain(): AudioAsset = AudioAsset(
-    id = id,
-    privateRelativePath = privateRelativePath,
-    codec = codec,
-    sampleRate = sampleRate,
-    channels = channels,
-    numSamples = numSamples,
-    encrypted = encrypted,
-    sizeBytes = sizeBytes,
-    sha256 = sha256,
-    status = status,
-)
+internal fun AudioAssetEntity.toDomain(): AudioAsset =
+    AudioAsset(
+        id = id,
+        privateRelativePath = privateRelativePath,
+        codec = codec,
+        sampleRate = sampleRate,
+        channels = channels,
+        numSamples = numSamples,
+        encrypted = encrypted,
+        sizeBytes = sizeBytes,
+        sha256 = sha256,
+        status = status,
+    )
 
-internal fun AudioAsset.toEntity(): AudioAssetEntity = AudioAssetEntity(
-    id = id,
-    privateRelativePath = privateRelativePath,
-    codec = codec,
-    sampleRate = sampleRate,
-    channels = channels,
-    numSamples = numSamples,
-    encrypted = encrypted,
-    sizeBytes = sizeBytes,
-    sha256 = sha256,
-    status = status,
-)
+internal fun AudioAsset.toEntity(): AudioAssetEntity =
+    AudioAssetEntity(
+        id = id,
+        privateRelativePath = privateRelativePath,
+        codec = codec,
+        sampleRate = sampleRate,
+        channels = channels,
+        numSamples = numSamples,
+        encrypted = encrypted,
+        sizeBytes = sizeBytes,
+        sha256 = sha256,
+        status = status,
+    )
 
-internal fun CaptureSegment.toEntity(): CaptureSegmentEntity = CaptureSegmentEntity(
-    id = id,
-    sessionId = sessionId,
-    mediaStartMs = mediaStartMs,
-    mediaEndMs = mediaEndMs,
-    elapsedStartMs = elapsedStartMs,
-    route = route,
-    interruptionReason = interruptionReason,
-)
+internal fun CaptureSegment.toEntity(): CaptureSegmentEntity =
+    CaptureSegmentEntity(
+        id = id,
+        sessionId = sessionId,
+        mediaStartMs = mediaStartMs,
+        mediaEndMs = mediaEndMs,
+        elapsedStartMs = elapsedStartMs,
+        route = route,
+        interruptionReason = interruptionReason,
+    )
 
-internal fun CaptureSegmentEntity.toDomain(): CaptureSegment = CaptureSegment(
-    id = id,
-    sessionId = sessionId,
-    mediaStartMs = mediaStartMs,
-    mediaEndMs = mediaEndMs,
-    elapsedStartMs = elapsedStartMs,
-    route = route,
-    interruptionReason = interruptionReason,
-)
+internal fun CaptureSegmentEntity.toDomain(): CaptureSegment =
+    CaptureSegment(
+        id = id,
+        sessionId = sessionId,
+        mediaStartMs = mediaStartMs,
+        mediaEndMs = mediaEndMs,
+        elapsedStartMs = elapsedStartMs,
+        route = route,
+        interruptionReason = interruptionReason,
+    )
 
 internal fun TranscriptRevision.toRevisionEntity(codec: SensitiveTextCodec): TranscriptRevisionEntity =
     TranscriptRevisionEntity(
@@ -150,7 +157,10 @@ internal fun TranscriptRevision.toWordEntities(codec: SensitiveTextCodec): List<
         )
     }
 
-internal fun TranscriptRevisionEntity.toDomain(codec: SensitiveTextCodec, words: List<Word>): TranscriptRevision =
+internal fun TranscriptRevisionEntity.toDomain(
+    codec: SensitiveTextCodec,
+    words: List<Word>,
+): TranscriptRevision =
     TranscriptRevision(
         id = id,
         sessionId = sessionId,
@@ -162,17 +172,21 @@ internal fun TranscriptRevisionEntity.toDomain(codec: SensitiveTextCodec, words:
         words = words,
     )
 
-internal fun WordTokenEntity.toDomain(codec: SensitiveTextCodec): Word = Word(
-    text = codec.open(textEncrypted),
-    startMs = startMs,
-    endMs = endMs,
-    confidence = confidence,
-    timestampQuality = timestampQuality,
-)
+internal fun WordTokenEntity.toDomain(codec: SensitiveTextCodec): Word =
+    Word(
+        text = codec.open(textEncrypted),
+        startMs = startMs,
+        endMs = endMs,
+        confidence = confidence,
+        timestampQuality = timestampQuality,
+    )
 
 internal fun SpeechIntervalEntity.toDomain(): Interval = Interval(startMs = startMs, endMs = endMs)
 
-internal fun Interval.toSpeechEntity(sessionId: String, detectorVersion: String): SpeechIntervalEntity =
+internal fun Interval.toSpeechEntity(
+    sessionId: String,
+    detectorVersion: String,
+): SpeechIntervalEntity =
     SpeechIntervalEntity(
         sessionId = sessionId,
         startMs = startMs,
@@ -180,94 +194,105 @@ internal fun Interval.toSpeechEntity(sessionId: String, detectorVersion: String)
         detectorVersion = detectorVersion,
     )
 
-internal fun MetricResult.toEntity(sessionId: String, revision: Int): MetricEntity = MetricEntity(
-    sessionId = sessionId,
-    revision = revision,
-    key = key,
-    value = value,
-    unit = unit,
-    coverage = coverage,
-    state = state,
-    reason = reason,
-    algorithmVersion = algorithmVersion,
-    paramsJson = paramsJson,
-)
+internal fun MetricResult.toEntity(
+    sessionId: String,
+    revision: Int,
+): MetricEntity =
+    MetricEntity(
+        sessionId = sessionId,
+        revision = revision,
+        key = key,
+        value = value,
+        unit = unit,
+        coverage = coverage,
+        state = state,
+        reason = reason,
+        algorithmVersion = algorithmVersion,
+        paramsJson = paramsJson,
+    )
 
-internal fun MetricEntity.toDomain(): MetricResult = MetricResult(
-    key = key,
-    value = value,
-    unit = unit,
-    coverage = coverage,
-    state = state,
-    reason = reason,
-    algorithmVersion = algorithmVersion,
-    paramsJson = paramsJson,
-)
+internal fun MetricEntity.toDomain(): MetricResult =
+    MetricResult(
+        key = key,
+        value = value,
+        unit = unit,
+        coverage = coverage,
+        state = state,
+        reason = reason,
+        algorithmVersion = algorithmVersion,
+        paramsJson = paramsJson,
+    )
 
-internal fun FillerEvent.toEntity(): FillerEventEntity = FillerEventEntity(
-    id = id,
-    sessionId = sessionId,
-    transcriptId = transcriptId,
-    tokenStart = tokenStart,
-    tokenEnd = tokenEnd,
-    startMs = startMs,
-    endMs = endMs,
-    label = label,
-    state = state,
-    source = source,
-)
+internal fun FillerEvent.toEntity(): FillerEventEntity =
+    FillerEventEntity(
+        id = id,
+        sessionId = sessionId,
+        transcriptId = transcriptId,
+        tokenStart = tokenStart,
+        tokenEnd = tokenEnd,
+        startMs = startMs,
+        endMs = endMs,
+        label = label,
+        state = state,
+        source = source,
+    )
 
-internal fun FillerEventEntity.toDomain(): FillerEvent = FillerEvent(
-    id = id,
-    sessionId = sessionId,
-    transcriptId = transcriptId,
-    tokenStart = tokenStart,
-    tokenEnd = tokenEnd,
-    startMs = startMs,
-    endMs = endMs,
-    label = label,
-    state = state,
-    source = source,
-)
+internal fun FillerEventEntity.toDomain(): FillerEvent =
+    FillerEvent(
+        id = id,
+        sessionId = sessionId,
+        transcriptId = transcriptId,
+        tokenStart = tokenStart,
+        tokenEnd = tokenEnd,
+        startMs = startMs,
+        endMs = endMs,
+        label = label,
+        state = state,
+        source = source,
+    )
 
-internal fun CoachTip.toEntity(): CoachTipEntity = CoachTipEntity(
-    id = id,
-    sessionId = sessionId,
-    ruleVersion = ruleVersion,
-    text = text,
-    exercise = exercise,
-    evidenceRefsJson = evidenceRefsJson,
-    createdAtUtcMs = createdAtUtcMs,
-)
+internal fun CoachTip.toEntity(): CoachTipEntity =
+    CoachTipEntity(
+        id = id,
+        sessionId = sessionId,
+        ruleVersion = ruleVersion,
+        text = text,
+        exercise = exercise,
+        evidenceRefsJson = evidenceRefsJson,
+        createdAtUtcMs = createdAtUtcMs,
+    )
 
-internal fun CoachTipEntity.toDomain(): CoachTip = CoachTip(
-    id = id,
-    sessionId = sessionId,
-    ruleVersion = ruleVersion,
-    text = text,
-    exercise = exercise,
-    evidenceRefsJson = evidenceRefsJson,
-    createdAtUtcMs = createdAtUtcMs,
-)
+internal fun CoachTipEntity.toDomain(): CoachTip =
+    CoachTip(
+        id = id,
+        sessionId = sessionId,
+        ruleVersion = ruleVersion,
+        text = text,
+        exercise = exercise,
+        evidenceRefsJson = evidenceRefsJson,
+        createdAtUtcMs = createdAtUtcMs,
+    )
 
-internal fun TrainingGoal.toEntity(): TrainingGoalEntity = TrainingGoalEntity(
-    id = id,
-    mode = mode,
-    metricKey = metricKey,
-    targetMin = targetMin,
-    targetMax = targetMax,
-    label = label,
-    createdAtUtcMs = createdAtUtcMs,
-    active = active,
-)
+internal fun TrainingGoal.toEntity(): TrainingGoalEntity =
+    TrainingGoalEntity(
+        id = id,
+        mode = mode,
+        metricKey = metricKey,
+        targetMin = targetMin,
+        targetMax = targetMax,
+        label = label,
+        createdAtUtcMs = createdAtUtcMs,
+        active = active,
+    )
 
-internal fun TrainingGoalEntity.toDomain(): TrainingGoal = TrainingGoal(
-    id = id,
-    mode = mode,
-    metricKey = metricKey,
-    targetMin = targetMin,
-    targetMax = targetMax,
-    label = label,
-    createdAtUtcMs = createdAtUtcMs,
-    active = active,
-)
+internal fun TrainingGoalEntity.toDomain(): TrainingGoal =
+    TrainingGoal(
+        id = id,
+        mode = mode,
+        metricKey = metricKey,
+        targetMin = targetMin,
+        targetMax = targetMax,
+        label = label,
+        createdAtUtcMs = createdAtUtcMs,
+        active = active,
+    )

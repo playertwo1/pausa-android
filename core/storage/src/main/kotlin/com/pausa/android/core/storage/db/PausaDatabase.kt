@@ -32,14 +32,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     exportSchema = true,
 )
 abstract class PausaDatabase : RoomDatabase() {
-
     abstract fun dao(): PausaDao
 
     companion object {
         const val FILE_NAME = "pausa.db"
 
         fun create(context: Context): PausaDatabase =
-            Room.databaseBuilder(context.applicationContext, PausaDatabase::class.java, FILE_NAME)
+            Room
+                .databaseBuilder(context.applicationContext, PausaDatabase::class.java, FILE_NAME)
                 .addCallback(EnableForeignKeys)
                 .build()
     }

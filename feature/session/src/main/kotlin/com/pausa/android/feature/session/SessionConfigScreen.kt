@@ -75,16 +75,18 @@ fun SessionConfigScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .imePadding(),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .imePadding(),
     ) {
         // Cabeçalho com botão voltar acessível (>= 48dp)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -108,10 +110,11 @@ fun SessionConfigScreen(
         }
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PausaSpacing.ScreenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Lg),
         ) {
             // Duração da sessão
@@ -159,13 +162,14 @@ fun SessionConfigScreen(
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = PausaColors.TextPrimary),
                     singleLine = true,
                     shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PausaColors.MintAccent,
-                        unfocusedBorderColor = PausaColors.BorderSubtle,
-                        focusedContainerColor = PausaColors.Surface,
-                        unfocusedContainerColor = PausaColors.Surface,
-                        cursorColor = PausaColors.MintAccent,
-                    ),
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PausaColors.MintAccent,
+                            unfocusedBorderColor = PausaColors.BorderSubtle,
+                            focusedContainerColor = PausaColors.Surface,
+                            unfocusedContainerColor = PausaColors.Surface,
+                            cursorColor = PausaColors.MintAccent,
+                        ),
                 )
             }
 
@@ -216,33 +220,36 @@ fun SessionConfigScreen(
             }
 
             // Card de Pulso visual que abre S06
-            val pulseStatusText = if (config.metronomeEnabled) {
-                "Ligado · ${config.sanitizedBpm} BPM"
-            } else {
-                "Desligado · ${config.sanitizedBpm} BPM"
-            }
-            val pulseIcon = if (config.metronomeEnabled) {
-                Icons.Outlined.RadioButtonChecked
-            } else {
-                Icons.Outlined.RadioButtonUnchecked
-            }
+            val pulseStatusText =
+                if (config.metronomeEnabled) {
+                    "Ligado · ${config.sanitizedBpm} BPM"
+                } else {
+                    "Desligado · ${config.sanitizedBpm} BPM"
+                }
+            val pulseIcon =
+                if (config.metronomeEnabled) {
+                    Icons.Outlined.RadioButtonChecked
+                } else {
+                    Icons.Outlined.RadioButtonUnchecked
+                }
 
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PausaSpacing.MinTouchTarget)
-                    .semantics {
-                        contentDescription = "Pulso visual. $pulseStatusText. Toque para configurar o metrônomo silencioso."
-                    }
-                    .clickable(role = Role.Button, onClick = onOpenMetronome),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PausaSpacing.MinTouchTarget)
+                        .semantics {
+                            contentDescription = "Pulso visual. $pulseStatusText. Toque para configurar o metrônomo silencioso."
+                        }.clickable(role = Role.Button, onClick = onOpenMetronome),
                 shape = RoundedCornerShape(PausaSpacing.CardRadius),
                 color = PausaColors.Surface,
                 border = BorderStroke(PausaSpacing.BorderWidth, PausaColors.BorderSubtle),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(PausaSpacing.Md),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(PausaSpacing.Md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -262,11 +269,12 @@ fun SessionConfigScreen(
                             color = PausaColors.TextPrimary,
                         )
                         Text(
-                            text = if (config.reduceMotion && config.metronomeEnabled) {
-                                "$pulseStatusText · movimento reduzido"
-                            } else {
-                                pulseStatusText
-                            },
+                            text =
+                                if (config.reduceMotion && config.metronomeEnabled) {
+                                    "$pulseStatusText · movimento reduzido"
+                                } else {
+                                    pulseStatusText
+                                },
                             style = MaterialTheme.typography.bodyMedium,
                             color = PausaColors.TextSecondary,
                         )
@@ -293,12 +301,13 @@ fun SessionConfigScreen(
 
         // Botão primário sempre alcançável na base
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = PausaSpacing.ScreenHorizontalPadding,
-                    vertical = PausaSpacing.Md,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = PausaSpacing.ScreenHorizontalPadding,
+                        vertical = PausaSpacing.Md,
+                    ),
         ) {
             PausaPrimaryButton(
                 text = "Iniciar sessão",
@@ -322,30 +331,33 @@ private fun DurationOptionButton(
     val textColor = if (isSelected) PausaColors.MintAccent else PausaColors.TextPrimary
 
     Surface(
-        modifier = modifier
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .semantics {
-                selected = isSelected
-            }
-            .clickable(role = Role.RadioButton, onClick = onClick),
+        modifier =
+            modifier
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .semantics {
+                    selected = isSelected
+                }.clickable(role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
         color = containerColor,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else PausaSpacing.BorderWidth,
-            color = borderColor,
-        ),
+        border =
+            BorderStroke(
+                width = if (isSelected) 1.5.dp else PausaSpacing.BorderWidth,
+                color = borderColor,
+            ),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
             color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Clip,
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
         )
     }
 }

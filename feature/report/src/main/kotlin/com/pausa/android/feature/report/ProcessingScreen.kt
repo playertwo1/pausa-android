@@ -66,11 +66,12 @@ fun ProcessingScreen(
     val clampedProgress = progress?.coerceIn(0f, 1f)
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Lg),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
@@ -92,20 +93,22 @@ fun ProcessingScreen(
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = PausaSpacing.Md),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = PausaSpacing.Md),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
             ) {
                 if (clampedProgress != null) {
                     CircularProgressIndicator(
                         progress = { clampedProgress },
-                        modifier = Modifier
-                            .size(96.dp)
-                            .semantics {
-                                contentDescription = "Progresso da análise: ${(clampedProgress * 100).roundToInt()} por cento"
-                            },
+                        modifier =
+                            Modifier
+                                .size(96.dp)
+                                .semantics {
+                                    contentDescription = "Progresso da análise: ${(clampedProgress * 100).roundToInt()} por cento"
+                                },
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                         strokeWidth = 6.dp,
@@ -118,20 +121,22 @@ fun ProcessingScreen(
                     )
                     LinearProgressIndicator(
                         progress = { clampedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                         strokeCap = StrokeCap.Round,
                     )
                 } else {
                     CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .semantics {
-                                contentDescription = "Analisando áudio localmente, progresso indeterminado"
-                            },
+                        modifier =
+                            Modifier
+                                .size(96.dp)
+                                .semantics {
+                                    contentDescription = "Analisando áudio localmente, progresso indeterminado"
+                                },
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                         strokeWidth = 6.dp,
@@ -254,21 +259,24 @@ private fun StageRow(
     isDone: Boolean,
     isCurrent: Boolean,
 ) {
-    val icon = when {
-        isDone -> Icons.Outlined.CheckCircle
-        isCurrent -> Icons.Outlined.Sync
-        else -> Icons.Outlined.RadioButtonUnchecked
-    }
-    val tint = when {
-        isDone -> PausaColors.MintAccent
-        isCurrent -> PausaColors.TextPrimary
-        else -> PausaColors.TextSecondary
-    }
-    val stateText = when {
-        isDone -> "Concluída"
-        isCurrent -> "Em andamento"
-        else -> "Aguardando"
-    }
+    val icon =
+        when {
+            isDone -> Icons.Outlined.CheckCircle
+            isCurrent -> Icons.Outlined.Sync
+            else -> Icons.Outlined.RadioButtonUnchecked
+        }
+    val tint =
+        when {
+            isDone -> PausaColors.MintAccent
+            isCurrent -> PausaColors.TextPrimary
+            else -> PausaColors.TextSecondary
+        }
+    val stateText =
+        when {
+            isDone -> "Concluída"
+            isCurrent -> "Em andamento"
+            else -> "Aguardando"
+        }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -284,9 +292,10 @@ private fun StageRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                ),
+                style =
+                    MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
                 color = tint,
             )
             Text(

@@ -77,7 +77,10 @@ class FillerDetector(
         return events
     }
 
-    private fun matchMultiword(tokens: List<Token>, startIndex: Int): List<String>? {
+    private fun matchMultiword(
+        tokens: List<Token>,
+        startIndex: Int,
+    ): List<String>? {
         for (phrase in sortedMultiword) {
             if (startIndex + phrase.size > tokens.size) continue
             var matches = true
@@ -92,7 +95,11 @@ class FillerDetector(
         return null
     }
 
-    private fun isSemanticUse(tokens: List<Token>, index: Int, word: String): Boolean {
+    private fun isSemanticUse(
+        tokens: List<Token>,
+        index: Int,
+        word: String,
+    ): Boolean {
         val next = tokens.getOrNull(index + 1)?.normalized ?: return false
         return when (word) {
             "tipo" -> next == "de"
@@ -105,30 +112,33 @@ class FillerDetector(
     companion object {
         const val FILLER_LIST_VERSION = "1.0.0"
 
-        val DEFAULT_MULTIWORD_FILLERS: List<List<String>> = listOf(
-            listOf("é", "que"),
-            listOf("assim", "ó"),
-        )
+        val DEFAULT_MULTIWORD_FILLERS: List<List<String>> =
+            listOf(
+                listOf("é", "que"),
+                listOf("assim", "ó"),
+            )
 
-        val DEFAULT_SINGLE_WORD_FILLERS: Set<String> = setOf(
-            "né",
-            "tipo",
-            "então",
-            "assim",
-            "é",
-            "ah",
-            "hum",
-            "ã",
-            "sabe",
-            "tá",
-        )
+        val DEFAULT_SINGLE_WORD_FILLERS: Set<String> =
+            setOf(
+                "né",
+                "tipo",
+                "então",
+                "assim",
+                "é",
+                "ah",
+                "hum",
+                "ã",
+                "sabe",
+                "tá",
+            )
 
-        private val E_SEMANTIC_FOLLOWERS: Set<String> = setOf(
-            "importante",
-            "necessário",
-            "possível",
-            "um",
-            "uma",
-        )
+        private val E_SEMANTIC_FOLLOWERS: Set<String> =
+            setOf(
+                "importante",
+                "necessário",
+                "possível",
+                "um",
+                "uma",
+            )
     }
 }

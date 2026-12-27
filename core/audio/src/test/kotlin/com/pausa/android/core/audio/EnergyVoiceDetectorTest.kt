@@ -9,7 +9,6 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 class EnergyVoiceDetectorTest {
-
     private val sampleRate = 16_000
     private val frameSamples = 320 // 20 ms
 
@@ -21,9 +20,10 @@ class EnergyVoiceDetectorTest {
         // 8 frames * 320 = 2560 amostras = 5 janelas exatas de 512 amostras
         var startSample = 0L
         repeat(8) {
-            emitted += aggregator.push(
-                PcmFrame(startSample = startSample, samples = ShortArray(frameSamples), rate = sampleRate),
-            )
+            emitted +=
+                aggregator.push(
+                    PcmFrame(startSample = startSample, samples = ShortArray(frameSamples), rate = sampleRate),
+                )
             startSample += frameSamples
         }
 
@@ -118,10 +118,11 @@ class EnergyVoiceDetectorTest {
         val numFrames = (durationMs / 20L).toInt()
         var cursor = startSample
         repeat(numFrames) {
-            val samples = ShortArray(frameSamples) { i ->
-                val sampleIdx = cursor + i
-                (amplitude * sin(2.0 * PI * 440.0 * sampleIdx / sampleRate)).toInt().toShort()
-            }
+            val samples =
+                ShortArray(frameSamples) { i ->
+                    val sampleIdx = cursor + i
+                    (amplitude * sin(2.0 * PI * 440.0 * sampleIdx / sampleRate)).toInt().toShort()
+                }
             emitted += detector.accept(PcmFrame(cursor, samples, sampleRate))
             cursor += frameSamples
         }

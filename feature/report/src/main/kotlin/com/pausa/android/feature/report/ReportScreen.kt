@@ -88,9 +88,10 @@ fun ReportScreen(
     goal: TrainingGoal? = null,
 ) {
     val metricsByKey = remember(detail.metrics) { detail.metrics.associateBy { it.key } }
-    val acousticOnly = remember(detail.session, detail.metrics) {
-        isAcousticOnlyReport(detail.session, detail.metrics)
-    }
+    val acousticOnly =
+        remember(detail.session, detail.metrics) {
+            isAcousticOnlyReport(detail.session, detail.metrics)
+        }
 
     val wpmGlobal = metricsByKey[MetricKey.WPM_GLOBAL]
     val wpmSpoken = metricsByKey[MetricKey.WPM_SPOKEN]
@@ -103,52 +104,59 @@ fun ReportScreen(
     val fillerPerMin = metricsByKey[MetricKey.FILLER_PER_MIN]
     val fillerPer100 = metricsByKey[MetricKey.FILLER_PER_100_WORDS]
 
-    val goalResult = remember(goal, detail.session, detail.metrics) {
-        goal?.let {
-            SessionGoalResult(it, it.evaluate(detail.session.qualityState, detail.session.speechMs, detail.metrics))
+    val goalResult =
+        remember(goal, detail.session, detail.metrics) {
+            goal?.let {
+                SessionGoalResult(it, it.evaluate(detail.session.qualityState, detail.session.speechMs, detail.metrics))
+            }
         }
-    }
 
-    val wpmDisplay = resolveMetricDisplay(
-        metric = wpmGlobal,
-        acousticOnly = acousticOnly,
-        formatter = { wpmText(it, goalResult) },
-        unit = "palavras/min",
-        defaultUnavailableReason = "Transcrição local indisponível nesta sessão.",
-    )
-    val speechDisplay = resolveSpeechTimeDisplay(
-        speechMs = detail.session.speechMs,
-        speechRatioMetric = speechRatio,
-    )
-    val pauseMedianDisplay = resolveMetricDisplay(
-        metric = pauseMedian,
-        acousticOnly = false,
-        formatter = { pauseMedianText(it, goalResult) },
-        unit = null,
-        defaultUnavailableReason = "Nenhuma pausa interna elegível detectada.",
-    )
-    val fillerDisplay = resolveMetricDisplay(
-        metric = fillerCount,
-        acousticOnly = acousticOnly,
-        formatter = { it.roundToInt().toString() },
-        unit = "candidatos",
-        defaultUnavailableReason = "Transcrição local indisponível nesta sessão.",
-    )
+    val wpmDisplay =
+        resolveMetricDisplay(
+            metric = wpmGlobal,
+            acousticOnly = acousticOnly,
+            formatter = { wpmText(it, goalResult) },
+            unit = "palavras/min",
+            defaultUnavailableReason = "Transcrição local indisponível nesta sessão.",
+        )
+    val speechDisplay =
+        resolveSpeechTimeDisplay(
+            speechMs = detail.session.speechMs,
+            speechRatioMetric = speechRatio,
+        )
+    val pauseMedianDisplay =
+        resolveMetricDisplay(
+            metric = pauseMedian,
+            acousticOnly = false,
+            formatter = { pauseMedianText(it, goalResult) },
+            unit = null,
+            defaultUnavailableReason = "Nenhuma pausa interna elegível detectada.",
+        )
+    val fillerDisplay =
+        resolveMetricDisplay(
+            metric = fillerCount,
+            acousticOnly = acousticOnly,
+            formatter = { it.roundToInt().toString() },
+            unit = "candidatos",
+            defaultUnavailableReason = "Transcrição local indisponível nesta sessão.",
+        )
 
     val qualityBadge = detail.session.qualityState.toBadgeUi()
-    val hasUnvalidatedVadEstimate = remember(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount) {
-        listOf(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount).any {
-            it?.state == MetricState.ESTIMATED && it.reason == "VAD_NOT_VALIDATED"
+    val hasUnvalidatedVadEstimate =
+        remember(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount) {
+            listOf(speechRatio, pauseMedian, pauseMean, pauseP90, pauseCount).any {
+                it?.state == MetricState.ESTIMATED && it.reason == "VAD_NOT_VALIDATED"
+            }
         }
-    }
     var activeMetricInfo by remember { mutableStateOf<MetricInfoDetail?>(null) }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PausaColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PausaSpacing.ScreenHorizontalPadding, vertical = PausaSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
     ) {
         // Cabeçalho
@@ -170,11 +178,12 @@ fun ReportScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 color = PausaColors.TextPrimary,
             )
-            val subtitlePrefix = if (acousticOnly) {
-                "Análise acústica"
-            } else {
-                formatModeLabel(detail.session.mode)
-            }
+            val subtitlePrefix =
+                if (acousticOnly) {
+                    "Análise acústica"
+                } else {
+                    formatModeLabel(detail.session.mode)
+                }
             Text(
                 text = "$subtitlePrefix · ${formatDurationPtBr(detail.session.durationActiveMs)}",
                 style = MaterialTheme.typography.bodyLarge,
@@ -187,11 +196,12 @@ fun ReportScreen(
         // Banner acústico / sem transcrição (AC01/AC06/AC12)
         if (acousticOnly) {
             val speechUnavailable = speechRatio?.state == MetricState.UNAVAILABLE
-            val acousticMessage = if (speechUnavailable) {
-                "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. A detecção de fala e pausas também ficou indisponível devido à qualidade do áudio."
-            } else {
-                "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. Tempo de fala e pausas foram estimados localmente."
-            }
+            val acousticMessage =
+                if (speechUnavailable) {
+                    "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. A detecção de fala e pausas também ficou indisponível devido à qualidade do áudio."
+                } else {
+                    "As métricas textuais (WPM e candidatos a muletas) ficam indisponíveis nesta sessão, não zero. Tempo de fala e pausas foram estimados localmente."
+                }
             PausaStatusBanner(
                 title = "Sem transcrição — análise acústica",
                 message = acousticMessage,
@@ -244,14 +254,15 @@ fun ReportScreen(
             unit = pauseMedianDisplay.unit,
             unavailableReason = pauseMedianDisplay.unavailableReason,
             onClickInfo = {
-                activeMetricInfo = buildPauseInfoDetail(
-                    detail = detail,
-                    pauseMedian = pauseMedian,
-                    pauseMean = pauseMean,
-                    pauseP90 = pauseP90,
-                    pauseCount = pauseCount,
-                    goalResult = goalResult,
-                )
+                activeMetricInfo =
+                    buildPauseInfoDetail(
+                        detail = detail,
+                        pauseMedian = pauseMedian,
+                        pauseMean = pauseMean,
+                        pauseP90 = pauseP90,
+                        pauseCount = pauseCount,
+                        goalResult = goalResult,
+                    )
             },
         )
 
@@ -262,13 +273,14 @@ fun ReportScreen(
                 unit = fillerDisplay.unit,
                 unavailableReason = fillerDisplay.unavailableReason,
                 onClickInfo = {
-                    activeMetricInfo = buildFillerInfoDetail(
-                        detail = detail,
-                        fillerCount = fillerCount,
-                        fillerPerMin = fillerPerMin,
-                        fillerPer100 = fillerPer100,
-                        goalResult = goalResult,
-                    )
+                    activeMetricInfo =
+                        buildFillerInfoDetail(
+                            detail = detail,
+                            fillerCount = fillerCount,
+                            fillerPerMin = fillerPerMin,
+                            fillerPer100 = fillerPer100,
+                            goalResult = goalResult,
+                        )
                 },
             )
         } else {
@@ -286,10 +298,11 @@ fun ReportScreen(
         if (waveformAmplitudes.isNotEmpty()) {
             PausaWaveformBars(
                 amplitudes = waveformAmplitudes,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(vertical = PausaSpacing.Xs),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(vertical = PausaSpacing.Xs),
             )
         }
 
@@ -367,21 +380,24 @@ fun ReportScreen(
 
 @Composable
 private fun QualityChip(badge: QualityBadgeUi) {
-    val accentColor = when (badge.severity) {
-        BannerSeverity.INFO -> PausaColors.MintAccent
-        BannerSeverity.WARNING -> PausaColors.AmberWarning
-        BannerSeverity.ERROR -> PausaColors.CoralError
-    }
-    val containerColor = when (badge.severity) {
-        BannerSeverity.INFO -> PausaColors.MintSubtleContainer
-        BannerSeverity.WARNING -> PausaColors.AmberSubtleContainer
-        BannerSeverity.ERROR -> PausaColors.CoralSubtleContainer
-    }
-    val icon = when (badge.severity) {
-        BannerSeverity.INFO -> Icons.Outlined.CheckCircle
-        BannerSeverity.WARNING -> Icons.Outlined.WarningAmber
-        BannerSeverity.ERROR -> Icons.Outlined.ErrorOutline
-    }
+    val accentColor =
+        when (badge.severity) {
+            BannerSeverity.INFO -> PausaColors.MintAccent
+            BannerSeverity.WARNING -> PausaColors.AmberWarning
+            BannerSeverity.ERROR -> PausaColors.CoralError
+        }
+    val containerColor =
+        when (badge.severity) {
+            BannerSeverity.INFO -> PausaColors.MintSubtleContainer
+            BannerSeverity.WARNING -> PausaColors.AmberSubtleContainer
+            BannerSeverity.ERROR -> PausaColors.CoralSubtleContainer
+        }
+    val icon =
+        when (badge.severity) {
+            BannerSeverity.INFO -> Icons.Outlined.CheckCircle
+            BannerSeverity.WARNING -> Icons.Outlined.WarningAmber
+            BannerSeverity.ERROR -> Icons.Outlined.ErrorOutline
+        }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -413,18 +429,20 @@ private fun FillerSummaryRow(
     filler: FillerEvent,
     onClick: () -> Unit,
 ) {
-    val badgeColor = when (filler.state) {
-        FillerState.CONFIRMED, FillerState.MANUAL -> PausaColors.MintAccent
-        FillerState.CANDIDATE -> PausaColors.AmberWarning
-        FillerState.REJECTED -> PausaColors.TextSecondary
-    }
+    val badgeColor =
+        when (filler.state) {
+            FillerState.CONFIRMED, FillerState.MANUAL -> PausaColors.MintAccent
+            FillerState.CANDIDATE -> PausaColors.AmberWarning
+            FillerState.REJECTED -> PausaColors.TextSecondary
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -434,11 +452,12 @@ private fun FillerSummaryRow(
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = PausaColors.TextPrimary,
             )
-            val timeText = if (filler.startMs != null) {
-                "~ ${formatDurationMsMmSs(filler.startMs!!)}"
-            } else {
-                "Posição aproximada"
-            }
+            val timeText =
+                if (filler.startMs != null) {
+                    "~ ${formatDurationMsMmSs(filler.startMs!!)}"
+                } else {
+                    "Posição aproximada"
+                }
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.bodySmall,
@@ -454,7 +473,10 @@ private fun FillerSummaryRow(
 }
 
 @Composable
-private fun GoalResultCard(goal: TrainingGoal, evaluation: GoalEvaluation) {
+private fun GoalResultCard(
+    goal: TrainingGoal,
+    evaluation: GoalEvaluation,
+) {
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
             Text(
@@ -475,11 +497,12 @@ private fun GoalResultCard(goal: TrainingGoal, evaluation: GoalEvaluation) {
             Text(
                 text = goalResultText(goal, evaluation),
                 style = MaterialTheme.typography.bodyLarge,
-                color = when (evaluation.status) {
-                    GoalStatus.MET -> PausaColors.MintAccent
-                    GoalStatus.NOT_EVALUATED -> PausaColors.TextSecondary
-                    else -> PausaColors.AmberWarning
-                },
+                color =
+                    when (evaluation.status) {
+                        GoalStatus.MET -> PausaColors.MintAccent
+                        GoalStatus.NOT_EVALUATED -> PausaColors.TextSecondary
+                        else -> PausaColors.AmberWarning
+                    },
             )
         }
     }
@@ -524,11 +547,12 @@ private fun NextTrainingCard(
                 }
             } else {
                 Text(
-                    text = if (acousticOnly) {
-                        "Faça uma pausa entre ideias."
-                    } else {
-                        "Ouça o trecho principal e repita com uma meta simples."
-                    },
+                    text =
+                        if (acousticOnly) {
+                            "Faça uma pausa entre ideias."
+                        } else {
+                            "Ouça o trecho principal e repita com uma meta simples."
+                        },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = PausaColors.TextPrimary,
                 )
@@ -621,42 +645,46 @@ private fun MetricInfoDialog(
 @Preview(showBackground = true, backgroundColor = 0xFF080909)
 @Composable
 private fun ReportAcousticPreview() {
-    val detail = SessionDetail(
-        session = Session(
-            id = "s-acoustic",
-            createdAtUtcMs = 1_766_500_000_000L,
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 180_000L,
-            speechMs = 132_000L,
-            status = SessionStatus.REVIEW,
-            metricsVersion = "1.0.0",
-            qualityState = QualityState.GOOD,
-            isAcousticOnly = true,
-        ),
-        audioAsset = null,
-        segments = emptyList(),
-        latestTranscript = null,
-        speechIntervals = listOf(Interval(0, 60_000)),
-        metrics = listOf(
-            MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "ACOUSTIC_ONLY"),
-            MetricResult(MetricKey.FILLER_CANDIDATES, null, "count", null, MetricState.UNAVAILABLE, "ACOUSTIC_ONLY"),
-            MetricResult(MetricKey.SPEECH_RATIO, 73.3, "%", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_MEDIAN_MS, 1_200.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_MEAN_MS, 1_400.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_P90_MS, 2_100.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_COUNT, 7.0, "count", 1.0, MetricState.MEASURED),
-        ),
-        fillers = emptyList(),
-        tip = CoachTip(
-            id = "tip-1",
-            sessionId = "s-acoustic",
-            ruleVersion = "1.0.0",
-            text = "Faça uma pausa entre ideias.",
-            exercise = "Ao concluir uma frase principal, conte um pulso visual antes de retomar.",
-            evidenceRefsJson = "[]",
-            createdAtUtcMs = 1_766_500_000_000L,
-        ),
-    )
+    val detail =
+        SessionDetail(
+            session =
+                Session(
+                    id = "s-acoustic",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 180_000L,
+                    speechMs = 132_000L,
+                    status = SessionStatus.REVIEW,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                    isAcousticOnly = true,
+                ),
+            audioAsset = null,
+            segments = emptyList(),
+            latestTranscript = null,
+            speechIntervals = listOf(Interval(0, 60_000)),
+            metrics =
+                listOf(
+                    MetricResult(MetricKey.WPM_GLOBAL, null, "words/min", null, MetricState.UNAVAILABLE, "ACOUSTIC_ONLY"),
+                    MetricResult(MetricKey.FILLER_CANDIDATES, null, "count", null, MetricState.UNAVAILABLE, "ACOUSTIC_ONLY"),
+                    MetricResult(MetricKey.SPEECH_RATIO, 73.3, "%", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_MEDIAN_MS, 1_200.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_MEAN_MS, 1_400.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_P90_MS, 2_100.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_COUNT, 7.0, "count", 1.0, MetricState.MEASURED),
+                ),
+            fillers = emptyList(),
+            tip =
+                CoachTip(
+                    id = "tip-1",
+                    sessionId = "s-acoustic",
+                    ruleVersion = "1.0.0",
+                    text = "Faça uma pausa entre ideias.",
+                    exercise = "Ao concluir uma frase principal, conte um pulso visual antes de retomar.",
+                    evidenceRefsJson = "[]",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                ),
+        )
 
     PausaTheme {
         ReportScreen(
@@ -671,46 +699,51 @@ private fun ReportAcousticPreview() {
 @Preview(showBackground = true, backgroundColor = 0xFF080909)
 @Composable
 private fun ReportFullPreview() {
-    val detail = SessionDetail(
-        session = Session(
-            id = "s-full",
-            createdAtUtcMs = 1_766_500_000_000L,
-            mode = SessionMode.FREE_SPEECH,
-            durationActiveMs = 180_000L,
-            speechMs = 120_000L,
-            status = SessionStatus.REVIEW,
-            metricsVersion = "1.0.0",
-            qualityState = QualityState.GOOD,
-            isAcousticOnly = false,
-        ),
-        audioAsset = null,
-        segments = emptyList(),
-        latestTranscript = null,
-        speechIntervals = listOf(Interval(0, 120_000)),
-        metrics = listOf(
-            MetricResult(MetricKey.WPM_GLOBAL, 142.0, "words/min", 1.0, MetricState.ESTIMATED),
-            MetricResult(MetricKey.WPM_SPOKEN, 168.0, "words/min", 1.0, MetricState.ESTIMATED),
-            MetricResult(MetricKey.SPEECH_RATIO, 66.7, "%", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_MEDIAN_MS, 1_000.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_MEAN_MS, 1_150.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_P90_MS, 1_800.0, "ms", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.PAUSE_COUNT, 5.0, "count", 1.0, MetricState.MEASURED),
-            MetricResult(MetricKey.FILLER_CANDIDATES, 2.0, "count", 1.0, MetricState.ESTIMATED),
-        ),
-        fillers = listOf(
-            FillerEvent("f1", "s-full", "t1", 4, 4, 70_000L, 71_000L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
-            FillerEvent("f2", "s-full", "t1", 12, 12, 92_000L, 93_000L, "tipo", FillerState.CONFIRMED, FillerSource.USER),
-        ),
-        tip = CoachTip(
-            id = "tip-2",
-            sessionId = "s-full",
-            ruleVersion = "1.0.0",
-            text = "Observe o trecho em que “né” se repetiu e faça uma pausa curta antes de retomar.",
-            exercise = "Ouça a passagem e repita o argumento em uma frase direta.",
-            evidenceRefsJson = "[\"f1\"]",
-            createdAtUtcMs = 1_766_500_000_000L,
-        ),
-    )
+    val detail =
+        SessionDetail(
+            session =
+                Session(
+                    id = "s-full",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                    mode = SessionMode.FREE_SPEECH,
+                    durationActiveMs = 180_000L,
+                    speechMs = 120_000L,
+                    status = SessionStatus.REVIEW,
+                    metricsVersion = "1.0.0",
+                    qualityState = QualityState.GOOD,
+                    isAcousticOnly = false,
+                ),
+            audioAsset = null,
+            segments = emptyList(),
+            latestTranscript = null,
+            speechIntervals = listOf(Interval(0, 120_000)),
+            metrics =
+                listOf(
+                    MetricResult(MetricKey.WPM_GLOBAL, 142.0, "words/min", 1.0, MetricState.ESTIMATED),
+                    MetricResult(MetricKey.WPM_SPOKEN, 168.0, "words/min", 1.0, MetricState.ESTIMATED),
+                    MetricResult(MetricKey.SPEECH_RATIO, 66.7, "%", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_MEDIAN_MS, 1_000.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_MEAN_MS, 1_150.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_P90_MS, 1_800.0, "ms", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.PAUSE_COUNT, 5.0, "count", 1.0, MetricState.MEASURED),
+                    MetricResult(MetricKey.FILLER_CANDIDATES, 2.0, "count", 1.0, MetricState.ESTIMATED),
+                ),
+            fillers =
+                listOf(
+                    FillerEvent("f1", "s-full", "t1", 4, 4, 70_000L, 71_000L, "né", FillerState.CANDIDATE, FillerSource.AUTO_RULE),
+                    FillerEvent("f2", "s-full", "t1", 12, 12, 92_000L, 93_000L, "tipo", FillerState.CONFIRMED, FillerSource.USER),
+                ),
+            tip =
+                CoachTip(
+                    id = "tip-2",
+                    sessionId = "s-full",
+                    ruleVersion = "1.0.0",
+                    text = "Observe o trecho em que “né” se repetiu e faça uma pausa curta antes de retomar.",
+                    exercise = "Ouça a passagem e repita o argumento em uma frase direta.",
+                    evidenceRefsJson = "[\"f1\"]",
+                    createdAtUtcMs = 1_766_500_000_000L,
+                ),
+        )
 
     PausaTheme {
         ReportScreen(

@@ -69,7 +69,9 @@ fun computePlaybackWindow(
 /**
  * Etapas apresentadas em S07 (Processando / Análise local).
  */
-enum class ProcessingStage(val label: String) {
+enum class ProcessingStage(
+    val label: String,
+) {
     AUDIO_CAPTURED("Áudio capturado"),
     PAUSES_DETECTED("Pausas detectadas"),
     TRANSCRIBING("Transcrevendo localmente..."),
@@ -84,56 +86,65 @@ data class QualityBadgeUi(
     val severity: BannerSeverity,
 )
 
-fun QualityState.toBadgeUi(): QualityBadgeUi = when (this) {
-    QualityState.GOOD -> QualityBadgeUi(
-        label = "Qualidade boa",
-        description = "Áudio e duração suficientes para análise.",
-        severity = BannerSeverity.INFO,
-    )
-    QualityState.DEGRADED -> QualityBadgeUi(
-        label = "Qualidade degradada",
-        description = "Há perda parcial de sinal ou clipping; interprete com cautela.",
-        severity = BannerSeverity.WARNING,
-    )
-    QualityState.INSUFFICIENT -> QualityBadgeUi(
-        label = "Amostra insuficiente",
-        description = "Fala, palavras ou duração abaixo do mínimo para comparação.",
-        severity = BannerSeverity.WARNING,
-    )
-    QualityState.SILENT -> QualityBadgeUi(
-        label = "Sem fala detectada",
-        description = "Não detectamos fala suficiente no áudio capturado.",
-        severity = BannerSeverity.WARNING,
-    )
-    QualityState.NOISY -> QualityBadgeUi(
-        label = "Ambiente ruidoso",
-        description = "Ruído elevado pode afetar detecção de pausas e transcrição.",
-        severity = BannerSeverity.WARNING,
-    )
-    QualityState.UNKNOWN -> QualityBadgeUi(
-        label = "Qualidade não avaliada",
-        description = "Não foi possível confirmar a qualidade técnica desta captura.",
-        severity = BannerSeverity.WARNING,
-    )
-}
+fun QualityState.toBadgeUi(): QualityBadgeUi =
+    when (this) {
+        QualityState.GOOD ->
+            QualityBadgeUi(
+                label = "Qualidade boa",
+                description = "Áudio e duração suficientes para análise.",
+                severity = BannerSeverity.INFO,
+            )
+        QualityState.DEGRADED ->
+            QualityBadgeUi(
+                label = "Qualidade degradada",
+                description = "Há perda parcial de sinal ou clipping; interprete com cautela.",
+                severity = BannerSeverity.WARNING,
+            )
+        QualityState.INSUFFICIENT ->
+            QualityBadgeUi(
+                label = "Amostra insuficiente",
+                description = "Fala, palavras ou duração abaixo do mínimo para comparação.",
+                severity = BannerSeverity.WARNING,
+            )
+        QualityState.SILENT ->
+            QualityBadgeUi(
+                label = "Sem fala detectada",
+                description = "Não detectamos fala suficiente no áudio capturado.",
+                severity = BannerSeverity.WARNING,
+            )
+        QualityState.NOISY ->
+            QualityBadgeUi(
+                label = "Ambiente ruidoso",
+                description = "Ruído elevado pode afetar detecção de pausas e transcrição.",
+                severity = BannerSeverity.WARNING,
+            )
+        QualityState.UNKNOWN ->
+            QualityBadgeUi(
+                label = "Qualidade não avaliada",
+                description = "Não foi possível confirmar a qualidade técnica desta captura.",
+                severity = BannerSeverity.WARNING,
+            )
+    }
 
-fun FillerState.displayLabelPtBr(): String = when (this) {
-    FillerState.CANDIDATE -> "Candidato"
-    FillerState.CONFIRMED -> "Confirmado"
-    FillerState.REJECTED -> "Rejeitado"
-    FillerState.MANUAL -> "Manual"
-}
+fun FillerState.displayLabelPtBr(): String =
+    when (this) {
+        FillerState.CANDIDATE -> "Candidato"
+        FillerState.CONFIRMED -> "Confirmado"
+        FillerState.REJECTED -> "Rejeitado"
+        FillerState.MANUAL -> "Manual"
+    }
 
 /**
  * Rótulo exibido em S09 quando o alinhamento temporal não é exato (SPEC §4.3, §7.4).
  */
-fun TimestampQuality.approxLabelOrNull(): String? = when (this) {
-    TimestampQuality.EXACT -> null
-    TimestampQuality.APPROXIMATE,
-    TimestampQuality.SEGMENT_ONLY,
-    TimestampQuality.NONE,
-    -> "posição aproximada"
-}
+fun TimestampQuality.approxLabelOrNull(): String? =
+    when (this) {
+        TimestampQuality.EXACT -> null
+        TimestampQuality.APPROXIMATE,
+        TimestampQuality.SEGMENT_ONLY,
+        TimestampQuality.NONE,
+        -> "posição aproximada"
+    }
 
 /**
  * Determina se o relatório deve ser apresentado como análise somente acústica
@@ -178,18 +189,23 @@ fun formatSecondsPtBr(ms: Long): String {
     return String.format(PT_BR_LOCALE, "%.1f s", seconds)
 }
 
-fun formatPercentPtBr(value: Double): String =
-    String.format(PT_BR_LOCALE, "%.1f%%", value)
+fun formatPercentPtBr(value: Double): String = String.format(PT_BR_LOCALE, "%.1f%%", value)
 
 fun formatWpm(value: Double): String = value.roundToInt().toString()
 
 /** Meta da sessão já avaliada, compartilhada pelos cards e diálogos de S08. */
-data class SessionGoalResult(val goal: TrainingGoal, val evaluation: GoalEvaluation) {
+data class SessionGoalResult(
+    val goal: TrainingGoal,
+    val evaluation: GoalEvaluation,
+) {
     /**
      * Número da métrica [key] com o arredondamento da meta, ou `null` se ela não é a métrica
      * avaliada. Impede que um card pareça cumprir a meta que o relatório diz não cumprida.
      */
-    fun numberFor(key: MetricKey, value: Double): String? =
+    fun numberFor(
+        key: MetricKey,
+        value: Double,
+    ): String? =
         if (key == goal.metricKey && evaluation.status != GoalStatus.NOT_EVALUATED) {
             goal.formatGoalNumber(value, evaluation.status)
         } else {
@@ -197,37 +213,47 @@ data class SessionGoalResult(val goal: TrainingGoal, val evaluation: GoalEvaluat
         }
 }
 
-fun wpmText(value: Double, goalResult: SessionGoalResult?): String =
-    goalResult?.numberFor(MetricKey.WPM_GLOBAL, value) ?: formatWpm(value)
+fun wpmText(
+    value: Double,
+    goalResult: SessionGoalResult?,
+): String = goalResult?.numberFor(MetricKey.WPM_GLOBAL, value) ?: formatWpm(value)
 
-fun pauseMedianText(value: Double, goalResult: SessionGoalResult?): String =
-    goalResult?.numberFor(MetricKey.PAUSE_MEDIAN_MS, value)?.let { "$it s" } ?: formatSecondsPtBr(value.toLong())
+fun pauseMedianText(
+    value: Double,
+    goalResult: SessionGoalResult?,
+): String = goalResult?.numberFor(MetricKey.PAUSE_MEDIAN_MS, value)?.let { "$it s" } ?: formatSecondsPtBr(value.toLong())
 
 /** Sem texto e sem transcrição anterior não há o que revisar; salvar criaria uma transcrição vazia. */
-fun canSaveRevision(editedText: String, previousTranscript: TranscriptRevision?): Boolean =
-    editedText.isNotBlank() || previousTranscript != null
+fun canSaveRevision(
+    editedText: String,
+    previousTranscript: TranscriptRevision?,
+): Boolean = editedText.isNotBlank() || previousTranscript != null
 
-fun unavailableReasonToPtBr(reason: String?, fallback: String): String = when (reason) {
-    null, "" -> fallback
-    "NO_SPEECH_DETECTED" -> "Não detectamos fala nesta gravação"
-    "NO_ELIGIBLE_PAUSES" -> "Sem pausas elegíveis (≥ 300 ms) entre trechos de fala"
-    "ASR_EMPTY_WITH_SPEECH" -> "Transcrição não retornou palavras apesar da fala detectada"
-    "NO_TRANSCRIPT" -> "Sessão sem transcrição (modo acústico)"
-    "VAD_NOT_VALIDATED" -> "Estimativa acústica (detector de fala ainda não validado no aparelho)"
-    "NOISY_ENVIRONMENT" -> "Ambiente muito ruidoso — pausas e fala indisponíveis"
-    "NO_AUDIO_SAMPLES" -> "Sem amostras de áudio disponíveis"
-    "ACOUSTIC_ONLY" -> "Sem transcrição local nesta sessão."
-    "INSUFFICIENT_SPEECH" -> "Tempo de fala insuficiente para estimativa."
-    "INSUFFICIENT_WORDS" -> "Poucas palavras reconhecidas para estimativa."
-    "NO_SPEECH" -> "Não detectamos fala suficiente."
-    "NO_PAUSES" -> "Nenhuma pausa interna elegível detectada."
-    "NOT_IMPLEMENTED" -> "Métrica ainda não implementada nesta versão."
-    "ASR_FAILED" -> "A transcrição local falhou nesta sessão."
-    "ZERO_DENOMINATOR" -> "Duração ativa insuficiente para cálculo."
-    "LOW_COVERAGE" -> "Cobertura baixa de fala ou palavras."
-    "NO_AUDIO_LEVEL" -> "Nível de áudio indisponível."
-    else -> fallback
-}
+fun unavailableReasonToPtBr(
+    reason: String?,
+    fallback: String,
+): String =
+    when (reason) {
+        null, "" -> fallback
+        "NO_SPEECH_DETECTED" -> "Não detectamos fala nesta gravação"
+        "NO_ELIGIBLE_PAUSES" -> "Sem pausas elegíveis (≥ 300 ms) entre trechos de fala"
+        "ASR_EMPTY_WITH_SPEECH" -> "Transcrição não retornou palavras apesar da fala detectada"
+        "NO_TRANSCRIPT" -> "Sessão sem transcrição (modo acústico)"
+        "VAD_NOT_VALIDATED" -> "Estimativa acústica (detector de fala ainda não validado no aparelho)"
+        "NOISY_ENVIRONMENT" -> "Ambiente muito ruidoso — pausas e fala indisponíveis"
+        "NO_AUDIO_SAMPLES" -> "Sem amostras de áudio disponíveis"
+        "ACOUSTIC_ONLY" -> "Sem transcrição local nesta sessão."
+        "INSUFFICIENT_SPEECH" -> "Tempo de fala insuficiente para estimativa."
+        "INSUFFICIENT_WORDS" -> "Poucas palavras reconhecidas para estimativa."
+        "NO_SPEECH" -> "Não detectamos fala suficiente."
+        "NO_PAUSES" -> "Nenhuma pausa interna elegível detectada."
+        "NOT_IMPLEMENTED" -> "Métrica ainda não implementada nesta versão."
+        "ASR_FAILED" -> "A transcrição local falhou nesta sessão."
+        "ZERO_DENOMINATOR" -> "Duração ativa insuficiente para cálculo."
+        "LOW_COVERAGE" -> "Cobertura baixa de fala ou palavras."
+        "NO_AUDIO_LEVEL" -> "Nível de áudio indisponível."
+        else -> fallback
+    }
 
 fun resolveMetricDisplay(
     metric: MetricResult?,
@@ -237,11 +263,12 @@ fun resolveMetricDisplay(
     defaultUnavailableReason: String,
 ): MetricDisplayUi {
     if (metric == null || metric.state == MetricState.UNAVAILABLE || metric.value == null) {
-        val reason = if (acousticOnly && metric?.reason.isNullOrBlank()) {
-            "Sem transcrição local — análise acústica."
-        } else {
-            unavailableReasonToPtBr(metric?.reason, defaultUnavailableReason)
-        }
+        val reason =
+            if (acousticOnly && metric?.reason.isNullOrBlank()) {
+                "Sem transcrição local — análise acústica."
+            } else {
+                unavailableReasonToPtBr(metric?.reason, defaultUnavailableReason)
+            }
         return MetricDisplayUi(
             value = null,
             unit = null,
@@ -266,34 +293,40 @@ fun resolveSpeechTimeDisplay(
         return MetricDisplayUi(
             value = null,
             unit = null,
-            unavailableReason = unavailableReasonToPtBr(
-                speechRatioMetric.reason,
-                "Tempo de fala indisponível nesta sessão.",
-            ),
+            unavailableReason =
+                unavailableReasonToPtBr(
+                    speechRatioMetric.reason,
+                    "Tempo de fala indisponível nesta sessão.",
+                ),
         )
     }
-    val hasRatio = speechRatioMetric != null &&
-        speechRatioMetric.value != null
+    val hasRatio =
+        speechRatioMetric != null &&
+            speechRatioMetric.value != null
     val effectiveMs = speechMs?.takeIf { it > 0L }
     return when {
-        effectiveMs != null -> MetricDisplayUi(
-            value = formatDurationPtBr(effectiveMs),
-            unit = if (hasRatio) "(${formatPercentPtBr(speechRatioMetric!!.value!!)})" else null,
-            unavailableReason = null,
-        )
-        hasRatio -> MetricDisplayUi(
-            value = formatPercentPtBr(speechRatioMetric!!.value!!),
-            unit = "do tempo ativo",
-            unavailableReason = null,
-        )
-        else -> MetricDisplayUi(
-            value = null,
-            unit = null,
-            unavailableReason = unavailableReasonToPtBr(
-                speechRatioMetric?.reason,
-                "Tempo de fala indisponível nesta sessão.",
-            ),
-        )
+        effectiveMs != null ->
+            MetricDisplayUi(
+                value = formatDurationPtBr(effectiveMs),
+                unit = if (hasRatio) "(${formatPercentPtBr(speechRatioMetric!!.value!!)})" else null,
+                unavailableReason = null,
+            )
+        hasRatio ->
+            MetricDisplayUi(
+                value = formatPercentPtBr(speechRatioMetric!!.value!!),
+                unit = "do tempo ativo",
+                unavailableReason = null,
+            )
+        else ->
+            MetricDisplayUi(
+                value = null,
+                unit = null,
+                unavailableReason =
+                    unavailableReasonToPtBr(
+                        speechRatioMetric?.reason,
+                        "Tempo de fala indisponível nesta sessão.",
+                    ),
+            )
     }
 }
 
@@ -314,33 +347,36 @@ fun buildWpmInfoDetail(
     wpmSpoken: MetricResult?,
     goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
-    val spokenValue = if (
-        wpmSpoken != null &&
-        wpmSpoken.state != MetricState.UNAVAILABLE &&
-        wpmSpoken.value != null
-    ) {
-        "${formatWpm(wpmSpoken.value!!)} palavras/min"
-    } else {
-        "Indisponível"
-    }
-    val globalValue = if (
-        wpmGlobal != null &&
-        wpmGlobal.state != MetricState.UNAVAILABLE &&
-        wpmGlobal.value != null
-    ) {
-        "${wpmText(wpmGlobal.value!!, goalResult)} palavras/min"
-    } else {
-        "Indisponível"
-    }
+    val spokenValue =
+        if (
+            wpmSpoken != null &&
+            wpmSpoken.state != MetricState.UNAVAILABLE &&
+            wpmSpoken.value != null
+        ) {
+            "${formatWpm(wpmSpoken.value!!)} palavras/min"
+        } else {
+            "Indisponível"
+        }
+    val globalValue =
+        if (
+            wpmGlobal != null &&
+            wpmGlobal.state != MetricState.UNAVAILABLE &&
+            wpmGlobal.value != null
+        ) {
+            "${wpmText(wpmGlobal.value!!, goalResult)} palavras/min"
+        } else {
+            "Indisponível"
+        }
     return MetricInfoDetail(
         title = "Ritmo estimado (WPM)",
         formula = "WPM global = 60 × palavras / duração ativa (s). Pausas manuais são excluídas.",
         version = wpmGlobal?.algorithmVersion ?: detail.session.metricsVersion,
-        extraItems = listOf(
-            "WPM global" to globalValue,
-            "WPM falado (apenas intervalos de fala)" to spokenValue,
-            "Duração ativa" to formatDurationPtBr(detail.session.durationActiveMs),
-        ),
+        extraItems =
+            listOf(
+                "WPM global" to globalValue,
+                "WPM falado (apenas intervalos de fala)" to spokenValue,
+                "Duração ativa" to formatDurationPtBr(detail.session.durationActiveMs),
+            ),
         limitation = "Estimativa dependente da qualidade da transcrição local. Não é medida de dicção, fluência ou competência comunicativa.",
     )
 }
@@ -350,29 +386,34 @@ fun buildSpeechTimeInfoDetail(
     speechRatio: MetricResult?,
 ): MetricInfoDetail {
     val speechUnavailable = speechRatio?.state == MetricState.UNAVAILABLE
-    val ratioText = if (
-        speechRatio != null &&
-        !speechUnavailable &&
-        speechRatio.value != null
-    ) {
-        formatPercentPtBr(speechRatio.value!!)
-    } else {
-        "Indisponível"
-    }
-    val spokenTimeText = if (speechUnavailable) {
-        "Indisponível"
-    } else {
-        detail.session.speechMs?.takeIf { it > 0L }?.let(::formatDurationPtBr) ?: "Indisponível"
-    }
+    val ratioText =
+        if (
+            speechRatio != null &&
+            !speechUnavailable &&
+            speechRatio.value != null
+        ) {
+            formatPercentPtBr(speechRatio.value!!)
+        } else {
+            "Indisponível"
+        }
+    val spokenTimeText =
+        if (speechUnavailable) {
+            "Indisponível"
+        } else {
+            detail.session.speechMs
+                ?.takeIf { it > 0L }
+                ?.let(::formatDurationPtBr) ?: "Indisponível"
+        }
     return MetricInfoDetail(
         title = "Tempo de fala",
         formula = "Proporção de fala = segundos com fala detectada (VAD) / duração ativa (s) × 100.",
         version = speechRatio?.algorithmVersion ?: detail.session.metricsVersion,
-        extraItems = listOf(
-            "Tempo falado" to spokenTimeText,
-            "Duração ativa" to formatDurationPtBr(detail.session.durationActiveMs),
-            "Proporção de fala" to ratioText,
-        ),
+        extraItems =
+            listOf(
+                "Tempo falado" to spokenTimeText,
+                "Duração ativa" to formatDurationPtBr(detail.session.durationActiveMs),
+                "Proporção de fala" to ratioText,
+            ),
         limitation = "Silêncio medido por detector acústico de atividade de voz (VAD). Ruído de fundo ou respirações fortes podem afetar a detecção.",
     )
 }
@@ -385,36 +426,42 @@ fun buildPauseInfoDetail(
     pauseCount: MetricResult?,
     goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
-    fun fmtPause(metric: MetricResult?, format: (Double) -> String = { formatSecondsPtBr(it.toLong()) }): String = if (
-        metric != null &&
-        metric.state != MetricState.UNAVAILABLE &&
-        metric.value != null
-    ) {
-        format(metric.value!!)
-    } else {
-        "Indisponível"
-    }
+    fun fmtPause(
+        metric: MetricResult?,
+        format: (Double) -> String = { formatSecondsPtBr(it.toLong()) },
+    ): String =
+        if (
+            metric != null &&
+            metric.state != MetricState.UNAVAILABLE &&
+            metric.value != null
+        ) {
+            format(metric.value!!)
+        } else {
+            "Indisponível"
+        }
 
-    val countText = if (
-        pauseCount != null &&
-        pauseCount.state != MetricState.UNAVAILABLE &&
-        pauseCount.value != null
-    ) {
-        pauseCount.value!!.roundToInt().toString()
-    } else {
-        "Indisponível"
-    }
+    val countText =
+        if (
+            pauseCount != null &&
+            pauseCount.state != MetricState.UNAVAILABLE &&
+            pauseCount.value != null
+        ) {
+            pauseCount.value!!.roundToInt().toString()
+        } else {
+            "Indisponível"
+        }
 
     return MetricInfoDetail(
         title = "Pausas internas",
         formula = "Intervalos internos entre regiões de fala ≥ 300 ms, excluindo bordas inicial/final e pausas manuais.",
         version = pauseMedian?.algorithmVersion ?: detail.session.metricsVersion,
-        extraItems = listOf(
-            "Mediana" to fmtPause(pauseMedian) { pauseMedianText(it, goalResult) },
-            "Média" to fmtPause(pauseMean),
-            "Percentil 90 (P90)" to fmtPause(pauseP90),
-            "Contagem de pausas elegíveis" to countText,
-        ),
+        extraItems =
+            listOf(
+                "Mediana" to fmtPause(pauseMedian) { pauseMedianText(it, goalResult) },
+                "Média" to fmtPause(pauseMean),
+                "Percentil 90 (P90)" to fmtPause(pauseP90),
+                "Contagem de pausas elegíveis" to countText,
+            ),
         limitation = "Pausas fazem parte da fala natural. A mediana é exibida em destaque por sofrer menos distorção de pausas isoladas muito longas.",
     )
 }
@@ -426,17 +473,22 @@ fun buildFillerInfoDetail(
     fillerPer100: MetricResult?,
     goalResult: SessionGoalResult? = null,
 ): MetricInfoDetail {
-    fun fmtRate(metric: MetricResult?, suffix: String): String = if (
-        metric != null &&
-        metric.state != MetricState.UNAVAILABLE &&
-        metric.value != null
-    ) {
-        val number = goalResult?.numberFor(metric.key, metric.value!!)
-            ?: String.format(PT_BR_LOCALE, "%.1f", metric.value!!)
-        "$number $suffix"
-    } else {
-        "Indisponível"
-    }
+    fun fmtRate(
+        metric: MetricResult?,
+        suffix: String,
+    ): String =
+        if (
+            metric != null &&
+            metric.state != MetricState.UNAVAILABLE &&
+            metric.value != null
+        ) {
+            val number =
+                goalResult?.numberFor(metric.key, metric.value!!)
+                    ?: String.format(PT_BR_LOCALE, "%.1f", metric.value!!)
+            "$number $suffix"
+        } else {
+            "Indisponível"
+        }
 
     val confirmed = detail.fillers.count { it.state == FillerState.CONFIRMED || it.state == FillerState.MANUAL }
     val candidates = detail.fillers.count { it.state == FillerState.CANDIDATE }
@@ -446,13 +498,14 @@ fun buildFillerInfoDetail(
         title = "Candidatos a muletas",
         formula = "Correspondência por regras sobre termos versionados na transcrição local. Revisões do usuário atualizam a contagem como USER_EDITED.",
         version = fillerCount?.algorithmVersion ?: detail.session.metricsVersion,
-        extraItems = listOf(
-            "Candidatos em aberto" to candidates.toString(),
-            "Confirmados / manuais" to confirmed.toString(),
-            "Rejeitados" to rejected.toString(),
-            "Por minuto ativo" to fmtRate(fillerPerMin, "/min"),
-            "Por 100 palavras" to fmtRate(fillerPer100, "/100 palavras"),
-        ),
+        extraItems =
+            listOf(
+                "Candidatos em aberto" to candidates.toString(),
+                "Confirmados / manuais" to confirmed.toString(),
+                "Rejeitados" to rejected.toString(),
+                "Por minuto ativo" to fmtRate(fillerPerMin, "/min"),
+                "Por 100 palavras" to fmtRate(fillerPer100, "/100 palavras"),
+            ),
         limitation = "Alguns termos (ex.: \"tipo\", \"então\", \"é\") podem ter uso semântico legítimo. Revise no trecho antes de interpretar como hábito.",
     )
 }
@@ -464,16 +517,17 @@ fun updateFillerState(
     fillers: List<FillerEvent>,
     targetId: String,
     newState: FillerState,
-): List<FillerEvent> = fillers.map { filler ->
-    if (filler.id == targetId) {
-        filler.copy(
-            state = newState,
-            source = FillerSource.USER,
-        )
-    } else {
-        filler
+): List<FillerEvent> =
+    fillers.map { filler ->
+        if (filler.id == targetId) {
+            filler.copy(
+                state = newState,
+                source = FillerSource.USER,
+            )
+        } else {
+            filler
+        }
     }
-}
 
 /**
  * Tenta localizar um intervalo aproximado de âncora para o card PRÓXIMO TREINO.
@@ -482,12 +536,13 @@ fun resolveCoachTipAnchor(
     tip: CoachTip,
     fillers: List<FillerEvent>,
 ): Interval? {
-    val referenced = fillers.firstOrNull {
-        it.id.isNotBlank() &&
-            tip.evidenceRefsJson.contains("\"${it.id}\"") &&
-            it.startMs != null &&
-            it.endMs != null
-    }
+    val referenced =
+        fillers.firstOrNull {
+            it.id.isNotBlank() &&
+                tip.evidenceRefsJson.contains("\"${it.id}\"") &&
+                it.startMs != null &&
+                it.endMs != null
+        }
     return referenced?.let { Interval(it.startMs!!, maxOf(it.startMs!!, it.endMs!!)) }
 }
 
@@ -505,7 +560,10 @@ fun resolveTimestampQualityForFiller(
 }
 
 /** Resultado da meta por extenso em S08. A situação está sempre no texto, nunca só na cor. */
-fun goalResultText(goal: TrainingGoal, evaluation: GoalEvaluation): String {
+fun goalResultText(
+    goal: TrainingGoal,
+    evaluation: GoalEvaluation,
+): String {
     val estimate = if (evaluation.isEstimate) " (estimativa)" else ""
     val value = evaluation.value?.let { ": ${goal.formatGoalValue(it, evaluation.status)}" }
     return when (evaluation.status) {
@@ -517,11 +575,12 @@ fun goalResultText(goal: TrainingGoal, evaluation: GoalEvaluation): String {
             } else {
                 "Abaixo da meta: nenhuma pausa de 0,3 s ou mais identificada$estimate"
             }
-        GoalStatus.NOT_EVALUATED -> when (evaluation.notEvaluatedReason) {
-            GoalNotEvaluatedReason.LOW_QUALITY -> "Não avaliada: a gravação não teve qualidade ou duração suficiente."
-            GoalNotEvaluatedReason.FEW_WORDS -> "Não avaliada: a transcrição tem poucas palavras."
-            GoalNotEvaluatedReason.NO_TRANSCRIPT -> "Não avaliada: esta meta precisa de transcrição."
-            else -> "Não avaliada: medida indisponível nesta sessão."
-        }
+        GoalStatus.NOT_EVALUATED ->
+            when (evaluation.notEvaluatedReason) {
+                GoalNotEvaluatedReason.LOW_QUALITY -> "Não avaliada: a gravação não teve qualidade ou duração suficiente."
+                GoalNotEvaluatedReason.FEW_WORDS -> "Não avaliada: a transcrição tem poucas palavras."
+                GoalNotEvaluatedReason.NO_TRANSCRIPT -> "Não avaliada: esta meta precisa de transcrição."
+                else -> "Não avaliada: medida indisponível nesta sessão."
+            }
     }
 }

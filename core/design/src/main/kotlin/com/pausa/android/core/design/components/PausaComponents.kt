@@ -71,7 +71,9 @@ enum class BannerSeverity {
     ERROR,
 }
 
-enum class PausaTab(val label: String) {
+enum class PausaTab(
+    val label: String,
+) {
     TODAY("Hoje"),
     HISTORY("Histórico"),
     SETTINGS("Ajustes"),
@@ -88,16 +90,18 @@ fun PausaPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .heightIn(min = PausaSpacing.PrimaryButtonMinHeight)
-            .widthIn(min = PausaSpacing.MinTouchTarget),
+        modifier =
+            modifier
+                .heightIn(min = PausaSpacing.PrimaryButtonMinHeight)
+                .widthIn(min = PausaSpacing.MinTouchTarget),
         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = PausaColors.MintAccent,
-            contentColor = PausaColors.OnMint,
-            disabledContainerColor = PausaColors.DisabledContainer,
-            disabledContentColor = PausaColors.DisabledContent,
-        ),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = PausaColors.MintAccent,
+                contentColor = PausaColors.OnMint,
+                disabledContainerColor = PausaColors.DisabledContainer,
+                disabledContentColor = PausaColors.DisabledContent,
+            ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
     ) {
         if (icon != null) {
@@ -132,20 +136,23 @@ fun PausaSecondaryButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .heightIn(min = PausaSpacing.MinTouchTarget)
-            .widthIn(min = PausaSpacing.MinTouchTarget),
+        modifier =
+            modifier
+                .heightIn(min = PausaSpacing.MinTouchTarget)
+                .widthIn(min = PausaSpacing.MinTouchTarget),
         shape = RoundedCornerShape(PausaSpacing.ButtonRadius),
-        border = BorderStroke(
-            width = PausaSpacing.BorderWidth,
-            color = if (enabled) borderColor else PausaColors.BorderSubtle.copy(alpha = 0.5f),
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = PausaColors.Surface,
-            contentColor = contentColor,
-            disabledContainerColor = PausaColors.Surface.copy(alpha = 0.6f),
-            disabledContentColor = PausaColors.DisabledContent,
-        ),
+        border =
+            BorderStroke(
+                width = PausaSpacing.BorderWidth,
+                color = if (enabled) borderColor else PausaColors.BorderSubtle.copy(alpha = 0.5f),
+            ),
+        colors =
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = PausaColors.Surface,
+                contentColor = contentColor,
+                disabledContainerColor = PausaColors.Surface.copy(alpha = 0.6f),
+                disabledContentColor = PausaColors.DisabledContent,
+            ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
         if (icon != null) {
@@ -206,10 +213,11 @@ fun PausaPulseRings(
             pulseProgress.snapTo(1f)
             pulseProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(
-                    durationMillis = (60_000 / bpm.coerceIn(30, 90)).coerceIn(350, 900),
-                    easing = FastOutSlowInEasing,
-                ),
+                animationSpec =
+                    tween(
+                        durationMillis = (60_000 / bpm.coerceIn(30, 90)).coerceIn(350, 900),
+                        easing = FastOutSlowInEasing,
+                    ),
             )
         } else if (paused || !active || reduceMotion) {
             pulseProgress.animateTo(
@@ -219,17 +227,19 @@ fun PausaPulseRings(
         }
     }
 
-    val stateDescription = when {
-        paused -> "Pulso pausado, $bpm BPM"
-        !active -> "Pulso desligado"
-        reduceMotion -> "Pulso visual discreto, $bpm BPM"
-        else -> "Pulso visual ativo, $bpm BPM"
-    }
+    val stateDescription =
+        when {
+            paused -> "Pulso pausado, $bpm BPM"
+            !active -> "Pulso desligado"
+            reduceMotion -> "Pulso visual discreto, $bpm BPM"
+            else -> "Pulso visual ativo, $bpm BPM"
+        }
 
     Box(
-        modifier = modifier.semantics {
-            contentDescription = stateDescription
-        },
+        modifier =
+            modifier.semantics {
+                contentDescription = stateDescription
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -241,17 +251,19 @@ fun PausaPulseRings(
             val baseAlphas = listOf(0.14f, 0.24f, 0.42f)
 
             baseRatios.forEachIndexed { index, ratio ->
-                val expansion = if (active && !paused && !reduceMotion) {
-                    progress * (0.04f - index * 0.008f)
-                } else {
-                    0f
-                }
-                val ringAlpha = when {
-                    paused -> baseAlphas[index] * 0.55f
-                    !active -> baseAlphas[index] * 0.35f
-                    reduceMotion -> baseAlphas[index] * 0.8f
-                    else -> (baseAlphas[index] + progress * 0.2f).coerceAtMost(1f)
-                }
+                val expansion =
+                    if (active && !paused && !reduceMotion) {
+                        progress * (0.04f - index * 0.008f)
+                    } else {
+                        0f
+                    }
+                val ringAlpha =
+                    when {
+                        paused -> baseAlphas[index] * 0.55f
+                        !active -> baseAlphas[index] * 0.35f
+                        reduceMotion -> baseAlphas[index] * 0.8f
+                        else -> (baseAlphas[index] + progress * 0.2f).coerceAtMost(1f)
+                    }
                 drawCircle(
                     color = PausaColors.MintAccent.copy(alpha = ringAlpha),
                     radius = minDim * (ratio + expansion),
@@ -261,12 +273,13 @@ fun PausaPulseRings(
             }
 
             // Núcleo discreto
-            val dotAlpha = when {
-                paused -> 0.45f
-                !active -> 0.25f
-                reduceMotion -> 0.75f
-                else -> 0.65f + progress * 0.35f
-            }
+            val dotAlpha =
+                when {
+                    paused -> 0.45f
+                    !active -> 0.25f
+                    reduceMotion -> 0.75f
+                    else -> 0.65f + progress * 0.35f
+                }
             val dotRadius = minDim * if (reduceMotion || paused || !active) 0.032f else (0.03f + progress * 0.012f)
             drawCircle(
                 color = PausaColors.MintAccent.copy(alpha = dotAlpha),
@@ -289,9 +302,10 @@ fun PausaWaveformBars(
     if (amplitudes.isEmpty()) return
 
     Canvas(
-        modifier = modifier.semantics {
-            contentDescription = "Nível de áudio com ${amplitudes.size} amostras"
-        },
+        modifier =
+            modifier.semantics {
+                contentDescription = "Nível de áudio com ${amplitudes.size} amostras"
+            },
     ) {
         val count = amplitudes.size
         val barSpacing = 3.dp.toPx()
@@ -363,15 +377,17 @@ fun PausaStatusBanner(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = when (severity) {
-                    BannerSeverity.INFO -> "Informação"
-                    BannerSeverity.WARNING -> "Aviso"
-                    BannerSeverity.ERROR -> "Erro"
-                },
+                contentDescription =
+                    when (severity) {
+                        BannerSeverity.INFO -> "Informação"
+                        BannerSeverity.WARNING -> "Aviso"
+                        BannerSeverity.ERROR -> "Erro"
+                    },
                 tint = accentColor,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -489,43 +505,45 @@ fun PausaBottomBar(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(PausaColors.Background)
-            .navigationBarsPadding(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(PausaColors.Background)
+                .navigationBarsPadding(),
     ) {
         HorizontalDivider(
             thickness = PausaSpacing.BorderWidth,
             color = PausaColors.BorderSubtle,
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PausaSpacing.Xs, vertical = PausaSpacing.Xs),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PausaSpacing.Xs, vertical = PausaSpacing.Xs),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PausaTab.entries.forEach { tab ->
                 val isSelected = tab == selected
                 val contentColor = if (isSelected) PausaColors.MintAccent else PausaColors.TextSecondary
-                val icon = when (tab) {
-                    PausaTab.TODAY -> Icons.Outlined.Home
-                    PausaTab.HISTORY -> Icons.Outlined.History
-                    PausaTab.SETTINGS -> Icons.Outlined.Settings
-                }
+                val icon =
+                    when (tab) {
+                        PausaTab.TODAY -> Icons.Outlined.Home
+                        PausaTab.HISTORY -> Icons.Outlined.History
+                        PausaTab.SETTINGS -> Icons.Outlined.Settings
+                    }
 
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = PausaSpacing.MinTouchTarget)
-                        .semantics {
-                            this.selected = isSelected
-                        }
-                        .clickable(
-                            role = Role.Tab,
-                            onClick = { onSelect(tab) },
-                        )
-                        .padding(horizontal = 2.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = PausaSpacing.MinTouchTarget)
+                            .semantics {
+                                this.selected = isSelected
+                            }.clickable(
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            ).padding(horizontal = 2.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -537,9 +555,10 @@ fun PausaBottomBar(
                     )
                     Text(
                         text = tab.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         color = contentColor,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -557,9 +576,10 @@ fun PausaBottomBar(
 private fun PausaDesignPreview() {
     PausaTheme {
         Column(
-            modifier = Modifier
-                .background(PausaColors.Background)
-                .padding(PausaSpacing.ScreenHorizontalPadding),
+            modifier =
+                Modifier
+                    .background(PausaColors.Background)
+                    .padding(PausaSpacing.ScreenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md),
         ) {
             PausaPulseRings(
@@ -568,15 +588,17 @@ private fun PausaDesignPreview() {
                 paused = false,
                 reduceMotion = false,
                 pulseTick = 1L,
-                modifier = Modifier
-                    .size(160.dp)
-                    .align(Alignment.CenterHorizontally),
+                modifier =
+                    Modifier
+                        .size(160.dp)
+                        .align(Alignment.CenterHorizontally),
             )
             PausaWaveformBars(
                 amplitudes = listOf(0.2f, 0.5f, 0.8f, 0.4f, 0.9f, 0.3f, 0.6f, 0.25f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(36.dp),
             )
             PausaMetricCard(
                 label = "RITMO ESTIMADO",
