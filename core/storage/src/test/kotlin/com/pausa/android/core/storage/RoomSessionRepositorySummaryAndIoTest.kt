@@ -17,6 +17,7 @@ import com.pausa.android.core.storage.db.FillerEventEntity
 import com.pausa.android.core.storage.db.MetricEntity
 import com.pausa.android.core.storage.db.PausaDao
 import com.pausa.android.core.storage.db.PausaDatabase
+import com.pausa.android.core.storage.db.SessionAudioRefRow
 import com.pausa.android.core.storage.db.SessionEntity
 import com.pausa.android.core.storage.db.SessionSummaryRow
 import com.pausa.android.core.storage.db.SpeechIntervalEntity
@@ -325,6 +326,14 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun getPendingDeleteIds(): List<String> = emptyList()
 
+        override suspend fun getPendingDeleteSessionAudioRows(): List<SessionAudioRefRow> = emptyList()
+
+        override suspend fun getPendingDeleteAudioAssets(): List<AudioAssetEntity> = emptyList()
+
+        override suspend fun getAudioAssetsByIds(audioIds: List<String>): List<AudioAssetEntity> = emptyList()
+
+        override suspend fun getAllAudioAssets(): List<AudioAssetEntity> = emptyList()
+
         override suspend fun getAllSessionIds(): List<String> = sessionById.keys.toList()
 
         override suspend fun getPendingDeleteAudioIds(): List<String> = emptyList()
@@ -333,13 +342,23 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun getSessionIdsWithExpiredAudio(nowUtcMs: Long): List<String> = emptyList()
 
+        override suspend fun getExpiredSessionAudioRows(nowUtcMs: Long): List<SessionAudioRefRow> = emptyList()
+
         override suspend fun markPendingDelete(sessionId: String) = Unit
+
+        override suspend fun markAllSessionsPendingDelete() = Unit
 
         override suspend fun markAudioPendingDeleteOfSession(sessionId: String) = Unit
 
+        override suspend fun markAllAudioAssetsPendingDelete() = Unit
+
         override suspend fun markAudioPendingDelete(audioId: String) = Unit
 
+        override suspend fun markAudioAssetsPendingDelete(audioIds: List<String>) = Unit
+
         override suspend fun cancelExportJobsOfSession(sessionId: String) = Unit
+
+        override suspend fun cancelAllActiveExportJobs() = Unit
 
         override suspend fun updateSessionAnalysis(
             sessionId: String,
@@ -351,12 +370,18 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun clearAudioReferenceTo(audioId: String) = Unit
 
+        override suspend fun clearAudioReferences(audioIds: List<String>) = Unit
+
         override suspend fun deleteAudioAsset(audioId: String) = Unit
+
+        override suspend fun deleteAudioAssetsByIds(audioIds: List<String>) = Unit
 
         override suspend fun deleteAllAudioAssets() = Unit
 
         override suspend fun deleteAllSessions() = Unit
 
         override suspend fun deleteSessionById(sessionId: String) = Unit
+
+        override suspend fun deleteSessionsByIds(sessionIds: List<String>) = Unit
     }
 }

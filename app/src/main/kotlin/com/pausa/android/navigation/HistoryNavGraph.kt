@@ -11,6 +11,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
+import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.history.EvolutionScreen
 import com.pausa.android.feature.history.HistoryItemUi
 import com.pausa.android.feature.history.HistoryPeriodFilter
@@ -20,12 +21,15 @@ import com.pausa.android.feature.history.buildEvolutionSeries
 internal fun NavGraphBuilder.historyNavGraph(
     navController: NavController,
     container: AppContainer,
+    prefs: UserPreferences,
 ) {
     val orchestrator = container.sessionOrchestrator
 
     // S10 — Histórico (tab raiz)
     composable(PausaRoutes.HISTORY) {
-        val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
+        val summariesOrNull by container.sessionRepository.observeSummaries().collectAsState(initial = null)
+        val isHistoryLoading = summariesOrNull == null
+        val summaries = summariesOrNull.orEmpty()
         val historyItems = remember(summaries) { summaries.map(HistoryItemUi::fromSessionSummary) }
         var selectedHistoryPeriod by rememberSaveable { mutableStateOf(HistoryPeriodFilter.DAYS_30) }
         HistoryScreen(
@@ -41,12 +45,15 @@ internal fun NavGraphBuilder.historyNavGraph(
             onOpenEvolution = {
                 navController.navigate(PausaRoutes.EVOLUTION)
             },
+            isLoading = isHistoryLoading,
         )
     }
 
     // S11 — Evolução
     composable(PausaRoutes.EVOLUTION) {
-        val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
+        val summariesOrNull by container.sessionRepository.observeSummaries().collectAsState(initial = null)
+        val isHistoryLoading = summariesOrNull == null
+        val summaries = summariesOrNull.orEmpty()
         val seriesList =
             remember(summaries) {
                 buildEvolutionSeries(summaries.map(HistoryItemUi::fromSessionSummary))
@@ -57,6 +64,9 @@ internal fun NavGraphBuilder.historyNavGraph(
             selectedSeriesKey = selectedEvolutionSeriesKey,
             onSelectSeries = { selectedEvolutionSeriesKey = it },
             onBack = { navController.popBackStack() },
+            isLoading = isHistoryLoading,
+            targetWpmMin = prefs.targetWpmMin,
+            targetWpmMax = prefs.targetWpmMax,
         )
     }
 }

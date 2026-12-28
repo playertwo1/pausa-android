@@ -73,6 +73,14 @@ internal fun NavGraphBuilder.reportNavGraph(
     ) { entry ->
         val sessionId = entry.arguments?.getString("sessionId").orEmpty()
         val coroutineScope = rememberCoroutineScope()
+        val exitReport: () -> Unit = {
+            coroutineScope.launch {
+                orchestrator.finishReview(sessionId)
+                if (!navController.popBackStack()) {
+                    navController.navigateToToday()
+                }
+            }
+        }
         val returnToToday = {
             coroutineScope.launch {
                 orchestrator.finishReview(sessionId)
@@ -80,10 +88,7 @@ internal fun NavGraphBuilder.reportNavGraph(
             }
             Unit
         }
-        SuspendResetToTodayBackHandler(
-            onBeforeReset = { orchestrator.finishReview(sessionId) },
-            navController = navController,
-        )
+        BackHandler(onBack = exitReport)
         val detailState by container.sessionRepository
             .observeDetailState(sessionId)
             .collectAsState(initial = SessionDetailUiState.Loading)
@@ -115,7 +120,7 @@ internal fun NavGraphBuilder.reportNavGraph(
                 ReportScreen(
                     detail = currentDetail,
                     goal = sessionGoal,
-                    onBack = returnToToday,
+                    onBack = exitReport,
                     onOpenReview = {
                         navController.navigate(PausaRoutes.review(sessionId))
                     },
@@ -166,6 +171,9 @@ internal fun NavGraphBuilder.reportNavGraph(
         val detailState by container.sessionRepository
             .observeDetailState(sessionId)
             .collectAsState(initial = SessionDetailUiState.Loading)
+        DisposableEffect(Unit) {
+            onDispose { orchestrator.stopPlayback() }
+        }
         var isSavingRevision by remember { mutableStateOf(false) }
         when (val state = detailState) {
             SessionDetailUiState.Loading -> {
@@ -198,6 +206,9 @@ internal fun NavGraphBuilder.reportNavGraph(
                     initialSelectedFillerId = fillerId,
                     onTogglePlayRange = { window ->
                         orchestrator.togglePlayRange(currentDetail, window)
+                    },
+                    onStopPlayback = {
+                        orchestrator.stopPlayback()
                     },
                     onRetryPlayback = { window ->
                         orchestrator.togglePlayRange(currentDetail, window)

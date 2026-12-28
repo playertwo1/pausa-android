@@ -11,11 +11,16 @@ import com.pausa.android.core.domain.port.AudioPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Reprodutor de trechos PCM signed 16-bit via [AudioTrack] a partir de bytes descriptografados
@@ -47,9 +52,9 @@ class PcmAudioPlayer internal constructor(
     private val _playbackError = MutableStateFlow<AudioPlaybackError?>(null)
     override val playbackError: StateFlow<AudioPlaybackError?> = _playbackError.asStateFlow()
 
-    private val stopRequested = AtomicBoolean(false)
-
-    @Volatile
+    private val playbackGeneration = AtomicLong(0L)
+    private val playbackMutex = Mutex()
+    private val sinkLock = Any()
     private var activeSink: PlaybackSink? = null
 
     override fun clearError() {
@@ -61,9 +66,8 @@ class PcmAudioPlayer internal constructor(
         startMs: Long,
         endMs: Long,
     ) {
-        stop()
-        stopRequested.set(false)
-        _playbackError.value = null
+        val generation = playbackGeneration.incrementAndGet()
+        detachActiveSink(generation, clearError = true)?.stopAndRelease()
 
         withContext(playbackDispatcher) {
             val sampleRate = audio.sampleRate.coerceAtLeast(1)
@@ -78,75 +82,131 @@ class PcmAudioPlayer internal constructor(
                     marginMs = marginMs,
                 ) ?: return@withContext
 
+            if (!isCurrentGeneration(generation)) return@withContext
+
+            val loaded = pcmProvider(audio, range.startSample, range.sampleCount)
+            if (!isCurrentGeneration(generation)) return@withContext
+
             val pcmBytes =
-                when (val loaded = pcmProvider(audio, range.startSample, range.sampleCount)) {
+                when (loaded) {
                     is PcmLoadResult.Success -> loaded.pcmBytes
                     is PcmLoadResult.Failure -> {
-                        _playbackError.value = loaded.error
+                        synchronized(sinkLock) {
+                            if (playbackGeneration.get() == generation) {
+                                _playbackError.value = loaded.error
+                            }
+                        }
                         return@withContext
                     }
                 }
             val alignedEndByte = (pcmBytes.size / bytesPerFrame) * bytesPerFrame
             if (alignedEndByte <= 0) {
-                _playbackError.value =
-                    AudioPlaybackError(
-                        reason = AudioPlaybackErrorReason.CORRUPT_OR_EMPTY,
-                        message = "O arquivo de áudio local está vazio ou corrompido.",
-                    )
+                synchronized(sinkLock) {
+                    if (playbackGeneration.get() == generation) {
+                        _playbackError.value =
+                            AudioPlaybackError(
+                                reason = AudioPlaybackErrorReason.CORRUPT_OR_EMPTY,
+                                message = "O arquivo de áudio local está vazio ou corrompido.",
+                            )
+                    }
+                }
                 return@withContext
             }
 
-            var sink: PlaybackSink? = null
-            try {
-                val createdSink = sinkFactory(sampleRate, channels, bytesPerFrame)
-                sink = createdSink
-                activeSink = createdSink
-                _isPlaying.value = true
-                _currentPositionMs.value = range.clampedStartMs
+            playbackMutex.withLock {
+                if (!isCurrentGeneration(generation)) return@withLock
 
-                createdSink.play()
-                var offset = 0
-                val chunkBytes = bytesPerFrame * CHUNK_FRAMES
+                var sink: PlaybackSink? = null
+                try {
+                    val createdSink = sinkFactory(sampleRate, channels, bytesPerFrame)
+                    val registered =
+                        synchronized(sinkLock) {
+                            if (playbackGeneration.get() == generation) {
+                                activeSink = createdSink
+                                _isPlaying.value = true
+                                _currentPositionMs.value = range.clampedStartMs
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    if (!registered) {
+                        createdSink.stopAndRelease()
+                        return@withLock
+                    }
+                    sink = createdSink
 
-                while (offset < alignedEndByte && !stopRequested.get()) {
-                    val toWrite = minOf(chunkBytes, alignedEndByte - offset)
-                    val written = createdSink.write(pcmBytes, offset, toWrite)
-                    if (written <= 0) break
+                    createdSink.play()
+                    var offset = 0
+                    val chunkBytes = bytesPerFrame * CHUNK_FRAMES
 
-                    offset += written
-                    val absoluteFrame = range.startFrame + (offset / bytesPerFrame)
-                    _currentPositionMs.value = (absoluteFrame * 1_000L) / sampleRate
+                    while (offset < alignedEndByte && isCurrentGeneration(generation)) {
+                        val toWrite = minOf(chunkBytes, alignedEndByte - offset)
+                        val written = createdSink.write(pcmBytes, offset, toWrite)
+                        if (written <= 0) break
+
+                        offset += written
+                        val absoluteFrame = range.startFrame + (offset / bytesPerFrame)
+                        if (playbackGeneration.get() == generation) {
+                            _currentPositionMs.value = (absoluteFrame * 1_000L) / sampleRate
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    synchronized(sinkLock) {
+                        if (playbackGeneration.get() == generation) {
+                            _playbackError.value =
+                                AudioPlaybackError(
+                                    reason = AudioPlaybackErrorReason.OUTPUT_ERROR,
+                                    message = "Não foi possível reproduzir o trecho de áudio neste aparelho.",
+                                )
+                        }
+                    }
+                } finally {
+                    sink?.stopAndRelease()
+                    synchronized(sinkLock) {
+                        if (sink != null && activeSink === sink) {
+                            activeSink = null
+                        }
+                        if (playbackGeneration.get() == generation) {
+                            _isPlaying.value = false
+                        }
+                    }
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                _playbackError.value =
-                    AudioPlaybackError(
-                        reason = AudioPlaybackErrorReason.OUTPUT_ERROR,
-                        message = "Não foi possível reproduzir o trecho de áudio neste aparelho.",
-                    )
-            } finally {
-                _isPlaying.value = false
-                sink?.stopAndRelease()
-                activeSink = null
             }
         }
     }
 
     override suspend fun pause() {
-        stopRequested.set(true)
-        activeSink?.pause()
-        _isPlaying.value = false
+        val generation = playbackGeneration.incrementAndGet()
+        val sink = detachActiveSink(generation)
+        sink?.pause()
+        sink?.stopAndRelease()
     }
 
     override suspend fun stop() {
-        stopRequested.set(true)
-        val sink = activeSink
-        activeSink = null
-        sink?.stopAndRelease()
-        _isPlaying.value = false
-        _playbackError.value = null
+        val generation = playbackGeneration.incrementAndGet()
+        detachActiveSink(generation, clearError = true)?.stopAndRelease()
     }
+
+    private fun detachActiveSink(
+        generation: Long,
+        clearError: Boolean = false,
+    ): PlaybackSink? =
+        synchronized(sinkLock) {
+            val current = activeSink
+            activeSink = null
+            if (playbackGeneration.get() == generation) {
+                _isPlaying.value = false
+                if (clearError) {
+                    _playbackError.value = null
+                }
+            }
+            current
+        }
+
+    private suspend fun isCurrentGeneration(generation: Long): Boolean = playbackGeneration.get() == generation && currentCoroutineContext().isActive
 
     internal data class SampleRange(
         val clampedStartMs: Long,
@@ -172,20 +232,36 @@ class PcmAudioPlayer internal constructor(
     private class AudioTrackSink(
         private val track: AudioTrack,
     ) : PlaybackSink {
+        private val released = AtomicBoolean(false)
+
         override fun play() {
-            track.play()
+            if (released.get()) return
+            try {
+                track.play()
+            } catch (_: IllegalStateException) {
+                // Ignora se já liberado.
+            }
         }
 
         override fun write(
             data: ByteArray,
             offset: Int,
             size: Int,
-        ): Int = track.write(data, offset, size)
+        ): Int {
+            if (released.get()) return 0
+            return try {
+                track.write(data, offset, size)
+            } catch (_: IllegalStateException) {
+                0
+            }
+        }
 
         override fun pause() {
+            if (released.get()) return
             try {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                     track.pause()
+                    track.flush()
                 }
             } catch (_: IllegalStateException) {
                 // Ignora se já liberado.
@@ -193,6 +269,7 @@ class PcmAudioPlayer internal constructor(
         }
 
         override fun stopAndRelease() {
+            if (!released.compareAndSet(false, true)) return
             try {
                 if (track.state == AudioTrack.STATE_INITIALIZED &&
                     track.playState != AudioTrack.PLAYSTATE_STOPPED

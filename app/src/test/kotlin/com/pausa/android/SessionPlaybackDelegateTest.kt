@@ -9,12 +9,16 @@ import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionStatus
 import com.pausa.android.core.domain.port.AudioPlayer
 import com.pausa.android.feature.report.PlaybackWindow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -53,6 +57,41 @@ class SessionPlaybackDelegateTest {
 
             assertEquals(1, player.pauseCalls)
             assertEquals(1, player.playRangeCalls.size)
+        }
+
+    @Test
+    fun togglePlayRange_switchesToNewWindowWhenPlayingDifferentWindow() =
+        runTest {
+            val player = FakeAudioPlayer()
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val firstWindow =
+                PlaybackWindow(
+                    startMs = 1_000L,
+                    endMs = 4_000L,
+                    focusStartMs = 2_000L,
+                    focusEndMs = 3_000L,
+                )
+            val secondWindow =
+                PlaybackWindow(
+                    startMs = 5_000L,
+                    endMs = 8_000L,
+                    focusStartMs = 6_000L,
+                    focusEndMs = 7_000L,
+                )
+
+            delegate.togglePlayRange(detail, firstWindow)
+            advanceUntilIdle()
+            assertEquals(1, player.playRangeCalls.size)
+
+            delegate.togglePlayRange(detail, secondWindow)
+            advanceUntilIdle()
+
+            assertEquals(1, player.stopCalls)
+            assertEquals(0, player.pauseCalls)
+            assertEquals(2, player.playRangeCalls.size)
+            assertEquals(5_000L, player.playRangeCalls.last().second)
+            assertEquals(8_000L, player.playRangeCalls.last().third)
         }
 
     @Test
@@ -97,6 +136,122 @@ class SessionPlaybackDelegateTest {
             assertNull(null)
         }
 
+    @Test
+    fun togglePlayRange_cancelsPreviousInFlightJobOnRapidToggle() =
+        runTest {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            var callIndex = 0
+            val player =
+                FakeAudioPlayer(
+                    onPlayRange = {
+                        if (++callIndex == 1) firstGate.await() else secondGate.await()
+                    },
+                )
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val firstWindow = PlaybackWindow(0L, 2_000L, 500L, 1_500L)
+            val secondWindow = PlaybackWindow(3_000L, 5_000L, 3_500L, 4_500L)
+
+            delegate.togglePlayRange(detail, firstWindow)
+            runCurrent()
+            assertEquals(1, player.playRangeCalls.size)
+            assertEquals(0, player.cancelledPlayRangeCalls)
+
+            // Rapid second toggle while the first playRange is still suspended cancels the first job.
+            delegate.togglePlayRange(detail, secondWindow)
+            runCurrent()
+
+            assertEquals(1, player.cancelledPlayRangeCalls)
+            assertEquals(2, player.playRangeCalls.size)
+            assertEquals(3_000L, player.playRangeCalls.last().second)
+            assertEquals(5_000L, player.playRangeCalls.last().third)
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, player.cancelledPlayRangeCalls)
+        }
+
+    @Test
+    fun stopPlayback_cancelsInFlightPlayRangeJobAndStopsPlayer() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val player = FakeAudioPlayer(onPlayRange = { gate.await() })
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+
+            delegate.togglePlayRange(
+                sampleDetail(withAudio = true),
+                PlaybackWindow(0L, 2_000L, 500L, 1_500L),
+            )
+            runCurrent()
+
+            delegate.stopPlayback()
+            advanceUntilIdle()
+
+            assertEquals(1, player.cancelledPlayRangeCalls)
+            assertEquals(1, player.stopCalls)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun togglePlayRange_whilePlayingCancelsActiveJobAndPauses() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val player =
+                FakeAudioPlayer(
+                    markPlayingBeforeSuspend = true,
+                    onPlayRange = { gate.await() },
+                )
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val window = PlaybackWindow(0L, 2_000L, 500L, 1_500L)
+
+            delegate.togglePlayRange(detail, window)
+            runCurrent()
+
+            delegate.togglePlayRange(detail, window)
+            advanceUntilIdle()
+
+            assertEquals(1, player.cancelledPlayRangeCalls)
+            assertEquals(1, player.pauseCalls)
+            assertFalse(player.isPlaying.value)
+        }
+
+    @Test
+    fun togglePlayRange_whilePlayingDifferentWindowCancelsActiveJobStopsAndPlaysNewWindow() =
+        runTest {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            var callIndex = 0
+            val player =
+                FakeAudioPlayer(
+                    markPlayingBeforeSuspend = true,
+                    onPlayRange = {
+                        if (++callIndex == 1) firstGate.await() else secondGate.await()
+                    },
+                )
+            val delegate = SessionPlaybackDelegate(scope = this, audioPlayer = player)
+            val detail = sampleDetail(withAudio = true)
+            val firstWindow = PlaybackWindow(0L, 2_000L, 500L, 1_500L)
+            val secondWindow = PlaybackWindow(3_000L, 5_000L, 3_500L, 4_500L)
+
+            delegate.togglePlayRange(detail, firstWindow)
+            runCurrent()
+
+            delegate.togglePlayRange(detail, secondWindow)
+            runCurrent()
+
+            assertEquals(1, player.cancelledPlayRangeCalls)
+            assertEquals(1, player.stopCalls)
+            assertEquals(0, player.pauseCalls)
+            assertEquals(2, player.playRangeCalls.size)
+            assertEquals(3_000L, player.playRangeCalls.last().second)
+            assertEquals(5_000L, player.playRangeCalls.last().third)
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+        }
+
     private fun sampleDetail(withAudio: Boolean): SessionDetail {
         val asset =
             if (withAudio) {
@@ -139,12 +294,16 @@ class SessionPlaybackDelegateTest {
         )
     }
 
-    private class FakeAudioPlayer : AudioPlayer {
+    private class FakeAudioPlayer(
+        private val markPlayingBeforeSuspend: Boolean = false,
+        private val onPlayRange: suspend () -> Unit = {},
+    ) : AudioPlayer {
         private val _isPlaying = MutableStateFlow(false)
         override val isPlaying: StateFlow<Boolean> = _isPlaying
         override val currentPositionMs: StateFlow<Long> = MutableStateFlow(0L)
 
         val playRangeCalls = mutableListOf<Triple<AudioHandle, Long, Long>>()
+        var cancelledPlayRangeCalls = 0
         var pauseCalls = 0
         var stopCalls = 0
 
@@ -154,7 +313,17 @@ class SessionPlaybackDelegateTest {
             endMs: Long,
         ) {
             playRangeCalls += Triple(audio, startMs, endMs)
-            _isPlaying.value = true
+            if (markPlayingBeforeSuspend) {
+                _isPlaying.value = true
+            }
+            try {
+                onPlayRange()
+                _isPlaying.value = true
+            } catch (ce: CancellationException) {
+                cancelledPlayRangeCalls++
+                _isPlaying.value = false
+                throw ce
+            }
         }
 
         override suspend fun pause() {

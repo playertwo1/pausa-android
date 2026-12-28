@@ -1,5 +1,6 @@
 package com.pausa.android.navigation
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,12 +23,14 @@ internal fun NavGraphBuilder.settingsNavGraph(
     container: AppContainer,
     prefs: UserPreferences,
     manifests: List<ModelManifest>,
+    onLaunchModelImport: (ModelManifest) -> Unit,
     onShareJson: (String) -> Unit,
 ) {
     val orchestrator = container.sessionOrchestrator
 
     // S12 — Ajustes (tab raiz)
     composable(PausaRoutes.SETTINGS) {
+        val modelManagementState by orchestrator.modelManagementState.collectAsState()
         SettingsScreen(
             state =
                 SettingsUiState(
@@ -35,13 +38,22 @@ internal fun NavGraphBuilder.settingsNavGraph(
                     availableModels = manifests,
                     appVersion = BuildConfig.VERSION_NAME,
                     flavor = BuildConfig.FLAVOR,
-                    allowModelDownload = BuildConfig.ALLOW_MODEL_DOWNLOAD,
+                    allowModelDownload = false,
+                    importingModelId = modelManagementState.importingModelId,
+                    modelStatusMessage = modelManagementState.statusMessage,
+                    modelErrorMessage = modelManagementState.errorMessage,
                 ),
-            onDownloadOrImportModel = {
-                navController.navigate(PausaRoutes.PREPARATION)
+            onDownloadOrImportModel = { model ->
+                onLaunchModelImport(model)
+            },
+            onSelectActiveModel = { modelId ->
+                orchestrator.setActiveModel(modelId)
             },
             onRemoveModel = { model ->
                 orchestrator.removeModel(model.id)
+            },
+            onDismissModelFeedback = {
+                orchestrator.dismissModelFeedback()
             },
             onOpenMetronome = {
                 navController.navigate(PausaRoutes.METRONOME)
@@ -59,6 +71,9 @@ internal fun NavGraphBuilder.settingsNavGraph(
     composable(PausaRoutes.PRIVACY) {
         val coroutineScope = rememberCoroutineScope()
         val privacyExportState by orchestrator.privacyExportState.collectAsState()
+        DisposableEffect(Unit) {
+            onDispose { orchestrator.clearPrivacyTransientMessages() }
+        }
         PrivacyScreen(
             state =
                 PrivacyUiState(
@@ -67,8 +82,10 @@ internal fun NavGraphBuilder.settingsNavGraph(
                     exportPreviewJson = privacyExportState.exportPreviewJson,
                     isGeneratingPreview = privacyExportState.isGeneratingPreview,
                     isDeletingAll = privacyExportState.isDeletingAll,
-                    statusMessage = privacyExportState.statusMessage,
-                    errorMessage = privacyExportState.errorMessage,
+                    exportStatusMessage = privacyExportState.exportStatusMessage,
+                    exportErrorMessage = privacyExportState.exportErrorMessage,
+                    deleteStatusMessage = privacyExportState.deleteStatusMessage,
+                    deleteErrorMessage = privacyExportState.deleteErrorMessage,
                 ),
             onNavigateBack = { navController.popBackStack() },
             onSelectRetentionPolicy = { policy ->
@@ -93,8 +110,14 @@ internal fun NavGraphBuilder.settingsNavGraph(
                     }
                 }
             },
+            onDismissExportFeedback = {
+                orchestrator.dismissExportFeedback()
+            },
             onDeleteAllSessions = {
                 orchestrator.deleteAllSessions()
+            },
+            onDismissDeleteFeedback = {
+                orchestrator.dismissDeleteFeedback()
             },
         )
     }
