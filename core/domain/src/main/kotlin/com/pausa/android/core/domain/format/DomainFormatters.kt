@@ -53,3 +53,20 @@ fun formatModeLabel(mode: SessionMode): String =
     when (mode) {
         SessionMode.FREE_SPEECH -> "Fala livre"
     }
+
+fun formatModelDisplayName(modelId: String?): String {
+    val normalized = modelId?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (normalized.isEmpty()) return "Sem modelo"
+    return when {
+        normalized == "whisper-tiny-pt-q5_1" ||
+            normalized == "whisper-tiny-pt" ||
+            normalized.contains("whisper-tiny")
+        -> "Voz Compacta (PT-BR)"
+        normalized == "whisper-base-pt-q5_1" ||
+            normalized == "whisper-base-pt" ||
+            normalized.contains("whisper-base")
+        -> "Voz Equilibrada (PT-BR)"
+        normalized.contains("whisper-small") -> "Voz Detalhada (PT-BR)"
+        else -> "Modelo local personalizado"
+    }
+}

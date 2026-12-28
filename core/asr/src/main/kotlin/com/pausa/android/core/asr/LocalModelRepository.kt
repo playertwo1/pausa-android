@@ -3,16 +3,19 @@ package com.pausa.android.core.asr
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.port.ModelRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -20,7 +23,7 @@ import java.util.Locale
 
 /**
  * Repositório local de modelos ASR com validação de URL allowlist, espaço livre,
- * tamanho, SHA-256 em arquivo temporário `.part` e promoção por rename atômico (SPEC §4.4, AC05).
+ * tamanho, SHA-256 em passagem única no arquivo temporário `.part` e promoção por rename atômico (SPEC §4.4, AC05).
  */
 class LocalModelRepository(
     private val modelsDir: File,
@@ -56,6 +59,30 @@ class LocalModelRepository(
         filePath: String,
     ): Result<ModelManifest> =
         withContext(Dispatchers.IO) {
+            val sourceFile = File(filePath)
+            if (!sourceFile.isFile || !sourceFile.canRead()) {
+                return@withContext Result.failure(
+                    ModelVerificationException(
+                        modelId = manifest.id,
+                        reason = "Arquivo de origem inexistente ou ilegível: '$filePath'.",
+                        failureReason = ModelImportFailureReason.UNREADABLE_SOURCE,
+                    ),
+                )
+            }
+            verifyAndInstall(
+                manifest = manifest,
+                openInputStream = { FileInputStream(sourceFile) },
+                expectedSizeBytes = sourceFile.length(),
+            )
+        }
+
+    override suspend fun verifyAndInstall(
+        manifest: ModelManifest,
+        openInputStream: () -> InputStream,
+        expectedSizeBytes: Long?,
+        onProgress: (Float) -> Unit,
+    ): Result<ModelManifest> =
+        withContext(Dispatchers.IO) {
             mutex.withLock {
                 try {
                     ModelManifestCatalog.validateManifest(manifest, allowlistValidator)
@@ -63,21 +90,12 @@ class LocalModelRepository(
                     return@withLock Result.failure(e)
                 }
 
-                val sourceFile = File(filePath)
-                if (!sourceFile.isFile || !sourceFile.canRead()) {
-                    val failure =
-                        ModelVerificationException(
-                            manifest.id,
-                            "Arquivo de origem inexistente ou ilegível: '$filePath'.",
-                        )
-                    return@withLock Result.failure(failure)
-                }
-
                 if (!modelsDir.exists() && !modelsDir.mkdirs()) {
                     return@withLock Result.failure(
                         ModelVerificationException(
-                            manifest.id,
-                            "Não foi possível criar o diretório de modelos: '${modelsDir.absolutePath}'.",
+                            modelId = manifest.id,
+                            reason = "Não foi possível criar o diretório de modelos: '${modelsDir.absolutePath}'.",
+                            failureReason = ModelImportFailureReason.IO_ERROR,
                         ),
                     )
                 }
@@ -93,6 +111,25 @@ class LocalModelRepository(
                     )
                 }
 
+                if (expectedSizeBytes != null && expectedSizeBytes >= 0L && expectedSizeBytes != manifest.sizeBytes) {
+                    updateManifest(
+                        manifest.copy(
+                            installState = ModelInstallState.CORRUPT,
+                            localPath = null,
+                        ),
+                    )
+                    return@withLock Result.failure(
+                        ModelVerificationException(
+                            modelId = manifest.id,
+                            reason = "Tamanho divergente: esperado=${manifest.sizeBytes} bytes, obtido=$expectedSizeBytes bytes.",
+                            failureReason = ModelImportFailureReason.SIZE_MISMATCH,
+                        ),
+                    )
+                }
+
+                val previousManifest =
+                    manifestsState.value.firstOrNull { it.id == manifest.id }
+                        ?: manifest.copy(installState = ModelInstallState.NOT_INSTALLED, localPath = null)
                 updateManifest(manifest.copy(installState = ModelInstallState.VERIFYING, localPath = null))
 
                 val targetFile = targetFileFor(manifest)
@@ -102,10 +139,48 @@ class LocalModelRepository(
                     if (partFile.exists()) {
                         partFile.delete()
                     }
-                    copyStreaming(sourceFile, partFile)
+                    val input =
+                        try {
+                            openInputStream()
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            updateManifest(
+                                manifest.copy(
+                                    installState = ModelInstallState.FAILED,
+                                    localPath = null,
+                                ),
+                            )
+                            return@withLock Result.failure(
+                                ModelVerificationException(
+                                    modelId = manifest.id,
+                                    reason = "Não foi possível abrir o arquivo de origem.",
+                                    cause = e,
+                                    failureReason = ModelImportFailureReason.UNREADABLE_SOURCE,
+                                ),
+                            )
+                        }
 
-                    val actualSize = partFile.length()
-                    if (actualSize != manifest.sizeBytes) {
+                    val copyResult =
+                        input.use { source ->
+                            FileOutputStream(partFile).use { output ->
+                                Sha256Verifier.copyAndComputeSha256(
+                                    input = source,
+                                    output = output,
+                                    maxBytes = manifest.sizeBytes,
+                                    onBytesCopied = { copied ->
+                                        val progress =
+                                            (copied.toDouble() / manifest.sizeBytes.toDouble())
+                                                .toFloat()
+                                                .coerceIn(0f, 1f)
+                                        onProgress(progress)
+                                    },
+                                    isCancelled = { !isActive },
+                                )
+                            }
+                        }
+
+                    if (copyResult.exceededMaxBytes || copyResult.bytesCopied != manifest.sizeBytes) {
                         partFile.delete()
                         updateManifest(
                             manifest.copy(
@@ -113,16 +188,22 @@ class LocalModelRepository(
                                 localPath = null,
                             ),
                         )
+                        val observedSize =
+                            if (copyResult.exceededMaxBytes) {
+                                ">${manifest.sizeBytes}"
+                            } else {
+                                copyResult.bytesCopied.toString()
+                            }
                         return@withLock Result.failure(
                             ModelVerificationException(
-                                manifest.id,
-                                "Tamanho divergente: esperado=${manifest.sizeBytes} bytes, obtido=$actualSize bytes.",
+                                modelId = manifest.id,
+                                reason = "Tamanho divergente: esperado=${manifest.sizeBytes} bytes, obtido=$observedSize bytes.",
+                                failureReason = ModelImportFailureReason.SIZE_MISMATCH,
                             ),
                         )
                     }
 
-                    val actualSha256 = Sha256Verifier.computeSha256(partFile)
-                    if (!Sha256Verifier.constantTimeEquals(manifest.sha256, actualSha256)) {
+                    if (!Sha256Verifier.constantTimeEquals(manifest.sha256, copyResult.sha256)) {
                         partFile.delete()
                         updateManifest(
                             manifest.copy(
@@ -132,10 +213,12 @@ class LocalModelRepository(
                         )
                         return@withLock Result.failure(
                             ModelVerificationException(
-                                manifest.id,
-                                "SHA-256 divergente: esperado=${manifest.sha256.lowercase(
-                                    Locale.ROOT,
-                                )}, obtido=$actualSha256.",
+                                modelId = manifest.id,
+                                reason =
+                                    "SHA-256 divergente: esperado=${manifest.sha256.lowercase(
+                                        Locale.ROOT,
+                                    )}, obtido=${copyResult.sha256}.",
+                                failureReason = ModelImportFailureReason.CHECKSUM_MISMATCH,
                             ),
                         )
                     }
@@ -149,6 +232,12 @@ class LocalModelRepository(
                         )
                     updateManifest(installed)
                     Result.success(installed)
+                } catch (ce: CancellationException) {
+                    if (partFile.exists()) {
+                        partFile.delete()
+                    }
+                    updateManifest(previousManifest)
+                    throw ce
                 } catch (e: Exception) {
                     if (partFile.exists()) {
                         partFile.delete()
@@ -159,7 +248,18 @@ class LocalModelRepository(
                             localPath = null,
                         ),
                     )
-                    Result.failure(e)
+                    val wrapped =
+                        if (e is ModelVerificationException || e is InsufficientStorageException) {
+                            e
+                        } else {
+                            ModelVerificationException(
+                                modelId = manifest.id,
+                                reason = e.message ?: "Erro de entrada/saída ao instalar o modelo.",
+                                cause = e,
+                                failureReason = ModelImportFailureReason.IO_ERROR,
+                            )
+                        }
+                    Result.failure(wrapped)
                 }
             }
         }
@@ -215,23 +315,6 @@ class LocalModelRepository(
         manifestsState.value = current
     }
 
-    private fun copyStreaming(
-        source: File,
-        destination: File,
-    ) {
-        val buffer = ByteArray(COPY_BUFFER_BYTES)
-        FileInputStream(source).use { input ->
-            FileOutputStream(destination).use { output ->
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read <= 0) break
-                    output.write(buffer, 0, read)
-                }
-                output.flush()
-            }
-        }
-    }
-
     private fun moveAtomically(
         source: File,
         destination: File,
@@ -254,6 +337,5 @@ class LocalModelRepository(
 
     companion object {
         const val DEFAULT_FREE_MARGIN_BYTES: Long = 16L * 1024L * 1024L
-        private const val COPY_BUFFER_BYTES = 64 * 1024
     }
 }

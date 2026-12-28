@@ -22,10 +22,12 @@ import com.pausa.android.core.domain.model.SessionDetailUiState
 import com.pausa.android.core.domain.model.TrainingGoal
 import com.pausa.android.feature.report.ProcessingScreen
 import com.pausa.android.feature.report.ReportScreen
+import com.pausa.android.feature.report.ReviewSaveState
 import com.pausa.android.feature.report.ReviewScreen
 import com.pausa.android.feature.report.SessionDetailKeyUnavailableScreen
 import com.pausa.android.feature.report.SessionDetailLoadingScreen
 import com.pausa.android.feature.report.SessionDetailNotFoundScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal fun NavGraphBuilder.reportNavGraph(
@@ -84,14 +86,18 @@ internal fun NavGraphBuilder.reportNavGraph(
         val returnToToday = {
             coroutineScope.launch {
                 orchestrator.finishReview(sessionId)
-                navController.navigateToToday()
+                if (!navController.popBackStack()) {
+                    navController.navigateToToday()
+                }
             }
             Unit
         }
         BackHandler(onBack = exitReport)
-        val detailState by container.sessionRepository
-            .observeDetailState(sessionId)
-            .collectAsState(initial = SessionDetailUiState.Loading)
+        val detailStateFlow =
+            remember(container, sessionId) {
+                container.sessionRepository.observeDetailState(sessionId)
+            }
+        val detailState by detailStateFlow.collectAsState(initial = SessionDetailUiState.Loading)
         when (val state = detailState) {
             SessionDetailUiState.Loading -> {
                 SessionDetailLoadingScreen()
@@ -166,15 +172,20 @@ internal fun NavGraphBuilder.reportNavGraph(
         }
         val returnToToday = {
             orchestrator.stopPlayback()
-            navController.navigateToToday()
+            if (!navController.popBackStack()) {
+                navController.navigateToToday()
+            }
+            Unit
         }
-        val detailState by container.sessionRepository
-            .observeDetailState(sessionId)
-            .collectAsState(initial = SessionDetailUiState.Loading)
+        val detailStateFlow =
+            remember(container, sessionId) {
+                container.sessionRepository.observeDetailState(sessionId)
+            }
+        val detailState by detailStateFlow.collectAsState(initial = SessionDetailUiState.Loading)
         DisposableEffect(Unit) {
             onDispose { orchestrator.stopPlayback() }
         }
-        var isSavingRevision by remember { mutableStateOf(false) }
+        var reviewSaveState by remember(sessionId) { mutableStateOf<ReviewSaveState>(ReviewSaveState.Idle) }
         when (val state = detailState) {
             SessionDetailUiState.Loading -> {
                 SessionDetailLoadingScreen()
@@ -204,6 +215,8 @@ internal fun NavGraphBuilder.reportNavGraph(
                     playbackPositionMsFlow = container.audioPlayer.currentPositionMs,
                     playbackErrorMessage = playbackError?.message,
                     initialSelectedFillerId = fillerId,
+                    saveState = reviewSaveState,
+                    onDismissSaveError = { reviewSaveState = ReviewSaveState.Idle },
                     onTogglePlayRange = { window ->
                         orchestrator.togglePlayRange(currentDetail, window)
                     },
@@ -215,12 +228,23 @@ internal fun NavGraphBuilder.reportNavGraph(
                     },
                     onSaveRevision = { editedText, updatedFillers ->
                         // Um segundo toque salvaria de novo com a lista de muletas já desatualizada
-                        if (!isSavingRevision) {
-                            isSavingRevision = true
+                        if (reviewSaveState !is ReviewSaveState.Saving) {
+                            reviewSaveState = ReviewSaveState.Saving
                             coroutineScope.launch {
-                                orchestrator.saveRevision(sessionId, editedText, updatedFillers)
-                                orchestrator.stopPlayback()
-                                navController.popBackStack()
+                                try {
+                                    orchestrator.saveRevision(sessionId, editedText, updatedFillers)
+                                    orchestrator.stopPlayback()
+                                    reviewSaveState = ReviewSaveState.Idle
+                                    navController.popBackStack()
+                                } catch (ce: CancellationException) {
+                                    reviewSaveState = ReviewSaveState.Idle
+                                    throw ce
+                                } catch (_: Throwable) {
+                                    reviewSaveState =
+                                        ReviewSaveState.Error(
+                                            "Não foi possível salvar a revisão agora. Suas alterações foram mantidas para tentar novamente.",
+                                        )
+                                }
                             }
                         }
                     },

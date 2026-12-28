@@ -27,7 +27,8 @@ internal fun NavGraphBuilder.historyNavGraph(
 
     // S10 — Histórico (tab raiz)
     composable(PausaRoutes.HISTORY) {
-        val summariesOrNull by container.sessionRepository.observeSummaries().collectAsState(initial = null)
+        val summariesFlow = remember(container) { container.sessionRepository.observeSummaries() }
+        val summariesOrNull by summariesFlow.collectAsState(initial = null)
         val isHistoryLoading = summariesOrNull == null
         val summaries = summariesOrNull.orEmpty()
         val historyItems = remember(summaries) { summaries.map(HistoryItemUi::fromSessionSummary) }
@@ -51,7 +52,8 @@ internal fun NavGraphBuilder.historyNavGraph(
 
     // S11 — Evolução
     composable(PausaRoutes.EVOLUTION) {
-        val summariesOrNull by container.sessionRepository.observeSummaries().collectAsState(initial = null)
+        val summariesFlow = remember(container) { container.sessionRepository.observeSummaries() }
+        val summariesOrNull by summariesFlow.collectAsState(initial = null)
         val isHistoryLoading = summariesOrNull == null
         val summaries = summariesOrNull.orEmpty()
         val seriesList =

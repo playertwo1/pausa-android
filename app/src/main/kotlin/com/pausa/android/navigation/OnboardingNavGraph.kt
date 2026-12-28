@@ -25,12 +25,11 @@ import com.pausa.android.feature.onboarding.TodayScreen
 import com.pausa.android.feature.onboarding.TodayUiState
 import com.pausa.android.feature.session.GoalPickerDialog
 
-internal fun NavGraphBuilder.onboardingNavGraph(
+internal fun NavGraphBuilder.onboardingOnlyNavGraph(
     navController: NavController,
     container: AppContainer,
     prefs: UserPreferences,
     manifests: List<ModelManifest>,
-    isAcousticOnlyMode: Boolean,
     micPermissionState: MicPermissionState,
     onRequestMicPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -52,6 +51,7 @@ internal fun NavGraphBuilder.onboardingNavGraph(
     composable(PausaRoutes.PREPARATION) {
         val modelManagementState by orchestrator.modelManagementState.collectAsState()
         var useAcousticOnlyInPrep by rememberSaveable { mutableStateOf(false) }
+        var isCompletingOnboarding by rememberSaveable { mutableStateOf(false) }
         val prepModel =
             manifests.firstOrNull { it.installState == ModelInstallState.INSTALLED }
                 ?: manifests.firstOrNull()
@@ -60,6 +60,10 @@ internal fun NavGraphBuilder.onboardingNavGraph(
                 PreparationUiState(
                     model = prepModel,
                     allowModelDownload = false,
+                    importingModelId = modelManagementState.importingModelId,
+                    importPhase = modelManagementState.importPhase,
+                    importProgress = modelManagementState.stageProgress,
+                    statusMessage = modelManagementState.statusMessage,
                     errorMessage = modelManagementState.errorMessage,
                     micPermission = micPermissionState,
                     useAcousticOnly = useAcousticOnlyInPrep,
@@ -74,6 +78,9 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             onRetryModel = {
                 prepModel?.let(onLaunchModelImport)
             },
+            onCancelImport = {
+                orchestrator.cancelModelImport()
+            },
             onUseAcousticOnly = {
                 useAcousticOnlyInPrep = true
                 orchestrator.dismissModelFeedback()
@@ -81,18 +88,27 @@ internal fun NavGraphBuilder.onboardingNavGraph(
             onRequestMicPermission = onRequestMicPermission,
             onOpenSettings = onOpenAppSettings,
             onContinue = {
-                orchestrator.completeOnboarding()
-                navController.navigate(PausaRoutes.TODAY) {
-                    popUpTo(PausaRoutes.ONBOARDING) { inclusive = true }
-                    launchSingleTop = true
+                if (!isCompletingOnboarding) {
+                    isCompletingOnboarding = true
+                    orchestrator.completeOnboarding()
                 }
             },
         )
     }
+}
+
+internal fun NavGraphBuilder.todayNavGraph(
+    navController: NavController,
+    container: AppContainer,
+    prefs: UserPreferences,
+    isAcousticOnlyMode: Boolean,
+) {
+    val orchestrator = container.sessionOrchestrator
 
     // S03 — Hoje (tab raiz)
     composable(PausaRoutes.TODAY) {
-        val summaries by container.sessionRepository.observeSummaries().collectAsState(initial = emptyList())
+        val summariesFlow = remember(container) { container.sessionRepository.observeSummaries() }
+        val summaries by summariesFlow.collectAsState(initial = emptyList())
         val activeGoal by remember(container) {
             container.goalRepository.observeActive(SessionMode.FREE_SPEECH)
         }.collectAsState(initial = null)

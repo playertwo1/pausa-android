@@ -18,7 +18,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,13 +36,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
+import com.pausa.android.core.design.components.PausaActionDialog
 import com.pausa.android.core.design.components.PausaCard
+import com.pausa.android.core.design.components.PausaDialogAction
+import com.pausa.android.core.design.components.PausaDialogActionTone
 import com.pausa.android.core.design.components.PausaPrimaryButton
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
@@ -123,6 +126,7 @@ fun ProcessingScreen(
                     text = "Análise local",
                     style = MaterialTheme.typography.headlineLarge,
                     color = PausaColors.TextPrimary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = subtitleText,
@@ -290,59 +294,34 @@ fun ProcessingScreen(
     }
 
     if (isCancelDialogVisible) {
-        AlertDialog(
+        PausaActionDialog(
+            title = "Cancelar análise?",
+            message = "Nenhum resultado falso será criado. Você pode manter a sessão marcada como incompleta para retomar depois ou descartar esta gravação.",
             onDismissRequest = { setCancelDialogVisible(false) },
-            containerColor = PausaColors.SurfaceElevated,
-            titleContentColor = PausaColors.TextPrimary,
-            textContentColor = PausaColors.TextSecondary,
-            title = {
-                Text(
-                    text = "Cancelar análise?",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Text(
-                    text = "Nenhum resultado falso será criado. Você pode manter a sessão marcada como incompleta para retomar depois ou descartar esta gravação.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        setCancelDialogVisible(false)
-                        onKeepIncomplete()
-                    },
-                ) {
-                    Text(
-                        text = "Manter incompleta",
-                        color = PausaColors.MintAccent,
-                    )
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
-                    TextButton(
+            actions =
+                listOf(
+                    PausaDialogAction(
+                        label = "Manter incompleta",
+                        tone = PausaDialogActionTone.PRIMARY,
+                        onClick = {
+                            setCancelDialogVisible(false)
+                            onKeepIncomplete()
+                        },
+                    ),
+                    PausaDialogAction(
+                        label = "Continuar",
+                        tone = PausaDialogActionTone.NEUTRAL,
                         onClick = { setCancelDialogVisible(false) },
-                    ) {
-                        Text(
-                            text = "Continuar",
-                            color = PausaColors.TextSecondary,
-                        )
-                    }
-                    TextButton(
+                    ),
+                    PausaDialogAction(
+                        label = "Descartar",
+                        tone = PausaDialogActionTone.DESTRUCTIVE,
                         onClick = {
                             setCancelDialogVisible(false)
                             onDiscardSession()
                         },
-                    ) {
-                        Text(
-                            text = "Descartar",
-                            color = PausaColors.CoralError,
-                        )
-                    }
-                }
-            },
+                    ),
+                ),
         )
     }
 }

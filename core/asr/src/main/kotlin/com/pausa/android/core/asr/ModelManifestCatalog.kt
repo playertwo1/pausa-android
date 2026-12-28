@@ -77,7 +77,7 @@ class HttpsAllowlistValidator(
 /**
  * Catálogo versionado de manifestos de modelos ASR PT-BR (SPEC §§4.3, 4.4, ADR-002).
  *
- * Nota: hashes SHA-256 de produção devem ser fixados e auditados antes de release (ver ADR-002).
+ * Hashes SHA-256 auditados a partir dos artefatos LFS oficiais de `ggerganov/whisper.cpp`.
  */
 object ModelManifestCatalog {
     const val RUNTIME_WHISPER_CPP: String = "whisper.cpp"
@@ -92,9 +92,9 @@ object ModelManifestCatalog {
             architecture = "whisper-tiny-q5_1",
             languages = listOf("pt"),
             url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
-            sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+            sha256 = "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
             sizeBytes = 32_152_673L,
-            license = "MIT (runtime whisper.cpp; validar checkpoint de pesos antes de release)",
+            license = "MIT",
             runtime = RUNTIME_WHISPER_CPP,
             installState = ModelInstallState.NOT_INSTALLED,
             localPath = null,
@@ -107,9 +107,9 @@ object ModelManifestCatalog {
             architecture = "whisper-base-q5_1",
             languages = listOf("pt"),
             url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
-            sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+            sha256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
             sizeBytes = 59_707_625L,
-            license = "MIT (runtime whisper.cpp; validar checkpoint de pesos antes de release)",
+            license = "MIT",
             runtime = RUNTIME_WHISPER_CPP,
             installState = ModelInstallState.NOT_INSTALLED,
             localPath = null,

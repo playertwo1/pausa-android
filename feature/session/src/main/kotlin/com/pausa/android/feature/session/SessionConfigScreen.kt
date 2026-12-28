@@ -19,17 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaPrimaryButton
+import com.pausa.android.core.design.components.PausaScreenHeader
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.theme.PausaColors
@@ -83,33 +83,12 @@ fun SessionConfigScreen(
                 .background(PausaColors.Background)
                 .imePadding(),
     ) {
-        // Cabeçalho com botão voltar acessível (>= 48dp)
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(PausaSpacing.MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Voltar",
-                    tint = PausaColors.TextPrimary,
-                )
-            }
-            Spacer(modifier = Modifier.width(PausaSpacing.Xs))
-            Text(
-                text = "Fala livre",
-                style = MaterialTheme.typography.headlineMedium,
-                color = PausaColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        // Cabeçalho com botão voltar acessível (>= 48dp) e semântica de cabeçalho
+        PausaScreenHeader(
+            title = "Fala livre",
+            onNavigateBack = onBack,
+            modifier = Modifier.padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
+        )
 
         Column(
             modifier =
@@ -127,7 +106,10 @@ fun SessionConfigScreen(
                     color = PausaColors.TextSecondary,
                 )
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
                     verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
                 ) {

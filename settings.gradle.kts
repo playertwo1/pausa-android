@@ -1,6 +1,7 @@
 // Estrutura multi-módulo conforme docs/SPEC.md §3.1. Módulos sem build próprio ainda são
 // apenas diretórios vazios; cada Bxx adiciona o seu script ao criar o módulo.
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google()
         mavenCentral()

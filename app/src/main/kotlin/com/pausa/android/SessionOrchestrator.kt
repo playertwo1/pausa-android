@@ -25,6 +25,8 @@ import com.pausa.android.core.domain.port.SpeechRecognizer
 import com.pausa.android.core.storage.file.EncryptedPcmFileStore
 import com.pausa.android.feature.report.PlaybackWindow
 import com.pausa.android.feature.report.ProcessingStage
+import com.pausa.android.feature.settings.ExportSessionOption
+import com.pausa.android.feature.settings.ExportSummaryMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.InputStream
 import java.time.Clock
 import java.util.UUID
 
@@ -68,7 +71,10 @@ data class AnalysisUiState(
 )
 
 data class PrivacyExportState(
+    val availableSessions: List<ExportSessionOption> = emptyList(),
+    val selectedSessionId: String? = null,
     val includeTranscript: Boolean = false,
+    val exportSummaryMetadata: ExportSummaryMetadata? = null,
     val exportPreviewJson: String? = null,
     val isGeneratingPreview: Boolean = false,
     val isDeletingAll: Boolean = false,
@@ -659,6 +665,10 @@ class SessionOrchestrator(
 
     // ---- Privacidade e Exportação JSON v1 (AC08, AC09) ----
 
+    fun refreshExportSessions() = privacyExportCoordinator.refreshAvailableSessions()
+
+    fun selectExportSession(sessionId: String) = privacyExportCoordinator.selectSession(sessionId)
+
     fun toggleIncludeTranscript(include: Boolean) = privacyExportCoordinator.toggleIncludeTranscript(include)
 
     fun dismissExportFeedback() = privacyExportCoordinator.dismissExportFeedback()
@@ -667,7 +677,10 @@ class SessionOrchestrator(
 
     fun clearPrivacyTransientMessages() = privacyExportCoordinator.clearTransientMessages()
 
-    suspend fun generateExportPreview(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? = privacyExportCoordinator.generateExportPreview(includeTranscript)
+    suspend fun generateExportPreview(
+        includeTranscript: Boolean = privacyExportState.value.includeTranscript,
+        sessionId: String? = privacyExportState.value.selectedSessionId,
+    ): String? = privacyExportCoordinator.generateExportPreview(includeTranscript, sessionId)
 
     suspend fun authorizeExport(includeTranscript: Boolean = privacyExportState.value.includeTranscript): String? = privacyExportCoordinator.authorizeExport(includeTranscript)
 
@@ -736,6 +749,18 @@ class SessionOrchestrator(
     fun toggleSaveTranscriptByDefault(enabled: Boolean) = userPreferencesDelegate.toggleSaveTranscriptByDefault(enabled)
 
     fun setActiveModel(modelId: String?) = userPreferencesDelegate.setActiveModel(modelId)
+
+    fun startLocalModelImport(
+        manifest: ModelManifest,
+        openInputStream: () -> InputStream,
+        expectedSizeBytes: Long? = null,
+    ) = userPreferencesDelegate.startLocalModelImport(
+        manifest = manifest,
+        openInputStream = openInputStream,
+        expectedSizeBytes = expectedSizeBytes,
+    )
+
+    fun cancelModelImport() = userPreferencesDelegate.cancelModelImport()
 
     suspend fun importLocalModel(
         manifest: ModelManifest,

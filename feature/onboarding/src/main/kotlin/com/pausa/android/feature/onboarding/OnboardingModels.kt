@@ -2,6 +2,7 @@ package com.pausa.android.feature.onboarding
 
 import com.pausa.android.core.domain.model.MetricKey
 import com.pausa.android.core.domain.model.MetricState
+import com.pausa.android.core.domain.model.ModelImportPhase
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.QualityState
@@ -21,6 +22,10 @@ data class PreparationUiState(
     val model: ModelManifest? = null,
     val allowModelDownload: Boolean = true,
     val downloadProgress: Float? = null,
+    val importingModelId: String? = null,
+    val importPhase: ModelImportPhase = ModelImportPhase.IDLE,
+    val importProgress: Float? = null,
+    val statusMessage: String? = null,
     val errorMessage: String? = null,
     val micPermission: MicPermissionState = MicPermissionState.DENIED,
     val useAcousticOnly: Boolean = false,
@@ -29,8 +34,15 @@ data class PreparationUiState(
     val isModelInstalled: Boolean
         get() = model?.installState == ModelInstallState.INSTALLED
 
+    val isImporting: Boolean
+        get() =
+            importingModelId != null ||
+                importPhase == ModelImportPhase.STAGING ||
+                importPhase == ModelImportPhase.VERIFYING ||
+                model?.installState == ModelInstallState.VERIFYING
+
     val canContinue: Boolean
-        get() = isModelInstalled || useAcousticOnly
+        get() = !isImporting && (isModelInstalled || useAcousticOnly)
 }
 
 data class LastSessionSummary(

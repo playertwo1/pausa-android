@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    id("pausa.robolectric.offline")
 }
 
 android {
@@ -136,29 +137,4 @@ dependencies {
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
-}
-
-// O Robolectric baixaria o android-all durante o teste, sem nova tentativa nem cache do Gradle.
-// Aqui o Gradle resolve o arquivo e o teste roda sem rede.
-val robolectricAndroidAll: Configuration by configurations.creating {
-    isCanBeConsumed = false
-    isTransitive = false
-}
-
-dependencies {
-    robolectricAndroidAll(libs.robolectric.android.all)
-}
-
-class RobolectricOfflineArgs(
-    @get:Classpath val androidAll: FileCollection,
-) : CommandLineArgumentProvider {
-    override fun asArguments() =
-        listOf(
-            "-Drobolectric.offline=true",
-            "-Drobolectric.dependency.dir=${androidAll.singleFile.parent}",
-        )
-}
-
-tasks.withType<Test>().configureEach {
-    jvmArgumentProviders.add(RobolectricOfflineArgs(robolectricAndroidAll))
 }

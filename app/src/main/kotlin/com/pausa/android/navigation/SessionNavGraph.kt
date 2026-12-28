@@ -1,13 +1,6 @@
 package com.pausa.android.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,22 +8,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.pausa.android.AppContainer
 import com.pausa.android.PausaRoutes
-import com.pausa.android.core.design.theme.PausaColors
-import com.pausa.android.core.design.theme.PausaSpacing
+import com.pausa.android.core.design.components.PausaActionDialog
+import com.pausa.android.core.design.components.PausaDialogAction
+import com.pausa.android.core.design.components.PausaDialogActionTone
 import com.pausa.android.core.domain.model.GoalPreset
 import com.pausa.android.core.domain.model.SessionMode
 import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.onboarding.MicPermissionState
 import com.pausa.android.feature.session.GoalPickerDialog
+import com.pausa.android.feature.session.InterruptedExitIntent
 import com.pausa.android.feature.session.MetronomeScreen
 import com.pausa.android.feature.session.SessionConfigScreen
 import com.pausa.android.feature.session.SessionConfigState
@@ -131,7 +123,7 @@ internal fun NavGraphBuilder.sessionNavGraph(
     // S05 — Ensaio / Pausado (imersiva, sem PausaBottomBar)
     composable(PausaRoutes.SESSION_RUN) {
         val controllerSnapshot by container.sessionController.snapshot.collectAsState()
-        var showExitConfirmDialog by remember { mutableStateOf(false) }
+        var showExitConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
         LaunchedEffect(controllerSnapshot.state) {
             if (controllerSnapshot.state != SessionState.RECORDING &&
@@ -207,65 +199,34 @@ internal fun NavGraphBuilder.sessionNavGraph(
                     controllerSnapshot.state == SessionState.USER_PAUSED
             )
         ) {
-            AlertDialog(
+            PausaActionDialog(
+                title = "Sair do ensaio?",
+                message = "Escolha se deseja continuar o ensaio, encerrar para analisar ou descartar esta gravação.",
                 onDismissRequest = { showExitConfirmDialog = false },
-                containerColor = PausaColors.SurfaceElevated,
-                titleContentColor = PausaColors.TextPrimary,
-                textContentColor = PausaColors.TextSecondary,
-                title = {
-                    Text(
-                        text = "Sair do ensaio?",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                text = {
-                    Text(
-                        text = "Escolha se deseja continuar o ensaio, encerrar para analisar ou descartar esta gravação.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                confirmButton = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.End,
-                    ) {
-                        TextButton(
+                actions =
+                    listOf(
+                        PausaDialogAction(
+                            label = "Continuar",
                             onClick = { showExitConfirmDialog = false },
-                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
-                        ) {
-                            Text(
-                                text = "Continuar",
-                                color = PausaColors.TextPrimary,
-                            )
-                        }
-                        TextButton(
+                            tone = PausaDialogActionTone.NEUTRAL,
+                        ),
+                        PausaDialogAction(
+                            label = "Encerrar e analisar",
                             onClick = {
                                 showExitConfirmDialog = false
                                 orchestrator.stopAndAnalyze()
                             },
-                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
-                        ) {
-                            Text(
-                                text = "Encerrar e analisar",
-                                color = PausaColors.MintAccent,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        TextButton(
+                            tone = PausaDialogActionTone.PRIMARY,
+                        ),
+                        PausaDialogAction(
+                            label = "Descartar",
                             onClick = {
                                 showExitConfirmDialog = false
                                 discardAndReturnToday()
                             },
-                            modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
-                        ) {
-                            Text(
-                                text = "Descartar",
-                                color = PausaColors.CoralError,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                },
+                            tone = PausaDialogActionTone.DESTRUCTIVE,
+                        ),
+                    ),
             )
         }
     }
@@ -287,24 +248,34 @@ internal fun NavGraphBuilder.sessionNavGraph(
     // S14 — Interrupção técnica
     composable(PausaRoutes.INTERRUPTED) {
         val controllerSnapshot by container.sessionController.snapshot.collectAsState()
-        ResetToTodayBackHandler(
-            onBeforeReset = { orchestrator.discardCurrentSession() },
-            navController = navController,
-        )
+        var pendingExitIntent by rememberSaveable { mutableStateOf<InterruptedExitIntent?>(null) }
+        BackHandler {
+            if (controllerSnapshot.durationActiveMs > 0L) {
+                pendingExitIntent = InterruptedExitIntent.BACK_TO_TODAY
+            } else {
+                orchestrator.discardCurrentSession()
+                navController.navigateToToday()
+            }
+        }
         SessionInterruptedScreen(
             interruptionReason = controllerSnapshot.interruptionReason,
             elapsedActiveMs = controllerSnapshot.durationActiveMs,
+            pendingExitIntent = pendingExitIntent,
+            onPendingExitIntentChange = { pendingExitIntent = it },
             onAnalyzePartial = {
+                pendingExitIntent = null
                 orchestrator.analyzePartialInterrupted()
                 navController.navigate(PausaRoutes.PROCESSING) {
                     launchSingleTop = true
                 }
             },
             onDiscard = {
+                pendingExitIntent = null
                 orchestrator.discardCurrentSession()
                 navController.navigateToToday()
             },
             onNewSession = {
+                pendingExitIntent = null
                 orchestrator.discardCurrentSession()
                 navController.navigate(PausaRoutes.SESSION_CONFIG) {
                     popUpTo(PausaRoutes.TODAY) { inclusive = false }

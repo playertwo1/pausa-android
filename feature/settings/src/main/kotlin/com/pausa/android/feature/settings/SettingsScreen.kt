@@ -21,13 +21,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,18 +44,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
+import com.pausa.android.core.design.components.PausaActionDialog
 import com.pausa.android.core.design.components.PausaCard
+import com.pausa.android.core.design.components.PausaDialogAction
+import com.pausa.android.core.design.components.PausaDialogActionTone
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.components.PausaSwitchRow
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatModelDisplayName
 import com.pausa.android.core.domain.format.formatModelSize
 import com.pausa.android.core.domain.format.formatModelStateLabel
+import com.pausa.android.core.domain.model.ModelImportPhase
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.UserPreferences
+import kotlin.math.roundToInt
 
 /**
  * S12 — Ajustes (SPEC §§4.4, 7.2, 7.3, 9).
@@ -74,6 +78,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onSelectActiveModel: (String?) -> Unit = {},
     onDismissModelFeedback: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
 ) {
     var pendingRemoveModelId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingRemoveModel =
@@ -107,6 +112,7 @@ fun SettingsScreen(
             onSelectActiveModel = onSelectActiveModel,
             onRequestRemoveModel = { model -> pendingRemoveModelId = model.id },
             onDismissModelFeedback = onDismissModelFeedback,
+            onCancelImport = onCancelImport,
         )
 
         // Seção: Metrônomo
@@ -133,55 +139,35 @@ fun SettingsScreen(
         AboutSection(
             appVersion = state.appVersion,
             flavor = state.flavor,
+            allowModelDownload = state.allowModelDownload,
         )
 
         Spacer(modifier = Modifier.height(PausaSpacing.Sm))
     }
 
     pendingRemoveModel?.let { modelToRemove ->
-        AlertDialog(
+        PausaActionDialog(
+            title = "Remover modelo?",
+            message =
+                "O arquivo local de ${formatModelDisplayName(modelToRemove.id)} " +
+                    "(${formatModelSize(modelToRemove.sizeBytes)}) será apagado deste aparelho.",
             onDismissRequest = { pendingRemoveModelId = null },
-            containerColor = PausaColors.SurfaceElevated,
-            titleContentColor = PausaColors.TextPrimary,
-            textContentColor = PausaColors.TextSecondary,
-            title = {
-                Text(
-                    text = "Remover modelo?",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Text(
-                    text = "O arquivo local de ${modelToRemove.id} (${formatModelSize(modelToRemove.sizeBytes)}) será apagado deste aparelho.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingRemoveModelId = null },
-                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
-                ) {
-                    Text(
-                        text = "Cancelar",
-                        color = PausaColors.TextPrimary,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingRemoveModelId = null
-                        onRemoveModel(modelToRemove)
-                    },
-                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
-                ) {
-                    Text(
-                        text = "Remover",
-                        color = PausaColors.CoralError,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            },
+            actions =
+                listOf(
+                    PausaDialogAction(
+                        label = "Cancelar",
+                        tone = PausaDialogActionTone.NEUTRAL,
+                        onClick = { pendingRemoveModelId = null },
+                    ),
+                    PausaDialogAction(
+                        label = "Remover",
+                        tone = PausaDialogActionTone.DESTRUCTIVE,
+                        onClick = {
+                            pendingRemoveModelId = null
+                            onRemoveModel(modelToRemove)
+                        },
+                    ),
+                ),
         )
     }
 }
@@ -217,7 +203,9 @@ private fun VoiceModelSection(
     onSelectActiveModel: (String?) -> Unit,
     onRequestRemoveModel: (ModelManifest) -> Unit,
     onDismissModelFeedback: () -> Unit,
+    onCancelImport: () -> Unit,
 ) {
+    val anyImporting = state.isAnyModelImporting
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Md)) {
             SectionHeader(icon = Icons.Outlined.Memory, title = "Modelo de voz")
@@ -274,15 +262,20 @@ private fun VoiceModelSection(
                             color = PausaColors.BorderSubtle,
                         )
                     }
+                    val isThisRowImporting =
+                        state.importingModelId == model.id ||
+                            model.installState == ModelInstallState.VERIFYING
                     ModelManifestRow(
                         model = model,
                         inUse = isModelInUse(model, state.preferences.activeModelId),
                         removable = canRemoveModel(model, state.preferences.activeModelId),
                         allowDownload = state.allowModelDownload,
-                        isImporting =
-                            state.importingModelId == model.id ||
-                                model.installState == ModelInstallState.VERIFYING,
+                        isThisRowImporting = isThisRowImporting,
+                        isAnyModelImporting = anyImporting,
+                        importPhase = if (isThisRowImporting) state.importPhase else ModelImportPhase.IDLE,
+                        importProgress = if (isThisRowImporting) state.importProgress else null,
                         onDownloadOrImport = { onDownloadOrImportModel(model) },
+                        onCancelImport = onCancelImport,
                         onActivate = { onSelectActiveModel(model.id) },
                         onDeactivate = { onSelectActiveModel(null) },
                         onRemove = { onRequestRemoveModel(model) },
@@ -299,14 +292,23 @@ private fun ModelManifestRow(
     inUse: Boolean,
     removable: Boolean,
     allowDownload: Boolean,
-    isImporting: Boolean,
+    isThisRowImporting: Boolean,
+    isAnyModelImporting: Boolean,
+    importPhase: ModelImportPhase,
+    importProgress: Float?,
     onDownloadOrImport: () -> Unit,
+    onCancelImport: () -> Unit,
     onActivate: () -> Unit,
     onDeactivate: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val stackActions = LocalDensity.current.fontScale >= 1.5f
-    val actionImportLabel = if (allowDownload) "Baixar modelo" else "Importar modelo local"
+    val actionImportLabel =
+        when {
+            isThisRowImporting -> "Importando modelo…"
+            allowDownload -> "Baixar modelo"
+            else -> "Importar modelo local"
+        }
     val showImport =
         model.installState == ModelInstallState.NOT_INSTALLED ||
             model.installState == ModelInstallState.CORRUPT ||
@@ -325,7 +327,7 @@ private fun ModelManifestRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "${model.id} • v${model.version}",
+                    text = formatModelDisplayName(model.id),
                     style = MaterialTheme.typography.titleSmall,
                     color = PausaColors.TextPrimary,
                 )
@@ -342,7 +344,7 @@ private fun ModelManifestRow(
                         },
                 )
                 Text(
-                    text = "${model.architecture} • ${model.runtime} • ${model.license}",
+                    text = "Licença ${model.license}",
                     style = MaterialTheme.typography.bodySmall,
                     color = PausaColors.TextSecondary,
                 )
@@ -357,16 +359,39 @@ private fun ModelManifestRow(
             }
         }
 
-        if (isImporting) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = PausaColors.MintAccent,
-                trackColor = PausaColors.BorderSubtle,
-            )
+        if (isThisRowImporting) {
+            val stageText =
+                when (importPhase) {
+                    ModelImportPhase.STAGING -> {
+                        val pct = importProgress?.let { " ${(it.coerceIn(0f, 1f) * 100f).roundToInt()}%" }.orEmpty()
+                        "Copiando arquivo local…$pct"
+                    }
+                    ModelImportPhase.VERIFYING -> "Verificando integridade do arquivo local…"
+                    else -> "Preparando arquivo local…"
+                }
+            if (importProgress != null && importPhase == ModelImportPhase.STAGING) {
+                LinearProgressIndicator(
+                    progress = { importProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = PausaColors.MintAccent,
+                    trackColor = PausaColors.BorderSubtle,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = PausaColors.MintAccent,
+                    trackColor = PausaColors.BorderSubtle,
+                )
+            }
             Text(
-                text = "Verificando integridade do arquivo local…",
+                text = stageText,
                 style = MaterialTheme.typography.bodySmall,
                 color = PausaColors.TextSecondary,
+            )
+            PausaSecondaryButton(
+                text = "Cancelar",
+                onClick = onCancelImport,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -379,7 +404,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = actionImportLabel,
                         onClick = onDownloadOrImport,
-                        enabled = !isImporting,
+                        enabled = !isAnyModelImporting,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -387,7 +412,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = if (inUse) "Desativar" else "Usar este modelo",
                         onClick = if (inUse) onDeactivate else onActivate,
-                        enabled = !isImporting,
+                        enabled = !isAnyModelImporting,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -395,7 +420,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = "Remover",
                         onClick = onRemove,
-                        enabled = removable && !isImporting,
+                        enabled = removable && !isAnyModelImporting,
                         isDestructive = removable,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -410,7 +435,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = actionImportLabel,
                         onClick = onDownloadOrImport,
-                        enabled = !isImporting,
+                        enabled = !isAnyModelImporting,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -418,7 +443,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = if (inUse) "Desativar" else "Usar este modelo",
                         onClick = if (inUse) onDeactivate else onActivate,
-                        enabled = !isImporting,
+                        enabled = !isAnyModelImporting,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -426,7 +451,7 @@ private fun ModelManifestRow(
                     PausaSecondaryButton(
                         text = "Remover",
                         onClick = onRemove,
-                        enabled = removable && !isImporting,
+                        enabled = removable && !isAnyModelImporting,
                         isDestructive = removable,
                         modifier = Modifier.weight(1f),
                     )
@@ -556,6 +581,7 @@ private fun PrivacySection(
 private fun AboutSection(
     appVersion: String,
     flavor: String,
+    allowModelDownload: Boolean,
 ) {
     val stackKeyValues = LocalDensity.current.fontScale >= 1.5f
     PausaCard(modifier = Modifier.fillMaxWidth()) {
@@ -570,7 +596,7 @@ private fun AboutSection(
 
             AboutKeyValueRow(
                 label = "Distribuição",
-                value = formatFlavorLabel(flavor),
+                value = formatFlavorLabel(flavor, allowModelDownload),
                 stacked = stackKeyValues,
             )
 

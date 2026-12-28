@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import java.io.InputStream
 
 /**
  * Fonte de captura de áudio PCM.
@@ -146,6 +147,16 @@ interface ModelRepository {
         manifest: ModelManifest,
         filePath: String,
     ): Result<ModelManifest>
+
+    suspend fun verifyAndInstall(
+        manifest: ModelManifest,
+        openInputStream: () -> InputStream,
+        expectedSizeBytes: Long? = null,
+        onProgress: (Float) -> Unit = {},
+    ): Result<ModelManifest> =
+        Result.failure(
+            UnsupportedOperationException("Importação em streaming não suportada por esta implementação."),
+        )
 
     suspend fun removeModel(id: String)
 }
