@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,6 +141,37 @@ class LocalModelRepositoryStreamingTest {
             assertEquals(ModelImportFailureReason.SIZE_MISMATCH, error.failureReason)
             assertFalse(streamOpened)
             assertFalse(File(modelsDir, "${manifest.id}.bin.part").exists())
+        }
+
+    @Test
+    fun `invalid candidate keeps previously installed model`() =
+        runTest {
+            val payload = ByteArray(1024) { 3 }
+            val manifest = testManifest(sizeBytes = payload.size.toLong(), sha256 = sha256Hex(payload))
+            val repo =
+                LocalModelRepository(
+                    modelsDir = tempFolder.newFolder("models-keep-installed"),
+                    initialManifests = listOf(manifest),
+                    freeSpaceProvider = { Long.MAX_VALUE },
+                    minFreeMarginBytes = 0L,
+                )
+            val installed =
+                repo
+                    .verifyAndInstall(manifest, { ByteArrayInputStream(payload) }, payload.size.toLong(), {})
+                    .getOrThrow()
+
+            val wrongHash = ByteArray(1024) { 4 }
+            val attempts =
+                listOf(
+                    repo.verifyAndInstall(manifest, { ByteArrayInputStream(wrongHash) }, 1024L, {}),
+                    repo.verifyAndInstall(manifest, { ByteArrayInputStream(wrongHash) }, 5L, {}),
+                    repo.verifyAndInstall(manifest, { ByteArrayInputStream(ByteArray(10)) }, null, {}),
+                    repo.verifyAndInstall(manifest, { throw java.io.IOException("x") }, null, {}),
+                )
+
+            assertTrue(attempts.all { it.isFailure })
+            assertEquals(installed, repo.observeManifests().first().single { it.id == manifest.id })
+            assertTrue(File(requireNotNull(installed.localPath)).readBytes().contentEquals(payload))
         }
 
     @Test

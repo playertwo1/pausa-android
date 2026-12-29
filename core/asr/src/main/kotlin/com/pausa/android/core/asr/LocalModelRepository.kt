@@ -111,13 +111,26 @@ class LocalModelRepository(
                     )
                 }
 
-                if (expectedSizeBytes != null && expectedSizeBytes >= 0L && expectedSizeBytes != manifest.sizeBytes) {
+                val previousManifest =
+                    manifestsState.value.firstOrNull { it.id == manifest.id }
+                        ?: manifest.copy(installState = ModelInstallState.NOT_INSTALLED, localPath = null)
+
+                // Um arquivo candidato inválido não invalida o modelo que já está instalado.
+                fun rejectCandidate(state: ModelInstallState) {
+                    val keepsInstalled =
+                        previousManifest.installState == ModelInstallState.INSTALLED &&
+                            previousManifest.localPath?.let { File(it).isFile } == true
                     updateManifest(
-                        manifest.copy(
-                            installState = ModelInstallState.CORRUPT,
-                            localPath = null,
-                        ),
+                        if (keepsInstalled) {
+                            previousManifest
+                        } else {
+                            manifest.copy(installState = state, localPath = null)
+                        },
                     )
+                }
+
+                if (expectedSizeBytes != null && expectedSizeBytes >= 0L && expectedSizeBytes != manifest.sizeBytes) {
+                    rejectCandidate(ModelInstallState.CORRUPT)
                     return@withLock Result.failure(
                         ModelVerificationException(
                             modelId = manifest.id,
@@ -127,9 +140,6 @@ class LocalModelRepository(
                     )
                 }
 
-                val previousManifest =
-                    manifestsState.value.firstOrNull { it.id == manifest.id }
-                        ?: manifest.copy(installState = ModelInstallState.NOT_INSTALLED, localPath = null)
                 updateManifest(manifest.copy(installState = ModelInstallState.VERIFYING, localPath = null))
 
                 val targetFile = targetFileFor(manifest)
@@ -145,12 +155,7 @@ class LocalModelRepository(
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (e: Exception) {
-                            updateManifest(
-                                manifest.copy(
-                                    installState = ModelInstallState.FAILED,
-                                    localPath = null,
-                                ),
-                            )
+                            rejectCandidate(ModelInstallState.FAILED)
                             return@withLock Result.failure(
                                 ModelVerificationException(
                                     modelId = manifest.id,
@@ -182,12 +187,7 @@ class LocalModelRepository(
 
                     if (copyResult.exceededMaxBytes || copyResult.bytesCopied != manifest.sizeBytes) {
                         partFile.delete()
-                        updateManifest(
-                            manifest.copy(
-                                installState = ModelInstallState.CORRUPT,
-                                localPath = null,
-                            ),
-                        )
+                        rejectCandidate(ModelInstallState.CORRUPT)
                         val observedSize =
                             if (copyResult.exceededMaxBytes) {
                                 ">${manifest.sizeBytes}"
@@ -205,12 +205,7 @@ class LocalModelRepository(
 
                     if (!Sha256Verifier.constantTimeEquals(manifest.sha256, copyResult.sha256)) {
                         partFile.delete()
-                        updateManifest(
-                            manifest.copy(
-                                installState = ModelInstallState.CORRUPT,
-                                localPath = null,
-                            ),
-                        )
+                        rejectCandidate(ModelInstallState.CORRUPT)
                         return@withLock Result.failure(
                             ModelVerificationException(
                                 modelId = manifest.id,
@@ -242,12 +237,7 @@ class LocalModelRepository(
                     if (partFile.exists()) {
                         partFile.delete()
                     }
-                    updateManifest(
-                        manifest.copy(
-                            installState = ModelInstallState.FAILED,
-                            localPath = null,
-                        ),
-                    )
+                    rejectCandidate(ModelInstallState.FAILED)
                     val wrapped =
                         if (e is ModelVerificationException || e is InsufficientStorageException) {
                             e
