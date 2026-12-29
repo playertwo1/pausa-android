@@ -184,6 +184,9 @@ class SessionOrchestrator(
     @Volatile
     private var pendingStartJob: Job? = null
 
+    @Volatile
+    private var pendingBackgroundJob: Job? = null
+
     init {
         observeControllerForLifecycle()
     }
@@ -269,12 +272,14 @@ class SessionOrchestrator(
     ) {
         pendingStartJob?.cancel()
         val pendingGoalChange = goalChange
+        val pendingBackground = pendingBackgroundJob
         lateinit var startJob: Job
         startJob =
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     awaitStartupMaintenance()
                     pendingGoalChange?.join()
+                    pendingBackground?.join()
                     val goalId = goalRepository.observeActive(SessionMode.FREE_SPEECH).first()?.id
                     val currentState = sessionController.snapshot.value.state
                     if (currentState != SessionState.IDLE &&
@@ -333,17 +338,29 @@ class SessionOrchestrator(
         val startJob = pendingStartJob
         pendingStartJob = null
         startJob?.cancel()
-        val state = sessionController.snapshot.value.state
-        if (state == SessionState.PREPARING ||
-            state == SessionState.COUNTDOWN ||
-            state == SessionState.RECORDING ||
-            state == SessionState.USER_PAUSED
-        ) {
-            scope.launch {
-                startJob?.join()
-                sessionController.interrupt(BACKGROUND_INTERRUPTION_REASON)
+        val previousBackgroundJob = pendingBackgroundJob
+        lateinit var backgroundJob: Job
+        backgroundJob =
+            scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    previousBackgroundJob?.join()
+                    startJob?.join()
+                    val state = sessionController.snapshot.value.state
+                    if (state == SessionState.PREPARING ||
+                        state == SessionState.COUNTDOWN ||
+                        state == SessionState.RECORDING ||
+                        state == SessionState.USER_PAUSED
+                    ) {
+                        sessionController.interrupt(BACKGROUND_INTERRUPTION_REASON)
+                    }
+                } finally {
+                    if (pendingBackgroundJob === backgroundJob) {
+                        pendingBackgroundJob = null
+                    }
+                }
             }
-        }
+        pendingBackgroundJob = backgroundJob
+        backgroundJob.start()
         playbackDelegate.stopPlayback()
     }
 

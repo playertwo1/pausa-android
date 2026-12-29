@@ -44,7 +44,7 @@ A partir de `gradle/actions` `v6.0.0` (incluindo `v6.5.0`, commit `e8fca55a592a1
 
 ### 4. Configuração do Dependabot sem auto-merge
 
-Adicionado `.github/dependabot.yml` monitorando o ecossistema `github-actions` no diretório `/` em agenda semanal (`interval: "weekly"`) com atualizações agrupadas (`groups.github-actions`). **Auto-merge não é habilitado**, preservando a regra de revisão humana obrigatória para alterações de workflow e verificação de licença/SHA (`AGENTS.md`, `CONTRIBUTING.md`).
+Adicionado `.github/dependabot.yml` monitorando o ecossistema `github-actions` no diretório `/` em agenda semanal (`interval: "weekly"`) com atualizações agrupadas (`groups.github-actions`). **Auto-merge não é habilitado**, preservando a regra de revisão humana obrigatória para alterações de workflow e verificação de licença/SHA (`AGENTS.md`, `CONTRIBUTING.md`). O arquivo `.github/dependabot.yml` também ignora versões `>= 6.0.0` de `gradle/actions*` até que a condição de revisão definida abaixo seja atendida.
 
 ## Alternativas consideradas
 

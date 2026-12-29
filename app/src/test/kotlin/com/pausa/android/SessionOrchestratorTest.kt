@@ -47,6 +47,7 @@ import com.pausa.android.core.storage.repository.RetentionCalculator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -585,6 +586,139 @@ class SessionOrchestratorTest {
             testScheduler.runCurrent()
 
             assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+        }
+
+    @Test
+    fun onAppBackgrounded_whileStartJobPastLastSuspensionResetsToIdleWithoutOpeningMic() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null),
+                )
+
+            var backgroundTriggeredWhileIdle = false
+            harness.goalRepository.onObserveActiveAfterEmit = {
+                harness.goalRepository.onObserveActiveAfterEmit = null
+                backgroundTriggeredWhileIdle = harness.controller.snapshot.value.state == SessionState.IDLE
+                harness.orchestrator.onAppBackgrounded()
+            }
+
+            harness.orchestrator.startSession(
+                durationSec = 60,
+                bpm = 45,
+                metronomeEnabled = true,
+                topic = "Corrida de startup",
+            )
+            testScheduler.runCurrent()
+            finishCountdown()
+
+            assertTrue("onAppBackgrounded deve disparar enquanto o estado ainda é IDLE", backgroundTriggeredWhileIdle)
+            assertEquals(SessionState.IDLE, harness.controller.snapshot.value.state)
+            assertEquals(
+                "Microfone não pode abrir em background após startJob em andamento",
+                0,
+                harness.audioSourceOpens,
+            )
+        }
+
+    @Test
+    fun onAppBackgrounded_followedImmediatelyByStartSessionStartsNewSessionCleanly() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val harness =
+                createHarness(
+                    testScope = this,
+                    ioDispatcher = dispatcher,
+                    initialPrefs = UserPreferences(activeModelId = null),
+                )
+
+            harness.orchestrator.startSession(
+                durationSec = 60,
+                bpm = 45,
+                metronomeEnabled = true,
+                topic = "Primeira sessão",
+            )
+            testScheduler.runCurrent()
+            assertEquals(SessionState.COUNTDOWN, harness.controller.snapshot.value.state)
+
+            harness.orchestrator.onAppBackgrounded()
+            harness.orchestrator.startSession(
+                durationSec = 60,
+                bpm = 50,
+                metronomeEnabled = false,
+                topic = "Nova sessão",
+            )
+            testScheduler.runCurrent()
+
+            assertEquals(SessionState.COUNTDOWN, harness.controller.snapshot.value.state)
+            assertEquals("Nova sessão", harness.controller.snapshot.value.topic)
+
+            finishCountdown()
+            assertEquals(SessionState.RECORDING, harness.controller.snapshot.value.state)
+            assertEquals("Nova sessão", harness.controller.snapshot.value.topic)
+            assertEquals(1, harness.audioSourceOpens)
+        }
+
+    @Test
+    fun onAppBackgrounded_duringAnalyzingAndReviewLeavesStateUnchanged() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val tempDir = Files.createTempDirectory("pausa-test-bg-non-capture").toFile()
+            try {
+                val asrStarted = CompletableDeferred<Unit>()
+                val asrGate = CompletableDeferred<Unit>()
+                val installedModel = testInstalledModel()
+                val nonSilentFrame = sinePcmFrame(durationMs = 1_000, amplitude = 4_000)
+                val harness =
+                    createHarness(
+                        testScope = this,
+                        ioDispatcher = dispatcher,
+                        initialPrefs =
+                            UserPreferences(
+                                activeModelId = installedModel.id,
+                                saveTranscriptByDefault = true,
+                            ),
+                        initialManifests = listOf(installedModel),
+                        audioStore = EncryptedPcmFileStore(tempDir, TestPassThroughCipher()),
+                        audioFrames = listOf(nonSilentFrame),
+                        asrOnTranscribe = { modelId, language ->
+                            asrStarted.complete(Unit)
+                            asrGate.await()
+                            Transcript(
+                                rawText = "texto analisado",
+                                words = emptyList(),
+                                language = language,
+                                modelId = modelId,
+                            )
+                        },
+                    )
+
+                harness.controller.startCountdown(durationLimitSec = 60, bpm = 60, metronomeEnabled = false)
+                finishCountdown()
+                harness.pcmBuffer.append(nonSilentFrame)
+
+                harness.orchestrator.stopAndAnalyze()
+                testScheduler.runCurrent()
+                asrStarted.await()
+                assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
+
+                harness.orchestrator.onAppBackgrounded()
+                testScheduler.runCurrent()
+                assertEquals(SessionState.ANALYZING, harness.controller.snapshot.value.state)
+
+                asrGate.complete(Unit)
+                testScheduler.runCurrent()
+                assertEquals(SessionState.REVIEW, harness.controller.snapshot.value.state)
+
+                harness.orchestrator.onAppBackgrounded()
+                testScheduler.runCurrent()
+                assertEquals(SessionState.REVIEW, harness.controller.snapshot.value.state)
+            } finally {
+                tempDir.deleteRecursively()
+            }
         }
 
     @Test
@@ -1158,6 +1292,7 @@ class SessionOrchestratorTest {
         val pcmBuffer: PcmCaptureBuffer,
         val deletedAudioIds: MutableList<String> = mutableListOf(),
         var asrCalls: Int = 0,
+        var audioSourceOpens: Int = 0,
     )
 
     private fun sinePcmFrame(
@@ -1189,16 +1324,17 @@ class SessionOrchestratorTest {
         val modelRepo = FakeModelRepository(initialManifests)
         val pcmBuffer = PcmCaptureBuffer()
         val deletedAudioIds = mutableListOf<String>()
+        lateinit var harness: Harness
         val controller =
             SessionController(
                 scope = testScope.backgroundScope,
                 audioSourceFactory = {
+                    harness.audioSourceOpens++
                     if (audioFrames.isEmpty()) EmptyAudioSource() else StaticAudioSource(audioFrames)
                 },
                 countdownSeconds = 1,
                 countdownStepDelayMs = 1L,
             )
-        lateinit var harness: Harness
         val orchestrator =
             SessionOrchestrator(
                 scope = testScope.backgroundScope,
@@ -1311,7 +1447,24 @@ class SessionOrchestratorTest {
     private class FakeGoalRepository : GoalRepository {
         private val goals = MutableStateFlow<Map<String, TrainingGoal>>(emptyMap())
 
-        override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> = goals.map { all -> all.values.firstOrNull { it.mode == mode && it.active } }
+        var onObserveActiveAfterEmit: (() -> Unit)? = null
+
+        override fun observeActive(mode: SessionMode): Flow<TrainingGoal?> {
+            val hook = onObserveActiveAfterEmit
+            if (hook == null) {
+                return goals.map { all -> all.values.firstOrNull { it.mode == mode && it.active } }
+            }
+            return object : Flow<TrainingGoal?> {
+                override suspend fun collect(collector: FlowCollector<TrainingGoal?>) {
+                    val active = goals.value.values.firstOrNull { it.mode == mode && it.active }
+                    try {
+                        collector.emit(active)
+                    } finally {
+                        hook()
+                    }
+                }
+            }
+        }
 
         override suspend fun get(id: String): TrainingGoal? = goals.value[id]
 
