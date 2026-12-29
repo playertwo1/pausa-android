@@ -12,3 +12,8 @@ updates:
       github-actions:
         patterns:
           - "*"
+    ignore:
+      # ADR-008 rejeita gradle/actions >= 6.0.0 por termos proprietários de cache.
+      - dependency-name: "gradle/actions*"
+        versions:
+          - ">= 6.0.0"
