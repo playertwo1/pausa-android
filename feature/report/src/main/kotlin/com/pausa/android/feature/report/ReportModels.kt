@@ -330,6 +330,13 @@ fun resolveSpeechTimeDisplay(
     }
 }
 
+enum class MetricInfoKey {
+    WPM,
+    SPEECH_TIME,
+    PAUSE,
+    FILLER,
+}
+
 /**
  * Informações científicas e metodológicas exibidas no diálogo de detalhes de cada métrica.
  */

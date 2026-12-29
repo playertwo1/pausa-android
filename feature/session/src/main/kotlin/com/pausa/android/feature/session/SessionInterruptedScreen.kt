@@ -17,14 +17,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
+import com.pausa.android.core.design.components.PausaActionDialog
 import com.pausa.android.core.design.components.PausaCard
+import com.pausa.android.core.design.components.PausaDialogAction
+import com.pausa.android.core.design.components.PausaDialogActionTone
 import com.pausa.android.core.design.components.PausaPrimaryButton
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
@@ -33,6 +41,12 @@ import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTextStyles
 import com.pausa.android.core.design.theme.PausaTheme
 import com.pausa.android.core.domain.format.formatDurationMsMmSs
+
+enum class InterruptedExitIntent {
+    BACK_TO_TODAY,
+    DISCARD_TO_TODAY,
+    NEW_SESSION,
+}
 
 /**
  * S14 — Erros e interrupção.
@@ -48,10 +62,38 @@ fun SessionInterruptedScreen(
     onDiscard: () -> Unit,
     onNewSession: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingExitIntent: InterruptedExitIntent? = null,
+    onPendingExitIntentChange: ((InterruptedExitIntent?) -> Unit)? = null,
 ) {
     val safeReason = sanitizeInterruptionReason(interruptionReason)
     val capturedTimeFormatted = formatDurationMsMmSs(elapsedActiveMs)
     val hasRecoverableAudio = elapsedActiveMs > 0L
+
+    var internalPendingExitIntent by rememberSaveable { mutableStateOf<InterruptedExitIntent?>(null) }
+    val activeExitIntent =
+        if (onPendingExitIntentChange != null) pendingExitIntent else internalPendingExitIntent
+    val setPendingExitIntent: (InterruptedExitIntent?) -> Unit = { intent ->
+        if (onPendingExitIntentChange != null) {
+            onPendingExitIntentChange(intent)
+        } else {
+            internalPendingExitIntent = intent
+        }
+    }
+
+    val handleDiscardClick: () -> Unit = {
+        if (hasRecoverableAudio) {
+            setPendingExitIntent(InterruptedExitIntent.DISCARD_TO_TODAY)
+        } else {
+            onDiscard()
+        }
+    }
+    val handleNewSessionClick: () -> Unit = {
+        if (hasRecoverableAudio) {
+            setPendingExitIntent(InterruptedExitIntent.NEW_SESSION)
+        } else {
+            onNewSession()
+        }
+    }
 
     AdaptiveSessionScaffold(modifier = modifier) { metrics ->
         when {
@@ -77,8 +119,8 @@ fun SessionInterruptedScreen(
                         InterruptedRecoveryActions(
                             hasRecoverableAudio = hasRecoverableAudio,
                             onAnalyzePartial = onAnalyzePartial,
-                            onNewSession = onNewSession,
-                            onDiscard = onDiscard,
+                            onNewSession = handleNewSessionClick,
+                            onDiscard = handleDiscardClick,
                         )
                     },
                 )
@@ -109,8 +151,8 @@ fun SessionInterruptedScreen(
                         InterruptedRecoveryActions(
                             hasRecoverableAudio = hasRecoverableAudio,
                             onAnalyzePartial = onAnalyzePartial,
-                            onNewSession = onNewSession,
-                            onDiscard = onDiscard,
+                            onNewSession = handleNewSessionClick,
+                            onDiscard = handleDiscardClick,
                         )
                     }
                 }
@@ -151,13 +193,55 @@ fun SessionInterruptedScreen(
                         InterruptedRecoveryActions(
                             hasRecoverableAudio = hasRecoverableAudio,
                             onAnalyzePartial = onAnalyzePartial,
-                            onNewSession = onNewSession,
-                            onDiscard = onDiscard,
+                            onNewSession = handleNewSessionClick,
+                            onDiscard = handleDiscardClick,
                         )
                     }
                 }
             }
         }
+    }
+
+    if (hasRecoverableAudio && activeExitIntent != null) {
+        val isNewSession = activeExitIntent == InterruptedExitIntent.NEW_SESSION
+        PausaActionDialog(
+            title = "Descartar trecho gravado?",
+            message =
+                if (isNewSession) {
+                    "Iniciar um novo ensaio descarta permanentemente o trecho capturado de $capturedTimeFormatted. Você pode analisar esse trecho antes de sair."
+                } else {
+                    "Sair agora descarta permanentemente o trecho capturado de $capturedTimeFormatted. Você pode analisar esse trecho antes de sair."
+                },
+            onDismissRequest = { setPendingExitIntent(null) },
+            actions =
+                listOf(
+                    PausaDialogAction(
+                        label = "Analisar trecho",
+                        tone = PausaDialogActionTone.PRIMARY,
+                        onClick = {
+                            setPendingExitIntent(null)
+                            onAnalyzePartial()
+                        },
+                    ),
+                    PausaDialogAction(
+                        label = "Cancelar",
+                        tone = PausaDialogActionTone.NEUTRAL,
+                        onClick = { setPendingExitIntent(null) },
+                    ),
+                    PausaDialogAction(
+                        label = if (isNewSession) "Descartar e novo ensaio" else "Descartar",
+                        tone = PausaDialogActionTone.DESTRUCTIVE,
+                        onClick = {
+                            setPendingExitIntent(null)
+                            if (isNewSession) {
+                                onNewSession()
+                            } else {
+                                onDiscard()
+                            }
+                        },
+                    ),
+                ),
+        )
     }
 }
 
@@ -182,6 +266,7 @@ private fun InterruptedDetailsContent(
             text = "Sessão interrompida",
             style = MaterialTheme.typography.headlineMedium,
             color = PausaColors.TextPrimary,
+            modifier = Modifier.semantics { heading() },
         )
     }
 
@@ -213,7 +298,7 @@ private fun InterruptedDetailsContent(
         Text(
             text =
                 if (hasRecoverableAudio) {
-                    "O trecho capturado pode ser analisado localmente ou descartado."
+                    "O trecho capturado pode ser analisado localmente ou descartado. Nenhuma gravação é descartada sem sua confirmação."
                 } else {
                     "Nenhum trecho utilizável foi capturado antes da interrupção."
                 },

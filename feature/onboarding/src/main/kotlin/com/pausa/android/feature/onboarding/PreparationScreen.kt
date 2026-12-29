@@ -41,10 +41,13 @@ import com.pausa.android.core.design.components.PausaStatusBanner
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
 import com.pausa.android.core.design.theme.PausaTheme
+import com.pausa.android.core.domain.format.formatModelDisplayName
 import com.pausa.android.core.domain.format.formatModelSize
 import com.pausa.android.core.domain.format.formatModelStateLabel
+import com.pausa.android.core.domain.model.ModelImportPhase
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
+import kotlin.math.roundToInt
 
 /**
  * S02 — Preparação / Modelo / Permissão (SPEC §§2.1, 4.4, 7.2, 7.3).
@@ -62,6 +65,7 @@ fun PreparationScreen(
     onOpenSettings: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    onCancelImport: () -> Unit = {},
 ) {
     Column(
         modifier =
@@ -94,6 +98,7 @@ fun PreparationScreen(
             onDownloadModel = onDownloadModel,
             onImportLocalModel = onImportLocalModel,
             onRetryModel = onRetryModel,
+            onCancelImport = onCancelImport,
             onUseAcousticOnly = onUseAcousticOnly,
         )
 
@@ -128,11 +133,18 @@ private fun ModelPreparationCard(
     onDownloadModel: () -> Unit,
     onImportLocalModel: () -> Unit,
     onRetryModel: () -> Unit,
+    onCancelImport: () -> Unit,
     onUseAcousticOnly: () -> Unit,
 ) {
     val model = state.model
     val installState = model?.installState ?: ModelInstallState.NOT_INSTALLED
-    val (statusIcon, statusColor) = modelStateVisual(installState)
+    val isImporting = state.isImporting
+    val (statusIcon, statusColor) =
+        if (isImporting) {
+            Icons.Outlined.CloudDownload to PausaColors.MintAccent
+        } else {
+            modelStateVisual(installState)
+        }
 
     PausaCard(
         modifier = Modifier.fillMaxWidth(),
@@ -152,13 +164,13 @@ private fun ModelPreparationCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = model?.id ?: "Modelo de transcrição",
+                        text = model?.let { formatModelDisplayName(it.id) } ?: "Modelo de transcrição",
                         style = MaterialTheme.typography.titleMedium,
                         color = PausaColors.TextPrimary,
                     )
                     if (model != null) {
                         Text(
-                            text = "${formatModelSize(model.sizeBytes)} • versão ${model.version}",
+                            text = formatModelSize(model.sizeBytes),
                             style = MaterialTheme.typography.bodyMedium,
                             color = PausaColors.TextSecondary,
                         )
@@ -178,74 +190,135 @@ private fun ModelPreparationCard(
             ) {
                 Icon(
                     imageVector = statusIcon,
-                    contentDescription = formatModelStateLabel(installState),
+                    contentDescription =
+                        if (isImporting) {
+                            "Importando modelo local"
+                        } else {
+                            formatModelStateLabel(installState)
+                        },
                     tint = statusColor,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = formatModelStateLabel(installState),
+                    text =
+                        if (isImporting) {
+                            when (state.importPhase) {
+                                ModelImportPhase.STAGING -> "Copiando arquivo local…"
+                                ModelImportPhase.VERIFYING -> "Verificando integridade…"
+                                else -> "Preparando modelo…"
+                            }
+                        } else {
+                            formatModelStateLabel(installState)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = statusColor,
                 )
             }
 
-            when (installState) {
-                ModelInstallState.DOWNLOADING -> {
-                    val progress = state.downloadProgress
-                    if (progress != null) {
-                        LinearProgressIndicator(
-                            progress = { progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = PausaColors.MintAccent,
-                            trackColor = PausaColors.BorderSubtle,
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = PausaColors.MintAccent,
-                            trackColor = PausaColors.BorderSubtle,
-                        )
+            if (isImporting) {
+                val progress = state.importProgress
+                val stageText =
+                    when (state.importPhase) {
+                        ModelImportPhase.STAGING -> {
+                            val pct = progress?.let { " ${(it.coerceIn(0f, 1f) * 100f).roundToInt()}%" }.orEmpty()
+                            "Etapa 1 de 2 · Copiando arquivo local…$pct"
+                        }
+                        ModelImportPhase.VERIFYING ->
+                            "Etapa 2 de 2 · Conferindo integridade do arquivo local…"
+                        else ->
+                            "Preparando arquivo local…"
                     }
-                }
-                ModelInstallState.VERIFYING -> {
+                if (progress != null && state.importPhase == ModelImportPhase.STAGING) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = PausaColors.MintAccent,
+                        trackColor = PausaColors.BorderSubtle,
+                    )
+                } else {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = PausaColors.MintAccent,
                         trackColor = PausaColors.BorderSubtle,
                     )
-                    Text(
-                        text = "Conferindo tamanho e integridade do arquivo local…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PausaColors.TextSecondary,
-                    )
                 }
-                ModelInstallState.CORRUPT, ModelInstallState.FAILED -> {
-                    PausaStatusBanner(
-                        title =
-                            if (installState == ModelInstallState.CORRUPT) {
-                                "Arquivo corrompido"
-                            } else {
-                                "Não foi possível preparar o modelo"
-                            },
-                        message =
-                            state.errorMessage
-                                ?: "Verifique espaço livre ou conexão e tente novamente, ou siga no modo acústico.",
-                        severity = BannerSeverity.ERROR,
-                    )
-                    PausaSecondaryButton(
-                        text = "Tentar novamente",
-                        onClick = onRetryModel,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                ModelInstallState.INSTALLED -> Unit
-                ModelInstallState.NOT_INSTALLED -> {
-                    if (!state.errorMessage.isNullOrBlank()) {
+                Text(
+                    text = stageText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PausaColors.TextSecondary,
+                )
+                PausaSecondaryButton(
+                    text = "Cancelar",
+                    onClick = onCancelImport,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                when (installState) {
+                    ModelInstallState.DOWNLOADING -> {
+                        val progress = state.downloadProgress
+                        if (progress != null) {
+                            LinearProgressIndicator(
+                                progress = { progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = PausaColors.MintAccent,
+                                trackColor = PausaColors.BorderSubtle,
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = PausaColors.MintAccent,
+                                trackColor = PausaColors.BorderSubtle,
+                            )
+                        }
+                    }
+                    ModelInstallState.VERIFYING -> {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = PausaColors.MintAccent,
+                            trackColor = PausaColors.BorderSubtle,
+                        )
+                        Text(
+                            text = "Conferindo tamanho e integridade do arquivo local…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PausaColors.TextSecondary,
+                        )
+                    }
+                    ModelInstallState.CORRUPT, ModelInstallState.FAILED -> {
                         PausaStatusBanner(
-                            title = "Não foi possível importar o modelo",
-                            message = state.errorMessage,
+                            title =
+                                if (installState == ModelInstallState.CORRUPT) {
+                                    "Arquivo corrompido"
+                                } else {
+                                    "Não foi possível preparar o modelo"
+                                },
+                            message =
+                                state.errorMessage
+                                    ?: "Verifique o arquivo escolhido ou o espaço livre e tente novamente, ou siga no modo acústico.",
                             severity = BannerSeverity.ERROR,
                         )
+                        PausaSecondaryButton(
+                            text = "Escolher outro arquivo",
+                            onClick = onRetryModel,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    ModelInstallState.INSTALLED -> {
+                        if (!state.statusMessage.isNullOrBlank()) {
+                            PausaStatusBanner(
+                                title = "Modelo pronto",
+                                message = state.statusMessage,
+                                severity = BannerSeverity.INFO,
+                            )
+                        }
+                    }
+                    ModelInstallState.NOT_INSTALLED -> {
+                        if (!state.errorMessage.isNullOrBlank()) {
+                            PausaStatusBanner(
+                                title = "Não foi possível importar o modelo",
+                                message = state.errorMessage,
+                                severity = BannerSeverity.ERROR,
+                            )
+                        }
                     }
                 }
             }
@@ -253,20 +326,27 @@ private fun ModelPreparationCard(
             if (installState == ModelInstallState.NOT_INSTALLED && model != null) {
                 if (state.allowModelDownload) {
                     PausaPrimaryButton(
-                        text = "Baixar modelo (${formatModelSize(model.sizeBytes)})",
+                        text = if (isImporting) "Importando modelo…" else "Baixar modelo (${formatModelSize(model.sizeBytes)})",
                         onClick = onDownloadModel,
+                        enabled = !isImporting,
                         icon = Icons.Outlined.CloudDownload,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
                     PausaPrimaryButton(
-                        text = "Importar modelo local",
+                        text = if (isImporting) "Importando modelo…" else "Importar modelo local",
                         onClick = onImportLocalModel,
+                        enabled = !isImporting,
                         icon = Icons.Outlined.FolderOpen,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            } else if (!state.allowModelDownload && installState != ModelInstallState.INSTALLED && installState != ModelInstallState.DOWNLOADING && installState != ModelInstallState.VERIFYING) {
+            } else if (!state.allowModelDownload &&
+                installState != ModelInstallState.INSTALLED &&
+                installState != ModelInstallState.DOWNLOADING &&
+                installState != ModelInstallState.VERIFYING &&
+                !isImporting
+            ) {
                 PausaSecondaryButton(
                     text = "Importar modelo local",
                     onClick = onImportLocalModel,
@@ -284,7 +364,7 @@ private fun ModelPreparationCard(
                             "Usar só análise acústica"
                         },
                     onClick = onUseAcousticOnly,
-                    enabled = !state.useAcousticOnly,
+                    enabled = !state.useAcousticOnly && !isImporting,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

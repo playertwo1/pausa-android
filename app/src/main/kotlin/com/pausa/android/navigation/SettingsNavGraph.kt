@@ -1,6 +1,7 @@
 package com.pausa.android.navigation
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +41,8 @@ internal fun NavGraphBuilder.settingsNavGraph(
                     flavor = BuildConfig.FLAVOR,
                     allowModelDownload = false,
                     importingModelId = modelManagementState.importingModelId,
+                    importPhase = modelManagementState.importPhase,
+                    importProgress = modelManagementState.stageProgress,
                     modelStatusMessage = modelManagementState.statusMessage,
                     modelErrorMessage = modelManagementState.errorMessage,
                 ),
@@ -54,6 +57,9 @@ internal fun NavGraphBuilder.settingsNavGraph(
             },
             onDismissModelFeedback = {
                 orchestrator.dismissModelFeedback()
+            },
+            onCancelImport = {
+                orchestrator.cancelModelImport()
             },
             onOpenMetronome = {
                 navController.navigate(PausaRoutes.METRONOME)
@@ -71,6 +77,9 @@ internal fun NavGraphBuilder.settingsNavGraph(
     composable(PausaRoutes.PRIVACY) {
         val coroutineScope = rememberCoroutineScope()
         val privacyExportState by orchestrator.privacyExportState.collectAsState()
+        LaunchedEffect(Unit) {
+            orchestrator.refreshExportSessions()
+        }
         DisposableEffect(Unit) {
             onDispose { orchestrator.clearPrivacyTransientMessages() }
         }
@@ -78,7 +87,10 @@ internal fun NavGraphBuilder.settingsNavGraph(
             state =
                 PrivacyUiState(
                     preferences = prefs,
+                    availableSessions = privacyExportState.availableSessions,
+                    selectedSessionId = privacyExportState.selectedSessionId,
                     includeTranscript = privacyExportState.includeTranscript,
+                    exportSummaryMetadata = privacyExportState.exportSummaryMetadata,
                     exportPreviewJson = privacyExportState.exportPreviewJson,
                     isGeneratingPreview = privacyExportState.isGeneratingPreview,
                     isDeletingAll = privacyExportState.isDeletingAll,
@@ -93,6 +105,9 @@ internal fun NavGraphBuilder.settingsNavGraph(
             },
             onToggleSaveTranscriptByDefault = { enabled ->
                 orchestrator.toggleSaveTranscriptByDefault(enabled)
+            },
+            onSelectSession = { sessionId ->
+                orchestrator.selectExportSession(sessionId)
             },
             onToggleIncludeTranscript = { include ->
                 orchestrator.toggleIncludeTranscript(include)

@@ -10,15 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -30,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,11 +32,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.pausa.android.core.design.components.PausaCard
 import com.pausa.android.core.design.components.PausaPrimaryButton
+import com.pausa.android.core.design.components.PausaScreenHeader
 import com.pausa.android.core.design.components.PausaSwitchRow
 import com.pausa.android.core.design.theme.PausaColors
 import com.pausa.android.core.design.theme.PausaSpacing
@@ -65,9 +60,9 @@ fun MetronomeScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var bpm by remember(initialBpm) { mutableIntStateOf(clampMetronomeBpm(initialBpm)) }
-    var enabled by remember(initialEnabled) { mutableStateOf(initialEnabled) }
-    var reduceMotion by remember(initialReduceMotion) { mutableStateOf(initialReduceMotion) }
+    var bpm by rememberSaveable(initialBpm) { mutableIntStateOf(clampMetronomeBpm(initialBpm)) }
+    var enabled by rememberSaveable(initialEnabled) { mutableStateOf(initialEnabled) }
+    var reduceMotion by rememberSaveable(initialReduceMotion) { mutableStateOf(initialReduceMotion) }
     var pulseTick by remember { mutableLongStateOf(0L) }
 
     // Relógio monotônico sem drift e sem fila de pulsos atrasados
@@ -96,32 +91,11 @@ fun MetronomeScreen(
                 .background(PausaColors.Background),
     ) {
         // Cabeçalho
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(PausaSpacing.MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Voltar",
-                    tint = PausaColors.TextPrimary,
-                )
-            }
-            Spacer(modifier = Modifier.width(PausaSpacing.Xs))
-            Text(
-                text = "Metrônomo",
-                style = MaterialTheme.typography.headlineMedium,
-                color = PausaColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        PausaScreenHeader(
+            title = "Metrônomo",
+            onNavigateBack = onBack,
+            modifier = Modifier.padding(horizontal = PausaSpacing.Sm, vertical = PausaSpacing.Sm),
+        )
 
         AdaptiveSessionScaffold(
             modifier =

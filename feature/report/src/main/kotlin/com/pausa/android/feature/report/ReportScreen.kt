@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,7 +151,30 @@ fun ReportScreen(
                 it?.state == MetricState.ESTIMATED && it.reason == "VAD_NOT_VALIDATED"
             }
         }
-    var activeMetricInfo by remember { mutableStateOf<MetricInfoDetail?>(null) }
+    var activeMetricInfoKey by rememberSaveable { mutableStateOf<MetricInfoKey?>(null) }
+    val activeMetricInfo: MetricInfoDetail? =
+        when (activeMetricInfoKey) {
+            MetricInfoKey.WPM -> buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken, goalResult)
+            MetricInfoKey.SPEECH_TIME -> buildSpeechTimeInfoDetail(detail, speechRatio)
+            MetricInfoKey.PAUSE ->
+                buildPauseInfoDetail(
+                    detail = detail,
+                    pauseMedian = pauseMedian,
+                    pauseMean = pauseMean,
+                    pauseP90 = pauseP90,
+                    pauseCount = pauseCount,
+                    goalResult = goalResult,
+                )
+            MetricInfoKey.FILLER ->
+                buildFillerInfoDetail(
+                    detail = detail,
+                    fillerCount = fillerCount,
+                    fillerPerMin = fillerPerMin,
+                    fillerPer100 = fillerPer100,
+                    goalResult = goalResult,
+                )
+            null -> null
+        }
 
     Column(
         modifier =
@@ -236,7 +260,7 @@ fun ReportScreen(
                 unit = wpmDisplay.unit,
                 unavailableReason = wpmDisplay.unavailableReason,
                 onClickInfo = {
-                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken, goalResult)
+                    activeMetricInfoKey = MetricInfoKey.WPM
                 },
             )
         }
@@ -247,7 +271,7 @@ fun ReportScreen(
             unit = speechDisplay.unit,
             unavailableReason = speechDisplay.unavailableReason,
             onClickInfo = {
-                activeMetricInfo = buildSpeechTimeInfoDetail(detail, speechRatio)
+                activeMetricInfoKey = MetricInfoKey.SPEECH_TIME
             },
         )
 
@@ -257,15 +281,7 @@ fun ReportScreen(
             unit = pauseMedianDisplay.unit,
             unavailableReason = pauseMedianDisplay.unavailableReason,
             onClickInfo = {
-                activeMetricInfo =
-                    buildPauseInfoDetail(
-                        detail = detail,
-                        pauseMedian = pauseMedian,
-                        pauseMean = pauseMean,
-                        pauseP90 = pauseP90,
-                        pauseCount = pauseCount,
-                        goalResult = goalResult,
-                    )
+                activeMetricInfoKey = MetricInfoKey.PAUSE
             },
         )
 
@@ -276,14 +292,7 @@ fun ReportScreen(
                 unit = fillerDisplay.unit,
                 unavailableReason = fillerDisplay.unavailableReason,
                 onClickInfo = {
-                    activeMetricInfo =
-                        buildFillerInfoDetail(
-                            detail = detail,
-                            fillerCount = fillerCount,
-                            fillerPerMin = fillerPerMin,
-                            fillerPer100 = fillerPer100,
-                            goalResult = goalResult,
-                        )
+                    activeMetricInfoKey = MetricInfoKey.FILLER
                 },
             )
         } else {
@@ -292,7 +301,7 @@ fun ReportScreen(
                 value = null,
                 unavailableReason = "Indisponível sem transcrição local.",
                 onClickInfo = {
-                    activeMetricInfo = buildWpmInfoDetail(detail, wpmGlobal, wpmSpoken, goalResult)
+                    activeMetricInfoKey = MetricInfoKey.WPM
                 },
             )
         }
@@ -377,7 +386,7 @@ fun ReportScreen(
     activeMetricInfo?.let { info ->
         MetricInfoDialog(
             info = info,
-            onDismiss = { activeMetricInfo = null },
+            onDismiss = { activeMetricInfoKey = null },
         )
     }
 }

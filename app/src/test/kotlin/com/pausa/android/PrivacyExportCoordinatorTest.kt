@@ -76,7 +76,7 @@ class PrivacyExportCoordinatorTest {
             assertEquals(preview, authorized)
             assertEquals(1, exporter.calls)
             assertEquals(
-                "Resumo JSON pronto para compartilhamento.",
+                "Resumo pronto para compartilhamento.",
                 coordinator.privacyExportState.value.statusMessage,
             )
 
@@ -143,6 +143,46 @@ class PrivacyExportCoordinatorTest {
             assertNull(coordinator.privacyExportState.value.deleteErrorMessage)
         }
 
+    @Test
+    fun selectSessionAndGenerateExportPreview_exportsSelectedSessionAndPopulatesMetadata() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo =
+                InMemorySessionRepository().apply {
+                    seedSession(id = "s-older", createdAtUtcMs = 1_000L, modelId = "whisper-tiny-pt", isAcousticOnly = false)
+                    seedSession(id = "s-newer", createdAtUtcMs = 2_000L, modelId = null, isAcousticOnly = true)
+                }
+            val coordinator =
+                PrivacyExportCoordinator(
+                    scope = this,
+                    sessionRepository = repo,
+                    goalRepository = InMemoryGoalRepository(),
+                    sessionExporter = FakeSessionExporter(),
+                    ioDispatcher = dispatcher,
+                )
+
+            coordinator.refreshAvailableSessions()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("s-newer", "s-older"),
+                coordinator.privacyExportState.value.availableSessions
+                    .map { it.sessionId },
+            )
+            assertEquals("s-newer", coordinator.privacyExportState.value.selectedSessionId)
+
+            coordinator.selectSession("s-older")
+            assertEquals("s-older", coordinator.privacyExportState.value.selectedSessionId)
+
+            val preview = coordinator.generateExportPreview(includeTranscript = false)
+            assertTrue(preview!!.contains("\"sessionId\":\"s-older\""))
+            val metadata = coordinator.privacyExportState.value.exportSummaryMetadata
+            assertNotNull(metadata)
+            assertEquals("s-older", metadata!!.sessionId)
+            assertEquals("Fala livre", metadata.modeLabel)
+            assertEquals("Voz Compacta (PT-BR)", metadata.modelDisplayName)
+            assertFalse(metadata.includesTranscript)
+        }
+
     private class FakeSessionExporter : SessionExporter {
         var calls = 0
 
@@ -160,18 +200,24 @@ class PrivacyExportCoordinatorTest {
         val deletedIds = mutableListOf<String>()
         var deleteAllCalled = false
 
-        fun seedSession(id: String) {
+        fun seedSession(
+            id: String,
+            createdAtUtcMs: Long = 1_000L,
+            modelId: String? = null,
+            isAcousticOnly: Boolean = true,
+        ) {
             val session =
                 Session(
                     id = id,
-                    createdAtUtcMs = 1_000L,
+                    createdAtUtcMs = createdAtUtcMs,
                     mode = SessionMode.FREE_SPEECH,
                     durationActiveMs = 10_000L,
                     speechMs = 5_000L,
                     status = SessionStatus.SAVED,
+                    modelId = modelId,
                     metricsVersion = "1.0.0",
                     qualityState = QualityState.GOOD,
-                    isAcousticOnly = true,
+                    isAcousticOnly = isAcousticOnly,
                 )
             details.value = details.value + (
                 id to

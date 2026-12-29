@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,10 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
+import com.pausa.android.core.design.components.PausaActionDialog
+import com.pausa.android.core.design.components.PausaDialogAction
+import com.pausa.android.core.design.components.PausaDialogActionTone
 import com.pausa.android.core.design.components.PausaPrimaryButton
 import com.pausa.android.core.design.components.PausaSecondaryButton
 import com.pausa.android.core.design.components.PausaStatusBanner
@@ -102,6 +104,7 @@ fun SessionDetailNotFoundScreen(
                     text = "Sessão indisponível",
                     style = MaterialTheme.typography.headlineLarge,
                     color = PausaColors.TextPrimary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = "Não foi possível localizar esta gravação neste aparelho.",
@@ -160,6 +163,7 @@ fun SessionDetailKeyUnavailableScreen(
                     text = "Dados criptografados ilegíveis",
                     style = MaterialTheme.typography.headlineLarge,
                     color = PausaColors.TextPrimary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = "Por proteção local, o texto desta sessão não pôde ser descriptografado.",
@@ -176,7 +180,7 @@ fun SessionDetailKeyUnavailableScreen(
 
             PausaStatusBanner(
                 title = "Privacidade preservada neste aparelho",
-                message = "As chaves locais do Android Keystore não são copiadas para a nuvem. Você pode voltar para Hoje ou remover esta sessão ilegível.",
+                message = "As chaves de segurança deste aparelho não são copiadas para a nuvem. Você pode voltar ou remover esta sessão ilegível.",
                 severity = BannerSeverity.INFO,
             )
         }
@@ -202,44 +206,26 @@ fun SessionDetailKeyUnavailableScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        PausaActionDialog(
+            title = "Excluir sessão ilegível?",
+            message = "Esta ação remove permanentemente os registros e o áudio local desta sessão.",
             onDismissRequest = { showDeleteConfirm = false },
-            containerColor = PausaColors.SurfaceElevated,
-            titleContentColor = PausaColors.TextPrimary,
-            textContentColor = PausaColors.TextSecondary,
-            title = {
-                Text(
-                    text = "Excluir sessão ilegível?",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Text(
-                    text = "Esta ação remove permanentemente os registros e o áudio local desta sessão.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteSession()
-                    },
-                ) {
-                    Text(
-                        text = "Excluir",
-                        color = PausaColors.CoralError,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(
-                        text = "Cancelar",
-                        color = PausaColors.TextSecondary,
-                    )
-                }
-            },
+            actions =
+                listOf(
+                    PausaDialogAction(
+                        label = "Excluir",
+                        tone = PausaDialogActionTone.DESTRUCTIVE,
+                        onClick = {
+                            showDeleteConfirm = false
+                            onDeleteSession()
+                        },
+                    ),
+                    PausaDialogAction(
+                        label = "Cancelar",
+                        tone = PausaDialogActionTone.NEUTRAL,
+                        onClick = { showDeleteConfirm = false },
+                    ),
+                ),
         )
     }
 }
@@ -247,11 +233,11 @@ fun SessionDetailKeyUnavailableScreen(
 fun keyUnavailableReasonMessagePtBr(reason: SessionKeyUnavailableReason): String =
     when (reason) {
         SessionKeyUnavailableReason.KEY_INVALIDATED ->
-            "A chave do Android Keystore foi invalidada permanentemente. O texto criptografado desta sessão não pode mais ser recuperado."
+            "A chave de segurança deste aparelho foi invalidada permanentemente. O texto criptografado desta sessão não pode mais ser recuperado."
         SessionKeyUnavailableReason.AUTHENTICATION_FAILED ->
-            "A verificação de integridade dos dados criptografados falhou. O conteúdo pode estar corrompido ou cifrado com outra chave."
+            "A verificação de integridade dos dados criptografados falhou. O conteúdo pode estar corrompido ou protegido com outra chave."
         SessionKeyUnavailableReason.KEY_UNAVAILABLE ->
-            "O Android Keystore está indisponível no momento para descriptografar o texto desta sessão."
+            "As chaves de segurança deste aparelho estão indisponíveis no momento para abrir o texto desta sessão."
     }
 
 @Preview(showBackground = true, backgroundColor = 0xFF080909)

@@ -1,6 +1,7 @@
 package com.pausa.android.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -39,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pausa.android.core.design.components.BannerSeverity
@@ -74,19 +79,25 @@ fun PrivacyScreen(
     onAuthorizeExport: (includeTranscript: Boolean) -> Unit,
     onDeleteAllSessions: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectSession: (String) -> Unit = {},
     onDismissExportFeedback: () -> Unit = {},
     onDismissDeleteFeedback: () -> Unit = {},
 ) {
     // 0 = fechado, 1 = primeira confirmação, 2 = confirmação final definitiva
     var deleteConfirmationStep by rememberSaveable { mutableIntStateOf(0) }
-    var previewedIncludeTranscript by remember(state.exportPreviewJson) {
+    var showSessionPickerDialog by rememberSaveable { mutableStateOf(false) }
+    var previewedIncludeTranscript by remember(state.exportPreviewJson, state.selectedSessionId) {
         mutableStateOf(state.includeTranscript)
     }
-    var previewInvalidated by remember(state.exportPreviewJson) {
+    var previewInvalidated by remember(state.exportPreviewJson, state.selectedSessionId) {
         mutableStateOf(false)
     }
     val effectivePreviewJson =
         state.exportPreviewJson?.takeUnless {
+            previewInvalidated || state.includeTranscript != previewedIncludeTranscript
+        }
+    val effectiveSummaryMetadata =
+        state.exportSummaryMetadata?.takeUnless {
             previewInvalidated || state.includeTranscript != previewedIncludeTranscript
         }
 
@@ -145,13 +156,17 @@ fun PrivacyScreen(
             onToggle = onToggleSaveTranscriptByDefault,
         )
 
-        // Seção: Exportar resumo (JSON v1) — AC09
+        // Seção: Exportar resumo de sessão — AC09
         ExportSection(
+            availableSessions = state.availableSessions,
+            selectedSession = state.selectedSession,
             includeTranscript = state.includeTranscript,
+            summaryMetadata = effectiveSummaryMetadata,
             exportPreviewJson = effectivePreviewJson,
             isGeneratingPreview = state.isGeneratingPreview,
             statusMessage = state.exportStatusMessage ?: state.statusMessage,
             errorMessage = state.exportErrorMessage ?: state.errorMessage,
+            onRequestChangeSession = { showSessionPickerDialog = true },
             onDismissFeedback = onDismissExportFeedback,
             onToggleIncludeTranscript = { checked ->
                 previewInvalidated = true
@@ -173,6 +188,58 @@ fun PrivacyScreen(
         )
 
         Spacer(modifier = Modifier.height(PausaSpacing.Sm))
+    }
+
+    if (showSessionPickerDialog && state.availableSessions.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showSessionPickerDialog = false },
+            containerColor = PausaColors.SurfaceElevated,
+            titleContentColor = PausaColors.TextPrimary,
+            textContentColor = PausaColors.TextSecondary,
+            title = {
+                Text(
+                    text = "Escolher sessão para exportar",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm),
+                ) {
+                    state.availableSessions.forEachIndexed { index, option ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                thickness = PausaSpacing.BorderWidth,
+                                color = PausaColors.BorderSubtle,
+                            )
+                        }
+                        PausaRadioRow(
+                            title = "${option.dateLabel} · ${option.durationLabel}",
+                            subtitle = "${option.modeLabel} · ${option.modelDisplayName}",
+                            selected = option.sessionId == state.selectedSession?.sessionId,
+                            onClick = {
+                                showSessionPickerDialog = false
+                                previewInvalidated = true
+                                onSelectSession(option.sessionId)
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showSessionPickerDialog = false },
+                    modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                ) {
+                    Text(text = "Fechar", color = PausaColors.TextPrimary)
+                }
+            },
+        )
     }
 
     if (deleteConfirmationStep == 1) {
@@ -333,16 +400,22 @@ private fun TranscriptDefaultSection(
 
 @Composable
 private fun ExportSection(
+    availableSessions: List<ExportSessionOption>,
+    selectedSession: ExportSessionOption?,
     includeTranscript: Boolean,
+    summaryMetadata: ExportSummaryMetadata?,
     exportPreviewJson: String?,
     isGeneratingPreview: Boolean,
     statusMessage: String?,
     errorMessage: String?,
+    onRequestChangeSession: () -> Unit,
     onDismissFeedback: () -> Unit,
     onToggleIncludeTranscript: (Boolean) -> Unit,
     onGenerateExportPreview: () -> Unit,
     onAuthorizeExport: () -> Unit,
 ) {
+    var showRawJson by rememberSaveable(exportPreviewJson) { mutableStateOf(false) }
+
     PausaCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Sm)) {
             Row(
@@ -356,10 +429,67 @@ private fun ExportSection(
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = "Exportar resumo (JSON v1)",
+                    text = "Exportar resumo de sessão",
                     style = MaterialTheme.typography.titleMedium,
                     color = PausaColors.TextPrimary,
                     modifier = Modifier.semantics { heading() },
+                )
+            }
+
+            if (selectedSession != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                color = PausaColors.Background,
+                                shape = RoundedCornerShape(PausaSpacing.Sm),
+                            ).padding(PausaSpacing.Sm),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "SESSÃO SELECIONADA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PausaColors.TextSecondary,
+                            )
+                            Text(
+                                text = "${selectedSession.dateLabel} · ${selectedSession.durationLabel}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = PausaColors.TextPrimary,
+                            )
+                            Text(
+                                text = "${selectedSession.modeLabel} · ${selectedSession.modelDisplayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PausaColors.TextSecondary,
+                            )
+                        }
+                        if (availableSessions.size > 1) {
+                            TextButton(
+                                onClick = onRequestChangeSession,
+                                modifier = Modifier.heightIn(min = PausaSpacing.MinTouchTarget),
+                            ) {
+                                Text(
+                                    text = "Trocar",
+                                    color = PausaColors.MintAccent,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Nenhuma sessão salva para exportar ainda.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PausaColors.TextSecondary,
                 )
             }
 
@@ -381,7 +511,7 @@ private fun ExportSection(
                 onCheckedChange = onToggleIncludeTranscript,
             )
 
-            if (exportPreviewJson != null) {
+            if (summaryMetadata != null) {
                 Box(
                     modifier =
                         Modifier
@@ -389,17 +519,81 @@ private fun ExportSection(
                             .background(
                                 color = PausaColors.Background,
                                 shape = RoundedCornerShape(PausaSpacing.Sm),
-                            ).horizontalScroll(rememberScrollState())
-                            .padding(PausaSpacing.Sm),
+                            ).padding(PausaSpacing.Sm),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PausaSpacing.Xs)) {
+                        Text(
+                            text = "RESUMO DO QUE SERÁ EXPORTADO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PausaColors.TextSecondary,
+                        )
+                        ExportSummaryFieldRow(
+                            label = "Sessão",
+                            value = "${summaryMetadata.dateLabel} · ${summaryMetadata.durationLabel} · ${summaryMetadata.modeLabel}",
+                        )
+                        ExportSummaryFieldRow(
+                            label = "Métricas",
+                            value = summaryMetadata.metricsSummary,
+                        )
+                        ExportSummaryFieldRow(
+                            label = "Modelo usado",
+                            value = summaryMetadata.modelDisplayName,
+                        )
+                        ExportSummaryFieldRow(
+                            label = "Transcrição",
+                            value = if (summaryMetadata.includesTranscript) "Incluída no resumo" else "Não incluída",
+                        )
+                        ExportSummaryFieldRow(
+                            label = "Áudio",
+                            value = "Nunca incluído",
+                        )
+                    }
+                }
+            }
+
+            if (exportPreviewJson != null) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PausaSpacing.MinTouchTarget)
+                            .clickable(role = Role.Button) { showRawJson = !showRawJson }
+                            .padding(vertical = PausaSpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = exportPreviewJson,
-                        style =
-                            MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                        color = PausaColors.TextPrimary,
+                        text = if (showRawJson) "Ocultar dados técnicos (JSON)" else "Ver dados técnicos (JSON)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PausaColors.MintAccent,
                     )
+                    Icon(
+                        imageVector = if (showRawJson) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = PausaColors.MintAccent,
+                    )
+                }
+
+                if (showRawJson) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    color = PausaColors.Background,
+                                    shape = RoundedCornerShape(PausaSpacing.Sm),
+                                ).horizontalScroll(rememberScrollState())
+                                .padding(PausaSpacing.Sm),
+                    ) {
+                        Text(
+                            text = exportPreviewJson,
+                            style =
+                                MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                            color = PausaColors.TextPrimary,
+                        )
+                    }
                 }
             }
 
@@ -426,18 +620,40 @@ private fun ExportSection(
             PausaSecondaryButton(
                 text = if (isGeneratingPreview) "Gerando prévia…" else "Gerar prévia",
                 onClick = onGenerateExportPreview,
-                enabled = !isGeneratingPreview,
+                enabled = !isGeneratingPreview && (selectedSession != null || availableSessions.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             PausaPrimaryButton(
-                text = "Autorizar e exportar",
+                text = "Exportar e compartilhar",
                 onClick = onAuthorizeExport,
                 enabled = !exportPreviewJson.isNullOrBlank(),
                 icon = Icons.Outlined.Download,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+@Composable
+private fun ExportSummaryFieldRow(
+    label: String,
+    value: String,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = PausaColors.TextSecondary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = PausaColors.TextPrimary,
+        )
     }
 }
 

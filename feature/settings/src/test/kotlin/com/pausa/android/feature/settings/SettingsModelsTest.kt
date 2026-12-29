@@ -53,7 +53,7 @@ class SettingsModelsTest {
                 preferences = UserPreferences(activeModelId = "whisper-tiny-pt"),
                 availableModels = listOf(sampleModel(state = ModelInstallState.INSTALLED)),
             )
-        assertEquals("whisper-tiny-pt (1.0.0)", stateInstalled.activeModelLabel)
+        assertEquals("Voz Compacta (PT-BR)", stateInstalled.activeModelLabel)
     }
 
     @Test
@@ -90,8 +90,15 @@ class SettingsModelsTest {
 
     @Test
     fun `formatFlavorLabel distinguishes offline and standard`() {
-        assertTrue(formatFlavorLabel("offline").contains("offline"))
-        assertTrue(formatFlavorLabel("standard").contains("standard"))
+        assertEquals("Offline (sem permissão de internet)", formatFlavorLabel("offline"))
+        assertEquals(
+            "Padrão (importação local de modelo)",
+            formatFlavorLabel("standard", allowModelDownload = false),
+        )
+        assertEquals(
+            "Padrão (download opcional de modelo)",
+            formatFlavorLabel("standard", allowModelDownload = true),
+        )
     }
 
     private fun sampleModel(

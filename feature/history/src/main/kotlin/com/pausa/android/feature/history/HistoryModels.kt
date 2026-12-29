@@ -2,6 +2,7 @@ package com.pausa.android.feature.history
 
 import com.pausa.android.core.domain.format.PT_BR_LOCALE
 import com.pausa.android.core.domain.format.formatModeLabel
+import com.pausa.android.core.domain.format.formatModelDisplayName
 import com.pausa.android.core.domain.model.QualityState
 import com.pausa.android.core.domain.model.Session
 import com.pausa.android.core.domain.model.SessionMode
@@ -120,11 +121,11 @@ fun buildEvolutionSeries(items: List<HistoryItemUi>): List<EvolutionSeries> {
                     null
                 }
 
-            val modelLabel = groupKey.modelId ?: "sem modelo"
+            val modelLabel = groupKey.modelId?.let(::formatModelDisplayName) ?: "Sem modelo"
             val modeText = formatModeLabel(groupKey.mode)
             EvolutionSeries(
                 key = "${groupKey.mode.name}|${groupKey.modelId.orEmpty()}|${groupKey.metricsVersion}",
-                label = "$modeText · $modelLabel · v${groupKey.metricsVersion}",
+                label = "$modeText · $modelLabel",
                 modelId = groupKey.modelId,
                 metricsVersion = groupKey.metricsVersion,
                 points = points,

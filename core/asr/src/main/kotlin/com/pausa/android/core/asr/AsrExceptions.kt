@@ -8,6 +8,14 @@ class AsrUnavailableException(
     cause: Throwable? = null,
 ) : IllegalStateException(message, cause)
 
+enum class ModelImportFailureReason {
+    UNREADABLE_SOURCE,
+    INSUFFICIENT_STORAGE,
+    SIZE_MISMATCH,
+    CHECKSUM_MISMATCH,
+    IO_ERROR,
+}
+
 /**
  * Exceção lançada quando a validação de integridade, tamanho ou compatibilidade de um modelo falha.
  */
@@ -15,6 +23,7 @@ class ModelVerificationException(
     val modelId: String,
     val reason: String,
     cause: Throwable? = null,
+    val failureReason: ModelImportFailureReason = ModelImportFailureReason.IO_ERROR,
 ) : IllegalStateException("Falha na verificação do modelo '$modelId': $reason", cause)
 
 /**

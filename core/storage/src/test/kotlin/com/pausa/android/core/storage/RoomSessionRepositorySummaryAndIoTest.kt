@@ -288,8 +288,6 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun insertTranscriptRevision(entity: TranscriptRevisionEntity) = Unit
 
-        override suspend fun insertWords(entities: List<WordTokenEntity>) = Unit
-
         override suspend fun insertSpeechIntervals(entities: List<SpeechIntervalEntity>) = Unit
 
         override suspend fun insertMetrics(entities: List<MetricEntity>) = Unit
@@ -324,8 +322,6 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun getLatestTranscriptRevision(sessionId: String): TranscriptRevisionEntity? = transcriptBySession[sessionId]
 
-        override suspend fun getPendingDeleteIds(): List<String> = emptyList()
-
         override suspend fun getPendingDeleteSessionAudioRows(): List<SessionAudioRefRow> = emptyList()
 
         override suspend fun getPendingDeleteAudioAssets(): List<AudioAssetEntity> = emptyList()
@@ -334,13 +330,7 @@ class RoomSessionRepositorySummaryAndIoTest {
 
         override suspend fun getAllAudioAssets(): List<AudioAssetEntity> = emptyList()
 
-        override suspend fun getAllSessionIds(): List<String> = sessionById.keys.toList()
-
-        override suspend fun getPendingDeleteAudioIds(): List<String> = emptyList()
-
         override suspend fun getAllAudioPaths(): List<String> = emptyList()
-
-        override suspend fun getSessionIdsWithExpiredAudio(nowUtcMs: Long): List<String> = emptyList()
 
         override suspend fun getExpiredSessionAudioRows(nowUtcMs: Long): List<SessionAudioRefRow> = emptyList()
 

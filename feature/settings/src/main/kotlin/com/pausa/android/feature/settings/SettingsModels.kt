@@ -1,5 +1,7 @@
 package com.pausa.android.feature.settings
 
+import com.pausa.android.core.domain.format.formatModelDisplayName
+import com.pausa.android.core.domain.model.ModelImportPhase
 import com.pausa.android.core.domain.model.ModelInstallState
 import com.pausa.android.core.domain.model.ModelManifest
 import com.pausa.android.core.domain.model.RetentionPolicy
@@ -9,7 +11,7 @@ import java.util.Locale
 const val ACOUSTIC_MODE_LABEL = "Modo acústico (sem modelo)"
 const val EXPORT_IRREVERSIBLE_WARNING = "Exportações já compartilhadas não podem ser revogadas."
 const val INCLUDE_TRANSCRIPT_LABEL = "Incluir transcrição (desligado por padrão)"
-const val AUDIO_NEVER_EXPORTED_NOTE = "O áudio nunca é incluído no JSON exportado."
+const val AUDIO_NEVER_EXPORTED_NOTE = "O áudio nunca é incluído no arquivo exportado."
 const val DELETE_ALL_CONFIRM_MESSAGE =
     "Esta ação remove histórico, metas, áudios e transcrições deste aparelho."
 const val DELETE_ALL_STEP_TWO_MESSAGE =
@@ -21,7 +23,26 @@ const val CLINICAL_DISCLAIMER =
     "O Pausa é um treinador pessoal de comunicação verbal. Ele não realiza diagnóstico clínico nem avaliação de eloquência."
 const val LICENSES_SUMMARY =
     "Componentes com licenças permissivas (Apache-2.0 e MIT), incluindo AndroidX, Jetpack Compose, Material 3, Room e Kotlin Coroutines. " +
-        "Modelos de voz locais possuem licenças próprias exibidas no manifesto."
+        "Modelos de voz locais possuem licenças próprias exibidas no catálogo."
+
+data class ExportSessionOption(
+    val sessionId: String,
+    val modeLabel: String,
+    val dateLabel: String,
+    val durationLabel: String,
+    val modelDisplayName: String,
+    val isAcousticOnly: Boolean,
+)
+
+data class ExportSummaryMetadata(
+    val sessionId: String,
+    val dateLabel: String,
+    val durationLabel: String,
+    val modeLabel: String,
+    val metricsSummary: String,
+    val modelDisplayName: String,
+    val includesTranscript: Boolean,
+)
 
 data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
@@ -30,6 +51,8 @@ data class SettingsUiState(
     val flavor: String = "standard",
     val allowModelDownload: Boolean = false,
     val importingModelId: String? = null,
+    val importPhase: ModelImportPhase = ModelImportPhase.IDLE,
+    val importProgress: Float? = null,
     val modelStatusMessage: String? = null,
     val modelErrorMessage: String? = null,
 ) {
@@ -40,12 +63,22 @@ data class SettingsUiState(
             }
 
     val activeModelLabel: String
-        get() = activeModel?.let { "${it.id} (${it.version})" } ?: ACOUSTIC_MODE_LABEL
+        get() = activeModel?.let { formatModelDisplayName(it.id) } ?: ACOUSTIC_MODE_LABEL
+
+    val isAnyModelImporting: Boolean
+        get() =
+            importingModelId != null ||
+                importPhase == ModelImportPhase.STAGING ||
+                importPhase == ModelImportPhase.VERIFYING ||
+                availableModels.any { it.installState == ModelInstallState.VERIFYING }
 }
 
 data class PrivacyUiState(
     val preferences: UserPreferences = UserPreferences(),
+    val availableSessions: List<ExportSessionOption> = emptyList(),
+    val selectedSessionId: String? = null,
     val includeTranscript: Boolean = false,
+    val exportSummaryMetadata: ExportSummaryMetadata? = null,
     val exportPreviewJson: String? = null,
     val isGeneratingPreview: Boolean = false,
     val isDeletingAll: Boolean = false,
@@ -55,7 +88,12 @@ data class PrivacyUiState(
     val exportErrorMessage: String? = null,
     val deleteStatusMessage: String? = null,
     val deleteErrorMessage: String? = null,
-)
+) {
+    val selectedSession: ExportSessionOption?
+        get() =
+            selectedSessionId?.let { id -> availableSessions.firstOrNull { it.sessionId == id } }
+                ?: availableSessions.firstOrNull()
+}
 
 fun RetentionPolicy.labelPtBr(): String =
     when (this) {
@@ -108,9 +146,17 @@ fun canRemoveModel(
     }
 }
 
-fun formatFlavorLabel(flavor: String): String =
+fun formatFlavorLabel(
+    flavor: String,
+    allowModelDownload: Boolean = false,
+): String =
     when (flavor.lowercase(Locale.ROOT)) {
-        "offline" -> "offline (sem permissão de internet)"
-        "standard" -> "standard (download opcional de modelo)"
+        "offline" -> "Offline (sem permissão de internet)"
+        "standard" ->
+            if (allowModelDownload) {
+                "Padrão (download opcional de modelo)"
+            } else {
+                "Padrão (importação local de modelo)"
+            }
         else -> flavor
     }

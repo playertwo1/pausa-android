@@ -32,9 +32,6 @@ interface PausaDao {
     suspend fun insertTranscriptRevision(entity: TranscriptRevisionEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertWords(entities: List<WordTokenEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSpeechIntervals(entities: List<SpeechIntervalEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -90,17 +87,8 @@ interface PausaDao {
     @Query("SELECT * FROM transcript_revisions WHERE sessionId = :sessionId ORDER BY revision DESC LIMIT 1")
     suspend fun getLatestTranscriptRevision(sessionId: String): TranscriptRevisionEntity?
 
-    @Query("SELECT id FROM sessions WHERE status = 'PENDING_DELETE'")
-    suspend fun getPendingDeleteIds(): List<String>
-
     @Query("SELECT id, audioId FROM sessions WHERE status = 'PENDING_DELETE'")
     suspend fun getPendingDeleteSessionAudioRows(): List<SessionAudioRefRow>
-
-    @Query("SELECT id FROM sessions")
-    suspend fun getAllSessionIds(): List<String>
-
-    @Query("SELECT id FROM audio_assets WHERE status = 'PENDING_DELETE'")
-    suspend fun getPendingDeleteAudioIds(): List<String>
 
     @Query("SELECT * FROM audio_assets WHERE status = 'PENDING_DELETE'")
     suspend fun getPendingDeleteAudioAssets(): List<AudioAssetEntity>
@@ -113,12 +101,6 @@ interface PausaDao {
 
     @Query("SELECT privateRelativePath FROM audio_assets")
     suspend fun getAllAudioPaths(): List<String>
-
-    @Query(
-        "SELECT id FROM sessions " +
-            "WHERE retentionUntilUtcMs IS NOT NULL AND retentionUntilUtcMs <= :nowUtcMs AND audioId IS NOT NULL",
-    )
-    suspend fun getSessionIdsWithExpiredAudio(nowUtcMs: Long): List<String>
 
     @Query(
         "SELECT id, audioId FROM sessions " +

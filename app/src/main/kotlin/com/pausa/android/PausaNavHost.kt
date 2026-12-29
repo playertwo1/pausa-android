@@ -2,6 +2,7 @@ package com.pausa.android
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,7 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,17 +35,15 @@ import com.pausa.android.core.domain.model.SessionState
 import com.pausa.android.core.domain.model.UserPreferences
 import com.pausa.android.feature.onboarding.MicPermissionState
 import com.pausa.android.navigation.historyNavGraph
-import com.pausa.android.navigation.onboardingNavGraph
+import com.pausa.android.navigation.onboardingOnlyNavGraph
 import com.pausa.android.navigation.reportNavGraph
 import com.pausa.android.navigation.sessionNavGraph
 import com.pausa.android.navigation.settingsNavGraph
-import kotlinx.coroutines.Dispatchers
+import com.pausa.android.navigation.todayNavGraph
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
+import java.io.IOException
 
 object PausaRoutes {
     const val ONBOARDING = "onboarding"
@@ -124,7 +123,8 @@ fun PausaNavHost(
     modifier: Modifier = Modifier,
     micPermissionGrantTick: Int = 0,
 ) {
-    val prefsOrNull by container.preferencesRepository.observe().collectAsState(initial = null)
+    val preferencesFlow = remember(container) { container.preferencesRepository.observe() }
+    val prefsOrNull by preferencesFlow.collectAsState(initial = null)
     val loadedPrefs = prefsOrNull
     if (loadedPrefs == null) {
         // Aguarda DataStore carregar antes de montar o NavHost para manter startDestination estável em rotações.
@@ -161,45 +161,118 @@ private fun PausaNavHostLoaded(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val orchestrator = container.sessionOrchestrator
+
+    val manifestsFlow = remember(container) { container.modelRepository.observeManifests() }
+    val manifests by manifestsFlow.collectAsState(initial = emptyList())
+
+    var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    val importModelLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            val modelId = pendingImportModelId
+            pendingImportModelId = null
+            val manifest = modelId?.let { id -> manifests.firstOrNull { it.id == id } }
+            if (uri != null && manifest != null) {
+                launchStreamModelImport(
+                    context = context,
+                    uri = uri,
+                    manifest = manifest,
+                    orchestrator = orchestrator,
+                )
+            }
+        }
+    val launchModelImport: (ModelManifest) -> Unit = { manifest ->
+        pendingImportModelId = manifest.id
+        importModelLauncher.launch(arrayOf("*/*"))
+    }
+
+    if (!prefs.onboardingCompleted) {
+        OnboardingOnlyNavHost(
+            container = container,
+            prefs = prefs,
+            manifests = manifests,
+            micPermissionState = micPermissionState,
+            onRequestMicPermission = onRequestMicPermission,
+            onOpenAppSettings = onOpenAppSettings,
+            onLaunchModelImport = launchModelImport,
+            modifier = modifier,
+        )
+    } else {
+        MainAppNavHost(
+            container = container,
+            prefs = prefs,
+            manifests = manifests,
+            micPermissionState = micPermissionState,
+            micPermissionGrantTick = micPermissionGrantTick,
+            onRequestMicPermission = onRequestMicPermission,
+            onOpenAppSettings = onOpenAppSettings,
+            onLaunchModelImport = launchModelImport,
+            onShareJson = onShareJson,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun OnboardingOnlyNavHost(
+    container: AppContainer,
+    prefs: UserPreferences,
+    manifests: List<ModelManifest>,
+    micPermissionState: MicPermissionState,
+    onRequestMicPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onLaunchModelImport: (ModelManifest) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val navController = rememberNavController()
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(PausaColors.Background),
+    ) {
+        NavHost(
+            navController = navController,
+            startDestination = PausaRoutes.ONBOARDING,
+        ) {
+            onboardingOnlyNavGraph(
+                navController = navController,
+                container = container,
+                prefs = prefs,
+                manifests = manifests,
+                micPermissionState = micPermissionState,
+                onRequestMicPermission = onRequestMicPermission,
+                onOpenAppSettings = onOpenAppSettings,
+                onLaunchModelImport = onLaunchModelImport,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainAppNavHost(
+    container: AppContainer,
+    prefs: UserPreferences,
+    manifests: List<ModelManifest>,
+    micPermissionState: MicPermissionState,
+    micPermissionGrantTick: Int,
+    onRequestMicPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onLaunchModelImport: (ModelManifest) -> Unit,
+    onShareJson: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val navController = rememberNavController()
     val orchestrator = container.sessionOrchestrator
 
-    val manifests by container.modelRepository.observeManifests().collectAsState(initial = emptyList())
     val analysisPhase by remember(orchestrator) {
         orchestrator.analysisState.map { it.phase }.distinctUntilChanged()
     }.collectAsState(initial = AnalysisPhase.Idle)
     val lastReportSessionId by remember(orchestrator) {
         orchestrator.analysisState.map { it.lastReportSessionId }.distinctUntilChanged()
     }.collectAsState(initial = null)
-
-    var pendingImportManifest by remember { mutableStateOf<ModelManifest?>(null) }
-    val importModelLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocument(),
-        ) { uri ->
-            val manifest = pendingImportManifest
-            pendingImportManifest = null
-            if (uri != null && manifest != null) {
-                coroutineScope.launch {
-                    importModelFromUri(
-                        context = context,
-                        uri = uri,
-                        manifest = manifest,
-                        orchestrator = orchestrator,
-                    )
-                }
-            }
-        }
-    val launchModelImport: (ModelManifest) -> Unit = { manifest ->
-        pendingImportManifest = manifest
-        importModelLauncher.launch(arrayOf("*/*"))
-    }
-
-    val startDestination =
-        remember {
-            if (prefs.onboardingCompleted) PausaRoutes.TODAY else PausaRoutes.ONBOARDING
-        }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -330,6 +403,7 @@ private fun PausaNavHostLoaded(
                                 PausaTab.HISTORY -> PausaRoutes.HISTORY
                                 PausaTab.SETTINGS -> PausaRoutes.SETTINGS
                             }
+                        if (targetRoute == currentRoute) return@PausaBottomBar
                         navController.navigate(targetRoute) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
@@ -351,18 +425,13 @@ private fun PausaNavHostLoaded(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = startDestination,
+                startDestination = PausaRoutes.TODAY,
             ) {
-                onboardingNavGraph(
+                todayNavGraph(
                     navController = navController,
                     container = container,
                     prefs = prefs,
-                    manifests = manifests,
                     isAcousticOnlyMode = isAcousticOnlyMode,
-                    micPermissionState = micPermissionState,
-                    onRequestMicPermission = onRequestMicPermission,
-                    onOpenAppSettings = onOpenAppSettings,
-                    onLaunchModelImport = launchModelImport,
                 )
                 sessionNavGraph(
                     navController = navController,
@@ -388,7 +457,7 @@ private fun PausaNavHostLoaded(
                     container = container,
                     prefs = prefs,
                     manifests = manifests,
-                    onLaunchModelImport = launchModelImport,
+                    onLaunchModelImport = onLaunchModelImport,
                     onShareJson = onShareJson,
                 )
             }
@@ -418,38 +487,46 @@ internal fun SessionRouteSynchronizer(
     }
 }
 
-private suspend fun importModelFromUri(
+private fun launchStreamModelImport(
     context: Context,
     uri: Uri,
     manifest: ModelManifest,
     orchestrator: SessionOrchestrator,
 ) {
-    val tempFile =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val stagingFile = File.createTempFile("pausa-model-import-", ".bin", context.cacheDir)
-                val input =
-                    context.contentResolver.openInputStream(uri)
-                        ?: error("Não foi possível abrir o arquivo selecionado.")
-                input.use { source ->
-                    stagingFile.outputStream().use { destination ->
-                        source.copyTo(destination)
+    val resolver = context.contentResolver
+    val queriedSizeBytes = queryUriSizeBytes(context, uri)
+    orchestrator.startLocalModelImport(
+        manifest = manifest,
+        openInputStream = {
+            resolver.openInputStream(uri)
+                ?: throw IOException("Não foi possível abrir o arquivo selecionado.")
+        },
+        expectedSizeBytes = queriedSizeBytes,
+    )
+}
+
+private fun queryUriSizeBytes(
+    context: Context,
+    uri: Uri,
+): Long? {
+    val queried =
+        runCatching {
+            context.contentResolver
+                .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && cursor.moveToFirst() && !cursor.isNull(sizeIndex)) {
+                        cursor.getLong(sizeIndex).takeIf { it >= 0L }
+                    } else {
+                        null
                     }
                 }
-                stagingFile
-            }
-        }.getOrElse { error ->
-            orchestrator.reportModelError(
-                error.message ?: "Não foi possível ler o arquivo selecionado.",
-            )
-            return
-        }
+        }.getOrNull()
+    if (queried != null) return queried
 
-    try {
-        orchestrator.importLocalModel(manifest, tempFile.absolutePath)
-    } finally {
-        withContext(Dispatchers.IO) {
-            tempFile.delete()
+    return runCatching {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+            afd.length.takeIf { it >= 0L }
         }
-    }
+    }.getOrNull()
 }

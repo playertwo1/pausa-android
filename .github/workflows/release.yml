@@ -61,11 +61,14 @@ jobs:
       # gradle/actions v5.0.2 (MIT, Node.js 24)
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
 
+      - name: Formatação Kotlin (Spotless / ktlint)
+        run: ./gradlew spotlessCheck
+
       - name: Lint debug (standard e offline)
         run: ./gradlew :app:lintStandardDebug :app:lintOfflineDebug
 
       - name: Testes unitários (core, features e app)
-        run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
+        run: ./gradlew :core:domain:test :core:metrics:test :core:audio:testDebugUnitTest :core:asr:testDebugUnitTest :core:storage:testDebugUnitTest :core:design:testDebugUnitTest :feature:onboarding:testDebugUnitTest :feature:session:testDebugUnitTest :feature:report:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest :app:testStandardDebugUnitTest :app:testOfflineDebugUnitTest
 
   build-release:
     name: Build Signed Release APKs
